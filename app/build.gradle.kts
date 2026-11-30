@@ -46,6 +46,7 @@ val SCOPE_KEEP_CLASSES: Map<String, List<String>> = mapOf(
     "intentroute" to listOf("io.github.ra1nify.realos.xposed.hooks.intentroute.IntentRouteAlignmentSpec"),
     "clockfont" to listOf("io.github.ra1nify.realos.xposed.hooks.clockfont.ClockFontSpec"),
     "clockseconds" to listOf("io.github.ra1nify.realos.xposed.hooks.clockseconds.ClockSecondsSpec"),
+    "games" to listOf("io.github.ra1nify.realos.xposed.hooks.games.GamesSpec"),
 )
 
 /** Supported scope keys, taken from [SCOPE_KEEP_CLASSES] so the two lists cannot drift. */
@@ -288,11 +289,12 @@ val scopeFido = isScopeIncluded("fido")
 val scopeIntentRoute = isScopeIncluded("intentroute")
 val scopeClockFont = isScopeIncluded("clockfont")
 val scopeClockSeconds = isScopeIncluded("clockseconds")
+val scopeGames = isScopeIncluded("games")
 
 println(
     "[realOS Scope] opluskeyboard=$scopeOplusKeyboard, navigation=$scopeNavigation, font=$scopeFont, featureswitch=$scopeFeatureSwitch, " +
         "camera=$scopeCamera, launcher=$scopeLauncher, wallet=$scopeWallet, mediaprovider=$scopeMediaProvider, fido=$scopeFido, intentroute=$scopeIntentRoute, " +
-        "clockfont=$scopeClockFont, clockseconds=$scopeClockSeconds"
+        "clockfont=$scopeClockFont, clockseconds=$scopeClockSeconds, games=$scopeGames"
 )
 
 // =================================================================
@@ -475,7 +477,8 @@ val BASE_SCOPE_PACKAGES: Map<String, List<String>> = mapOf(
         "com.android.launcher",
         "com.oplus.aod"
     ),
-    "clockseconds" to listOf("com.android.settings")
+    "clockseconds" to listOf("com.android.settings"),
+    "games" to listOf("com.oplus.games")
 )
 
 fun generateScopeList(): String {
@@ -596,6 +599,7 @@ android {
         buildConfigField("boolean", "SCOPE_INTENTROUTE", scopeIntentRoute.toString())
         buildConfigField("boolean", "SCOPE_CLOCKFONT", scopeClockFont.toString())
         buildConfigField("boolean", "SCOPE_CLOCKSECONDS", scopeClockSeconds.toString())
+        buildConfigField("boolean", "SCOPE_GAMES", scopeGames.toString())
         // Lite marker: the runtime uses it to enable the three-attempt lock logic (see LiteHookGate).
         buildConfigField("boolean", "MODE_LITE", isLiteBuild.toString())
         buildConfigField("String", "LITE_TARGET", "\"${liteTarget ?: ""}\"")
@@ -680,6 +684,7 @@ val SCOPE_MANIFEST_PREFIXES: Map<String, List<String>> = mapOf(
     "intentroute" to listOf(".intentroute."),
     "clockfont" to listOf(".clockfont."),
     "clockseconds" to emptyList(),
+    "games" to emptyList(),
 )
 
 if (isLiteBuild) {

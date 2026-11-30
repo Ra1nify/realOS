@@ -45,6 +45,9 @@ object SpecPackages {
     const val OPLUS_CAMERA = "com.oplus.camera"
     val OPLUS_CAMERA_VARIANTS: Set<String> = setOf(OPLUS_CAMERA)
 
+    const val OPLUS_GAMES = "com.oplus.games"
+    val OPLUS_GAMES_VARIANTS: Set<String> = setOf(OPLUS_GAMES)
+
     const val LAUNCHER = "com.android.launcher"
     val LAUNCHER_VARIANTS: Set<String> = setOf(LAUNCHER)
 

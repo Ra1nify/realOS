@@ -487,6 +487,7 @@
     <string name="wallet_change_cover_summary">Customize card face and card name</string>
     <string name="wallet_change_cover_btn">Change</string>
     <string name="restart_success_wallet">Wallet restarted</string>
+    <string name="restart_success_games">Games restarted</string>
     <!-- Wallet in-host pages -->
     <string name="wallet_custom_page_title">Card Customization</string>
     <string name="wallet_custom_page_save">Save</string>
@@ -779,6 +780,20 @@
     <string name="system_font_apply_failed">Failed to apply font</string>
     <string name="system_font_manager_label">realOS font manager</string>
     <string name="oplus_input_autofill_tool_title">Autofill</string>
+    <!-- Games -->
+    <string name="games_app_name">Games</string>
+    <string name="games_skin_section_title">Skin list</string>
+    <string name="games_restart_action">Force restart Games</string>
+    <string name="games_skin_master_title">Show every bundled skin</string>
+    <string name="games_skin_default">Default skin</string>
+    <string name="games_skin_master_summary">Adds the skins that only limited-edition models list. Restart Game Assistant to apply.</string>
+    <string name="games_skin_genshin_hutao">Genshin Impact - Hutao</string>
+    <string name="games_skin_genshin_keqing">Genshin Impact - Keqing</string>
+    <string name="games_skin_genshin_xiangling">Genshin Impact - Xiangling</string>
+    <string name="games_skin_genshin_shenlilinghua">Genshin Impact - Ayaka</string>
+    <string name="games_skin_naruto">Naruto</string>
+    <string name="games_page_tips_title">Skin list</string>
+    <string name="games_page_tips_message">Game Assistant only lists three skins by default. This adds the remaining skins it already ships. Restart Game Assistant, then pick a skin in the panel settings.</string>
 <string name="color_picker_alpha_value">%1$d%%</string>
     <string name="color_picker_alpha_title">Opacity</string>
     <string name="color_picker_hex_title">Hex value</string>

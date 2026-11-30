@@ -9,6 +9,7 @@
         <package android:name="com.oplus.keyboard" />
         <package android:name="com.android.systemui" />
         <package android:name="com.android.settings" />
+        <package android:name="com.oplus.games" />
     </queries>
 
     <application

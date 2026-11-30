@@ -71,6 +71,11 @@ object RestartPolicies {
     /** System framework is system_server; it has no restart target. */
     val systemFramework = RestartPolicy()
 
+    val games = RestartPolicy(
+        packages = listOf(SpecPackages.OPLUS_GAMES),
+        successMessageRes = R.string.restart_success_games
+    )
+
     /** The keyboard host package is resolved at runtime; the fallback is the standard package. */
     fun keyboard(context: Context): RestartPolicy =
         keyboard(OplusKeyboardManager.getInstalledKeyboardPackage(context))

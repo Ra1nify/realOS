@@ -352,4 +352,17 @@
 <string name="color_picker_alpha_title">不透明度</string>
     <string name="color_picker_hex_title">十六進位色值</string>
     <string name="color_picker_hex_clear">清除色值</string>
+    <string name="games_app_name">遊戲助手</string>
+    <string name="games_skin_section_title">皮膚清單</string>
+    <string name="games_restart_action">強制重新啟動遊戲助手</string>
+    <string name="games_skin_master_title">顯示全部內建皮膚</string>
+    <string name="games_skin_default">預設皮膚</string>
+    <string name="games_skin_master_summary">補上僅限定機型才列出的皮膚。需重新啟動遊戲助手生效。</string>
+    <string name="games_skin_genshin_hutao">原神 · 胡桃</string>
+    <string name="games_skin_genshin_keqing">原神 · 刻晴</string>
+    <string name="games_skin_genshin_xiangling">原神 · 香菱</string>
+    <string name="games_skin_genshin_shenlilinghua">原神 · 神里綾華</string>
+    <string name="games_skin_naruto">火影忍者</string>
+    <string name="games_page_tips_title">皮膚清單</string>
+    <string name="games_page_tips_message">遊戲助手預設只列出三個皮膚。此開關補上它已內建的其餘皮膚。重新啟動遊戲助手後，在浮層設定中選擇皮膚。</string>
 </resources>
