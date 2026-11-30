@@ -8,7 +8,7 @@ import java.lang.reflect.Constructor
 /**
  * Bucket rule override for drawer color classification.
  *
- * The host buckets pixels in `com.android.launcher.togglebar.arrange.color.n#c` with these thresholds:
+ * The host bucketing method uses these thresholds:
  *
  * ```
  * V >= 0.9                          → WHITE
@@ -44,7 +44,7 @@ import java.lang.reflect.Constructor
  *
  * ## Implementation
  *
- * Replaces `n.c(ItemInfo, Bitmap)`: samples 60×60, buckets every pixel by HSV,
+ * Replaces the resolved `(ItemInfo, Bitmap)` method: samples 60×60, buckets every pixel by HSV,
  * picks a slot with the host's dominant-ratio strategy, and constructs the host
  * `ColorInfo` object by reflection.
  *
@@ -203,37 +203,22 @@ class ColorBucketClassifier private constructor(
         /** Dominant-ratio threshold for color slots, identical to the host */
         private const val DOMINANT_RATIO = 0.25f
 
-        private const val ALGO_CLASS = "com.android.launcher.togglebar.arrange.color.n"
-        private const val COLOR_INFO_CLASS = "com.android.launcher.togglebar.arrange.color.a"
-        private const val ARRANGE_COLOR_CLASS = "com.android.launcher.togglebar.arrange.color.ArrangeColor"
-
         /**
-         * Resolves the required symbols; any failure returns null and the caller keeps host behavior.
-         *
-         * All lookups use stable features, never obfuscated field names:
-         * - `ArrangeColor.valueOf(String)` returns instances by constant name;
-         * - the `ColorInfo` constructor is located by parameter types `(ArrangeColor, ArrayList, int)`.
+         * Creates the classifier from handles restored by [LauncherSymbolResolver].
+         * Any failure returns null and the caller keeps host behavior.
          */
-        fun create(classLoader: ClassLoader): ColorBucketClassifier? = runCatching {
-            val arrangeColorClass = Class.forName(ARRANGE_COLOR_CLASS, false, classLoader)
-            val colorInfoClass = Class.forName(COLOR_INFO_CLASS, false, classLoader)
-
+        fun create(
+            arrangeColorClass: Class<*>,
+            colorInfoCtor: Constructor<*>
+        ): ColorBucketClassifier? = runCatching {
+            require(arrangeColorClass.isEnum)
             val valueOf = arrangeColorClass.getMethod("valueOf", String::class.java)
             val colors = SLOT_NAMES.map { name ->
                 valueOf.invoke(null, name) ?: error("ArrangeColor.valueOf($name) returned null")
             }.toTypedArray()
 
-            val ctor = colorInfoClass.getDeclaredConstructor(
-                arrangeColorClass,
-                java.util.ArrayList::class.java,
-                Int::class.javaPrimitiveType
-            ).apply { isAccessible = true }
-
-            ColorBucketClassifier(ctor, colors)
+            ColorBucketClassifier(colorInfoCtor, colors)
         }.getOrNull()
-
-        /** Class name of the bucketing algorithm, used by callers to locate the hook point */
-        fun algorithmClassName(): String = ALGO_CLASS
 
         fun logInstalled(module: io.github.libxposed.api.XposedModule) {
             module.log(

@@ -19,8 +19,9 @@ import io.github.ra1nify.realos.launcher.LauncherConfig
  * the official memory switch and the injected real-memory switch, plus the recents
  * style selection.
  *
- * Symbol resolution includes one DexKit scan and runs on a background thread from `onAppStart`:
+ * Symbol resolution runs on a background thread from `onAppStart`:
  * - the launcher process starts with the system, so the main thread stays free;
+ * - each enabled feature scans only its own symbols;
  * - results are cached per host APK path, and a cache hit performs reflection restore only.
  */
 object LauncherSpec : SpecLoader {
@@ -83,7 +84,8 @@ object LauncherSpec : SpecLoader {
 
                 // Layer 1: resolves descriptors (a cache hit performs reflection restore only)
                 val symbols = LauncherSymbolResolver.resolve(
-                    module, app, app.classLoader, dockerBgEnabled
+                    module, app, app.classLoader,
+                    memoryEnabled, recentsExtraEnabled, colorFilterEnabled, dockerBgEnabled
                 )
                 module.log(Log.INFO, TAG, "symbols: ${LauncherSymbolResolver.describe(symbols)}")
 
@@ -131,7 +133,7 @@ object LauncherSpec : SpecLoader {
 
                 // Drawer "filter by color" compatibility with third-party icon packs
                 if (colorFilterEnabled) {
-                    runCatching { ColorFilterCompat.install(module, app.classLoader) }
+                    runCatching { ColorFilterCompat.install(module, handles, app) }
                         .onFailure { module.log(Log.ERROR, TAG, "color filter install failed", it) }
                 } else {
                     module.log(Log.INFO, TAG, "color filter disabled by config; skipping install")
@@ -153,6 +155,7 @@ object LauncherSpec : SpecLoader {
         RecentsStyleGate.reset()
         RecentsStyleRegistry.clearInstances()
         LauncherMemoryHook.reset()
+        ColorFilterCompat.reset()
         LauncherDockerBgHook.reset()
         LauncherDockSettingsInject.reset()
     }
@@ -162,6 +165,7 @@ object LauncherSpec : SpecLoader {
         RecentsStyleGate.reset()
         RecentsStyleRegistry.clearInstances()
         LauncherMemoryHook.reset()
+        ColorFilterCompat.reset()
         LauncherDockerBgHook.reset()
         LauncherDockSettingsInject.reset()
         onAppStart(module, app)
