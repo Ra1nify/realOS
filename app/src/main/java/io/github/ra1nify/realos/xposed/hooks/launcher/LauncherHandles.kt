@@ -1,9 +1,33 @@
 package io.github.ra1nify.realos.xposed.hooks.launcher
 
+import io.github.ra1nify.realos.xposed.symbol.ConstructorDescriptor
 import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
 import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
+import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+
+/** Reflection handles for drawer color filtering. */
+data class ColorFilterHandles(
+    val themeGateMethod: Method? = null,
+    val baseGateMethod: Method? = null,
+    val nightIconMethod: Method? = null,
+    val darkIconFlagMethod: Method? = null,
+    val parseColorDataMethod: Method? = null,
+    val bitmapField: Field? = null,
+    val iconField: Field? = null,
+    val bucketMethod: Method? = null,
+    val colorInfoConstructor: Constructor<*>? = null,
+    val arrangeColorClass: Class<*>? = null,
+    val parseAllColorDatasMethod: Method? = null,
+    val colorDatasField: Field? = null,
+    val iconTypesField: Field? = null,
+    val pkgToComponentKeyField: Field? = null,
+    val iconConfigFactoryMethod: Method? = null,
+    val iconConfigField: Field? = null,
+    val iconConfigCopyMethod: Method? = null,
+    val iconConfigHasChangedMethod: Method? = null
+)
 
 /** Reflection handles for the hotseat background layer. */
 data class DockerBgHandles(
@@ -72,6 +96,9 @@ data class LauncherHandles(
 
     /** `OplusRecentsViewImpl#currentDelegate()` */
     val recentsCurrentDelegateMethod: Method? = null,
+
+    /** Drawer color filter; null means the feature switch was off at this start. */
+    val colorFilter: ColorFilterHandles? = null,
 
     /** Hotseat background; null means the master switch was off at this start */
     val dockerBg: DockerBgHandles? = null,
@@ -185,8 +212,63 @@ data class LauncherHandles(
                     track(KEY_RECENTS_CURRENT_DELEGATE, symbols.recentsCurrentDelegate) {
                         it.restore(classLoader)
                     },
+                colorFilter = symbols.colorFilter?.let { restoreColorFilter(it, classLoader, failed) },
                 dockerBg = symbols.dockerBg?.let { restoreDockerBg(it, classLoader, failed) },
                 failedKeys = failed
+            )
+        }
+
+        /** Restores each color-filter handle; a missing member only drops its own hook point. */
+        private fun restoreColorFilter(
+            symbols: ColorFilterSymbols,
+            classLoader: ClassLoader,
+            failed: MutableSet<String>
+        ): ColorFilterHandles {
+            fun <D : Any, T : Any> restore(
+                key: String,
+                descriptor: D?,
+                resolve: (D) -> T?
+            ): T? {
+                if (descriptor == null) return null
+                val value = runCatching { resolve(descriptor) }.getOrNull()
+                if (value == null) failed += key
+                return value
+            }
+            fun method(key: String, descriptor: MethodDescriptor?): Method? =
+                restore(key, descriptor) { it.restore(classLoader) }
+            fun field(key: String, descriptor: FieldDescriptor?): Field? =
+                restore(key, descriptor) { it.restore(classLoader) }
+
+            return ColorFilterHandles(
+                themeGateMethod = method(KEY_COLOR_FILTER_THEME_GATE, symbols.themeGate),
+                baseGateMethod = method(KEY_COLOR_FILTER_BASE_GATE, symbols.baseGate),
+                nightIconMethod = method(KEY_COLOR_FILTER_NIGHT_ICON, symbols.nightIcon),
+                darkIconFlagMethod = method(KEY_COLOR_FILTER_DARK_ICON_FLAG, symbols.darkIconFlag),
+                parseColorDataMethod = method(KEY_COLOR_FILTER_PARSE_COLOR_DATA, symbols.parseColorData),
+                bitmapField = field(KEY_COLOR_FILTER_BITMAP_FIELD, symbols.bitmapField),
+                iconField = field(KEY_COLOR_FILTER_ICON_FIELD, symbols.iconField),
+                bucketMethod = method(KEY_COLOR_FILTER_BUCKET_METHOD, symbols.bucketMethod),
+                colorInfoConstructor = restore(
+                    KEY_COLOR_FILTER_COLOR_INFO_CTOR,
+                    symbols.colorInfoConstructor
+                ) { it.restore(classLoader) },
+                arrangeColorClass = restore(KEY_COLOR_FILTER_ARRANGE_COLOR, symbols.arrangeColorClass) {
+                    it.restore(classLoader)
+                },
+                parseAllColorDatasMethod = method(KEY_COLOR_FILTER_PARSE_ALL, symbols.parseAllColorDatas),
+                colorDatasField = field(KEY_COLOR_FILTER_COLOR_DATAS, symbols.colorDatasField),
+                iconTypesField = field(KEY_COLOR_FILTER_ICON_TYPES, symbols.iconTypesField),
+                pkgToComponentKeyField = field(KEY_COLOR_FILTER_PKG_KEYS, symbols.pkgToComponentKeyField),
+                iconConfigFactoryMethod = method(
+                    KEY_COLOR_FILTER_ICON_CONFIG_FACTORY,
+                    symbols.iconConfigFactory
+                ),
+                iconConfigField = field(KEY_COLOR_FILTER_ICON_CONFIG_FIELD, symbols.iconConfigField),
+                iconConfigCopyMethod = method(KEY_COLOR_FILTER_ICON_CONFIG_COPY, symbols.iconConfigCopy),
+                iconConfigHasChangedMethod = method(
+                    KEY_COLOR_FILTER_ICON_CONFIG_CHANGED,
+                    symbols.iconConfigHasChanged
+                )
             )
         }
 

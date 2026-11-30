@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.xposed.hooks.launcher
 import android.animation.ValueAnimator
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.View
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.LayoutInflater
@@ -12,9 +13,13 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.xposed.symbol.AntiTearingCache
 import io.github.ra1nify.realos.xposed.symbol.ClassDescriptor
 import io.github.ra1nify.realos.xposed.symbol.ClassSymbol
+import io.github.ra1nify.realos.xposed.symbol.ConstructorDescriptor
+import io.github.ra1nify.realos.xposed.symbol.ConstructorSymbol
 import io.github.ra1nify.realos.xposed.symbol.DexKitRunner
 import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
+import io.github.ra1nify.realos.xposed.symbol.FieldSymbol
 import io.github.ra1nify.realos.xposed.symbol.HookPointState
+import io.github.ra1nify.realos.xposed.symbol.JsonSymbol
 import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
 import io.github.ra1nify.realos.xposed.symbol.MethodSymbol
 import io.github.ra1nify.realos.xposed.symbol.SymbolDescriptor
@@ -40,9 +45,11 @@ object LauncherSymbolResolver {
      * Any change that affects resolution output (anchors, structure criteria, feature priority)
      * increments this value, so stale caches do not mask new rules.
      */
-    const val RULE_VERSION = 4
+    const val RULE_VERSION = 5
 
     private const val CACHE_PREFS = "realos_launcher_symbols"
+    private const val COLOR_CACHE_PREFS = "realos_launcher_color_symbols"
+    private const val COLOR_RULE_VERSION = 1
 
     // ── Unobfuscated public host types (AGENTS.md §3.1) ──
     private const val PANEL_CLASS = "com.oplus.quickstep.views.OplusClearAllPanelView"
@@ -55,6 +62,17 @@ object LauncherSymbolResolver {
     private const val RECENT_STYLE_PREFERENCE =
         "com.oplus.quickstep.locksetting.ui.RecentStyleLayoutPreference"
     private const val RECENTS_VIEW_CLASS = "com.android.quickstep.views.OplusRecentsViewImpl"
+
+    // ── Drawer color filter ──
+    private const val DRAWER_PALETTE_CLASS = "com.android.launcher3.allapps.colorfilter.DrawerIconPalette"
+    private const val APP_INFO_CLASS = "com.android.launcher3.model.data.AppInfo"
+    private const val ITEM_INFO_CLASS = "com.android.launcher3.model.data.ItemInfo"
+    private const val BITMAP_INFO_CLASS = "com.android.launcher3.icons.BitmapInfo"
+    private const val ARRANGE_COLOR_CLASS = "com.android.launcher.togglebar.arrange.color.ArrangeColor"
+    private const val ICON_CONFIG_CLASS = "com.oplus.uxicon.helper.IconConfig"
+    private const val LAUNCHER_SHARED_PREFS_CLASS = "com.android.common.util.LauncherSharedPrefs"
+    private const val UI_ENGINE_CLASS = "com.android.launcher.theme.OplusUIEngine"
+    private const val DARK_ICON_FLAG_KEY = "icon_dark_flag"
 
     // ── Hotseat background ──
     private const val HOTSEAT_CLASS = "com.android.launcher3.OplusHotseat"
@@ -90,74 +108,89 @@ object LauncherSymbolResolver {
         module: XposedModule,
         app: Application,
         classLoader: ClassLoader,
+        memoryEnabled: Boolean,
+        recentsExtraEnabled: Boolean,
+        colorFilterEnabled: Boolean,
         dockerBgEnabled: Boolean
     ): LauncherSymbols {
         val states = mutableMapOf<String, HookPointState>()
         val apkPath = app.applicationInfo?.sourceDir
 
-        // ── Public types: direct load and verification ──
-        val panelClass = classOrNull(classLoader, PANEL_CLASS)
-        states[KEY_PANEL_CLASS] = panelClass.state()
+        if (!memoryEnabled) MEMORY_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
+        if (!recentsExtraEnabled) RECENTS_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
+        if (!colorFilterEnabled) COLOR_FILTER_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
+        if (!dockerBgEnabled) DOCKER_BG_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
 
-        // ── Obfuscated symbols: cache restore or DexKit scan ──
-        val cache = AntiTearingCache(
-            context = app,
-            prefsName = CACHE_PREFS,
-            ruleVersion = RULE_VERSION,
-            tag = TAG
-        )
-        val fingerprint = fingerprintOf(apkPath)
-        val structural = resolveStructural(module, cache, fingerprint, apkPath, classLoader, panelClass, states)
+        val panelClass = if (memoryEnabled) classOrNull(classLoader, PANEL_CLASS) else null
+        if (memoryEnabled) states[KEY_PANEL_CLASS] = panelClass.state()
 
-        val lockSettingClass = classOrNull(classLoader, LOCK_SETTING_FRAGMENT)
-            ?: structural.lockSettingFragment?.restore(classLoader)
-        states[KEY_LOCK_SETTING_FRAGMENT] = lockSettingClass.state()
-
-        val preferenceClass = classOrNull(classLoader, PREFERENCE_CLASS)
-        val twoStateClass = classOrNull(classLoader, TWO_STATE_PREFERENCE_CLASS)
-        val groupClass = classOrNull(classLoader, PREFERENCE_GROUP_CLASS)
-        val preferenceViewHolder = classOrNull(classLoader, PREFERENCE_VIEW_HOLDER)
-
-        // COUI switch: usable only when the class exists and has a (Context) constructor
-        val couiSwitchClass = classOrNull(classLoader, COUI_SWITCH_PREFERENCE)
-        states[KEY_COUI_SWITCH_PREFERENCE] = when {
-            couiSwitchClass == null -> HookPointState.MISSING
-            runCatching { couiSwitchClass.getConstructor(android.content.Context::class.java) }.isSuccess ->
-                HookPointState.FOUND
-            else -> HookPointState.ERROR
+        val structural = if (memoryEnabled || recentsExtraEnabled) {
+            val cache = AntiTearingCache(
+                context = app,
+                prefsName = CACHE_PREFS,
+                ruleVersion = RULE_VERSION,
+                tag = TAG
+            )
+            resolveStructural(
+                module, cache, fingerprintOf(apkPath), apkPath, classLoader,
+                panelClass, states, memoryEnabled, recentsExtraEnabled
+            )
+        } else {
+            Structural()
         }
 
-        // ── Memory panel fields: located by unique type ──
-        val textViewField = singleFieldOfType(panelClass, TextView::class.java)
-        states[KEY_MEMORY_TEXT_VIEW] = textViewField.state()
+        val lockSettingClass = if (memoryEnabled) {
+            classOrNull(classLoader, LOCK_SETTING_FRAGMENT)
+                ?: structural.lockSettingFragment?.restore(classLoader)
+        } else null
+        if (memoryEnabled) states[KEY_LOCK_SETTING_FRAGMENT] = lockSettingClass.state()
 
-        // ObjectAnimator extends ValueAnimator, so == keeps the match unique
-        val animatorField = singleFieldOfType(panelClass, ValueAnimator::class.java)
-        // The animation is optional; a missing field degrades to DISABLED instead of MISSING
-        states[KEY_MEMORY_ANIMATOR] = when {
-            animatorField != null -> HookPointState.FOUND
-            panelClass == null -> HookPointState.MISSING
-            else -> HookPointState.DISABLED
+        val preferenceClass = if (memoryEnabled) classOrNull(classLoader, PREFERENCE_CLASS) else null
+        val twoStateClass = if (memoryEnabled) classOrNull(classLoader, TWO_STATE_PREFERENCE_CLASS) else null
+        val groupClass = if (memoryEnabled) classOrNull(classLoader, PREFERENCE_GROUP_CLASS) else null
+        val couiSwitchClass = if (memoryEnabled) classOrNull(classLoader, COUI_SWITCH_PREFERENCE) else null
+        if (memoryEnabled) {
+            states[KEY_COUI_SWITCH_PREFERENCE] = when {
+                couiSwitchClass == null -> HookPointState.MISSING
+                runCatching { couiSwitchClass.getConstructor(android.content.Context::class.java) }.isSuccess ->
+                    HookPointState.FOUND
+                else -> HookPointState.ERROR
+            }
         }
 
-        // ── Settings page methods: standard or structural fallback ──
-        val onCreateView = lockSettingClass?.methodOrNull(
-            "onCreateView",
-            LayoutInflater::class.java,
-            ViewGroup::class.java,
-            android.os.Bundle::class.java
-        ) ?: lockSettingClass?.declaredMethods?.firstOrNull {
-            it.name == "onCreateView" && it.parameterCount == 3
-        }?.apply { isAccessible = true }
-        states[KEY_LOCK_SETTING_ON_CREATE_VIEW] = onCreateView.state()
+        val textViewField = if (memoryEnabled) singleFieldOfType(panelClass, TextView::class.java) else null
+        if (memoryEnabled) states[KEY_MEMORY_TEXT_VIEW] = textViewField.state()
 
-        val onResume = lockSettingClass?.methodOrNull("onResume")
-            ?: lockSettingClass?.declaredMethods?.firstOrNull {
-                it.name == "onResume" && it.parameterCount == 0
+        val animatorField = if (memoryEnabled) singleFieldOfType(panelClass, ValueAnimator::class.java) else null
+        if (memoryEnabled) {
+            states[KEY_MEMORY_ANIMATOR] = when {
+                animatorField != null -> HookPointState.FOUND
+                panelClass == null -> HookPointState.MISSING
+                else -> HookPointState.DISABLED
+            }
+        }
+
+        val onCreateView = if (memoryEnabled) {
+            lockSettingClass?.methodOrNull(
+                "onCreateView",
+                LayoutInflater::class.java,
+                ViewGroup::class.java,
+                android.os.Bundle::class.java
+            ) ?: lockSettingClass?.declaredMethods?.firstOrNull {
+                it.name == "onCreateView" && it.parameterCount == 3
             }?.apply { isAccessible = true }
-        states[KEY_LOCK_SETTING_ON_RESUME] = onResume.state()
+        } else null
+        if (memoryEnabled) states[KEY_LOCK_SETTING_ON_CREATE_VIEW] = onCreateView.state()
 
-        val onPreferenceChange = if (lockSettingClass != null && preferenceClass != null) {
+        val onResume = if (memoryEnabled) {
+            lockSettingClass?.methodOrNull("onResume")
+                ?: lockSettingClass?.declaredMethods?.firstOrNull {
+                    it.name == "onResume" && it.parameterCount == 0
+                }?.apply { isAccessible = true }
+        } else null
+        if (memoryEnabled) states[KEY_LOCK_SETTING_ON_RESUME] = onResume.state()
+
+        val onPreferenceChange = if (memoryEnabled && lockSettingClass != null && preferenceClass != null) {
             lockSettingClass.methodOrNull("onPreferenceChange", preferenceClass, Any::class.java)
                 ?: lockSettingClass.declaredMethods.firstOrNull { m ->
                     m.parameterCount == 2 &&
@@ -165,68 +198,77 @@ object LauncherSymbolResolver {
                         preferenceClass.isAssignableFrom(m.parameterTypes[0])
                 }?.apply { isAccessible = true }
         } else null
-        states[KEY_LOCK_SETTING_ON_PREF_CHANGE] = onPreferenceChange.state()
+        if (memoryEnabled) states[KEY_LOCK_SETTING_ON_PREF_CHANGE] = onPreferenceChange.state()
 
-        val updateMemorySwitch = lockSettingClass?.methodOrNull(
-            "updateMemoryInfoSwitch",
-            java.lang.Boolean.TYPE
-        ) ?: lockSettingClass?.declaredMethods?.firstOrNull { m ->
-            m.parameterCount == 1 &&
-                m.parameterTypes[0] == java.lang.Boolean.TYPE &&
-                m.returnType == java.lang.Void.TYPE
-        }?.apply { isAccessible = true }
-        states[KEY_LOCK_SETTING_UPDATE_MEMORY_SWITCH] = updateMemorySwitch.state()
+        val updateMemorySwitch = if (memoryEnabled) {
+            lockSettingClass?.methodOrNull("updateMemoryInfoSwitch", java.lang.Boolean.TYPE)
+                ?: lockSettingClass?.declaredMethods?.firstOrNull { m ->
+                    m.parameterCount == 1 &&
+                        m.parameterTypes[0] == java.lang.Boolean.TYPE &&
+                        m.returnType == java.lang.Void.TYPE
+                }?.apply { isAccessible = true }
+        } else null
+        if (memoryEnabled) states[KEY_LOCK_SETTING_UPDATE_MEMORY_SWITCH] = updateMemorySwitch.state()
 
-        val setVisible = preferenceClass?.methodOrNull("setVisible", java.lang.Boolean.TYPE)
-        states[KEY_PREFERENCE_SET_VISIBLE] = setVisible.state()
+        val setVisible = if (memoryEnabled) preferenceClass?.methodOrNull("setVisible", java.lang.Boolean.TYPE) else null
+        if (memoryEnabled) states[KEY_PREFERENCE_SET_VISIBLE] = setVisible.state()
 
-        val twoStateSetChecked = twoStateClass?.methodOrNull("setChecked", java.lang.Boolean.TYPE)
-        states[KEY_TWO_STATE_SET_CHECKED] = twoStateSetChecked.state()
+        val twoStateSetChecked = if (memoryEnabled) twoStateClass?.methodOrNull("setChecked", java.lang.Boolean.TYPE) else null
+        if (memoryEnabled) states[KEY_TWO_STATE_SET_CHECKED] = twoStateSetChecked.state()
 
-        // ── PreferenceGroup add / find: obfuscated names, resolved by structure ──
-        val groupAdd = resolveGroupAdd(groupClass, preferenceClass)
-        states[KEY_PREFERENCE_GROUP_ADD] = when {
-            groupAdd != null -> HookPointState.FOUND
-            groupClass == null || preferenceClass == null -> HookPointState.MISSING
-            else -> HookPointState.ERROR
+        val groupAdd = if (memoryEnabled) resolveGroupAdd(groupClass, preferenceClass) else null
+        if (memoryEnabled) {
+            states[KEY_PREFERENCE_GROUP_ADD] = when {
+                groupAdd != null -> HookPointState.FOUND
+                groupClass == null || preferenceClass == null -> HookPointState.MISSING
+                else -> HookPointState.ERROR
+            }
         }
-        val groupFind = resolveGroupFind(groupClass, preferenceClass)
-        states[KEY_PREFERENCE_GROUP_FIND] = when {
-            groupFind != null -> HookPointState.FOUND
-            groupClass == null || preferenceClass == null -> HookPointState.MISSING
-            else -> HookPointState.ERROR
-        }
-
-        // ── Recent task style onBindViewHolder ──
-        val recentStyleClass = classOrNull(classLoader, RECENT_STYLE_PREFERENCE)
-        val recentStyleOnBind = if (recentStyleClass != null && preferenceViewHolder != null) {
-            recentStyleClass.methodOrNull("onBindViewHolder", preferenceViewHolder)
-        } else {
-            recentStyleClass?.declaredMethods?.firstOrNull {
-                it.name == "onBindViewHolder" && it.parameterCount == 1
-            }?.apply { isAccessible = true }
-        }
-        states[KEY_RECENT_STYLE_PREFERENCE] = when {
-            recentStyleOnBind != null -> HookPointState.FOUND
-            recentStyleClass == null -> HookPointState.MISSING
-            else -> HookPointState.ERROR
+        val groupFind = if (memoryEnabled) resolveGroupFind(groupClass, preferenceClass) else null
+        if (memoryEnabled) {
+            states[KEY_PREFERENCE_GROUP_FIND] = when {
+                groupFind != null -> HookPointState.FOUND
+                groupClass == null || preferenceClass == null -> HookPointState.MISSING
+                else -> HookPointState.ERROR
+            }
         }
 
-        // ── Recents delegate entry: method only; the plugin resolves delegate symbols on activation ──
-        val recentsClass = classOrNull(classLoader, RECENTS_VIEW_CLASS)
-            ?: classOrNull(classLoader, "com.android.quickstep.views.LauncherRecentsView")
-            ?: classOrNull(classLoader, "com.android.quickstep.views.RecentsView")
+        val preferenceViewHolder = if (recentsExtraEnabled) classOrNull(classLoader, PREFERENCE_VIEW_HOLDER) else null
+        val recentStyleClass = if (recentsExtraEnabled) classOrNull(classLoader, RECENT_STYLE_PREFERENCE) else null
+        val recentStyleOnBind = if (recentsExtraEnabled) {
+            if (recentStyleClass != null && preferenceViewHolder != null) {
+                recentStyleClass.methodOrNull("onBindViewHolder", preferenceViewHolder)
+            } else {
+                recentStyleClass?.declaredMethods?.firstOrNull {
+                    it.name == "onBindViewHolder" && it.parameterCount == 1
+                }?.apply { isAccessible = true }
+            }
+        } else null
+        if (recentsExtraEnabled) {
+            states[KEY_RECENT_STYLE_PREFERENCE] = when {
+                recentStyleOnBind != null -> HookPointState.FOUND
+                recentStyleClass == null -> HookPointState.MISSING
+                else -> HookPointState.ERROR
+            }
+        }
+
+        val recentsClass = if (recentsExtraEnabled) {
+            classOrNull(classLoader, RECENTS_VIEW_CLASS)
+                ?: classOrNull(classLoader, "com.android.quickstep.views.LauncherRecentsView")
+                ?: classOrNull(classLoader, "com.android.quickstep.views.RecentsView")
+        } else null
         val currentDelegate = recentsClass?.let { clazz ->
             runCatching { clazz.getMethod("currentDelegate") }.getOrNull()
         }
-        states[KEY_RECENTS_CURRENT_DELEGATE] = when {
-            currentDelegate == null -> HookPointState.MISSING
-            currentDelegate.returnType.isInterface -> HookPointState.FOUND
-            else -> HookPointState.ERROR
+        if (recentsExtraEnabled) {
+            states[KEY_RECENTS_CURRENT_DELEGATE] = when {
+                currentDelegate == null -> HookPointState.MISSING
+                currentDelegate.returnType.isInterface -> HookPointState.FOUND
+                else -> HookPointState.ERROR
+            }
         }
 
-        // ── Memory gates: all no-arg boolean methods of the manager or panel ──
-        val managerClass = structural.memoryManager?.restore(classLoader)
+        val managerClass = if (memoryEnabled) structural.memoryManager?.restore(classLoader) else null
         val managerGates = managerClass?.declaredMethods?.filter {
             it.parameterCount == 0 &&
                 it.returnType == java.lang.Boolean.TYPE &&
@@ -238,35 +280,37 @@ object LauncherSymbolResolver {
                 (m.returnType == java.lang.Void.TYPE || m.returnType.name == "void") &&
                 !Modifier.isStatic(m.modifiers)
         }?.apply { isAccessible = true }
-        states[KEY_MEMORY_MANAGER_UPDATE] = memoryManagerUpdate.state()
+        if (memoryEnabled) states[KEY_MEMORY_MANAGER_UPDATE] = memoryManagerUpdate.state()
 
-        val panelIsMem = panelClass?.methodOrNull("getIsMem")
-        val gates = when {
-            managerGates.size == GATE_COUNT -> {
-                states[KEY_MEMORY_GATES] = HookPointState.FOUND
-                managerGates.map { MethodDescriptor.of(it) }
+        val panelIsMem = if (memoryEnabled) panelClass?.methodOrNull("getIsMem") else null
+        val gates = if (memoryEnabled) {
+            when {
+                managerGates.size == GATE_COUNT -> {
+                    states[KEY_MEMORY_GATES] = HookPointState.FOUND
+                    managerGates.map { MethodDescriptor.of(it) }
+                }
+                panelIsMem != null -> {
+                    states[KEY_MEMORY_GATES] = HookPointState.FOUND
+                    (managerGates + panelIsMem).map { MethodDescriptor.of(it) }
+                }
+                managerGates.isNotEmpty() -> {
+                    states[KEY_MEMORY_GATES] = HookPointState.FOUND
+                    managerGates.map { MethodDescriptor.of(it) }
+                }
+                else -> {
+                    states[KEY_MEMORY_GATES] = HookPointState.ERROR
+                    emptyList()
+                }
             }
-            panelIsMem != null -> {
-                states[KEY_MEMORY_GATES] = HookPointState.FOUND
-                (managerGates + panelIsMem).map { MethodDescriptor.of(it) }
-            }
-            managerGates.isNotEmpty() -> {
-                states[KEY_MEMORY_GATES] = HookPointState.FOUND
-                managerGates.map { MethodDescriptor.of(it) }
-            }
-            else -> {
-                states[KEY_MEMORY_GATES] = HookPointState.ERROR
-                emptyList()
-            }
-        }
+        } else emptyList()
 
-        // ── Hotseat background: resolved only when the master switch is on ──
+        val colorFilter = if (colorFilterEnabled) {
+            resolveColorFilter(module, app, classLoader, states)
+        } else null
+
         val dockerBg = if (dockerBgEnabled) {
             resolveDockerBg(classLoader, states)
-        } else {
-            DOCKER_BG_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
-            null
-        }
+        } else null
 
         logStates(module, states)
 
@@ -292,6 +336,7 @@ object LauncherSymbolResolver {
             recentStyleOnBindViewHolder = recentStyleOnBind?.let { MethodDescriptor.of(it) },
             recentStyleReader = structural.recentStyleReader,
             recentsCurrentDelegate = currentDelegate?.let { MethodDescriptor.of(it) },
+            colorFilter = colorFilter,
             dockerBg = dockerBg,
             statusMap = states.toMap()
         )
@@ -321,93 +366,124 @@ object LauncherSymbolResolver {
         apkPath: String?,
         classLoader: ClassLoader,
         panelClass: Class<*>?,
-        states: MutableMap<String, HookPointState>
+        states: MutableMap<String, HookPointState>,
+        memoryEnabled: Boolean,
+        recentsExtraEnabled: Boolean
     ): Structural {
-        // ── Cache restore ──
+        val requestedScope = structuralScope(memoryEnabled, recentsExtraEnabled)
+
         cache.read(fingerprint)?.let { payload ->
-            val manager = payload.symbols[CK_MEMORY_MANAGER]
-            val refresh = payload.symbols[CK_REFRESH_ENTRY]
-            val styleReader = payload.symbols[CK_RECENT_STYLE_READER]
-            val fragment = payload.symbols[CK_LOCK_SETTING_FRAGMENT]
+            val cachedScope = (payload.symbols[CK_SCOPE] as? JsonSymbol)?.raw
+                ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+            val scopeOk = (!memoryEnabled || SCOPE_MEMORY in cachedScope) &&
+                (!recentsExtraEnabled || SCOPE_RECENTS in cachedScope)
 
-            val managerDescriptor = (manager as? ClassSymbol)?.descriptor
-            val refreshDescriptor = (refresh as? MethodSymbol)?.descriptor
-            val styleDescriptor = (styleReader as? MethodSymbol)?.descriptor
-            val fragmentDescriptor = (fragment as? ClassSymbol)?.descriptor
+            if (scopeOk) {
+                val managerDescriptor = (payload.symbols[CK_MEMORY_MANAGER] as? ClassSymbol)?.descriptor
+                val refreshDescriptor = (payload.symbols[CK_REFRESH_ENTRY] as? MethodSymbol)?.descriptor
+                val styleDescriptor = (payload.symbols[CK_RECENT_STYLE_READER] as? MethodSymbol)?.descriptor
+                val fragmentDescriptor = (payload.symbols[CK_LOCK_SETTING_FRAGMENT] as? ClassSymbol)?.descriptor
 
-            // Restore validation: each descriptor must resolve to a real handle under the current classLoader.
-            // A null entry is not a validation failure; a symbol unresolved last time does not block others.
-            val managerOk = managerDescriptor == null || managerDescriptor.restore(classLoader) != null
-            val refreshOk = refreshDescriptor == null || refreshDescriptor.restore(classLoader) != null
-            val styleOk = styleDescriptor == null || styleDescriptor.restore(classLoader) != null
-            val fragmentOk = fragmentDescriptor == null || fragmentDescriptor.restore(classLoader) != null
+                val managerOk = !memoryEnabled || managerDescriptor == null ||
+                    managerDescriptor.restore(classLoader) != null
+                val refreshOk = !memoryEnabled || refreshDescriptor == null ||
+                    refreshDescriptor.restore(classLoader) != null
+                val styleOk = !recentsExtraEnabled || styleDescriptor == null ||
+                    styleDescriptor.restore(classLoader) != null
+                val fragmentOk = !memoryEnabled || fragmentDescriptor == null ||
+                    fragmentDescriptor.restore(classLoader) != null
 
-            if (managerOk && refreshOk && styleOk && fragmentOk) {
-                states[KEY_MEMORY_MANAGER] = managerDescriptor.state()
-                states[KEY_REFRESH_ENTRY] = refreshDescriptor.state()
-                states[KEY_RECENT_STYLE_READER] = styleDescriptor.state()
-                states[KEY_LOCK_SETTING_FRAGMENT] = fragmentDescriptor.state()
-                module.log(
-                    Log.INFO, TAG,
-                    "Symbol cache hit (ruleVersion=$RULE_VERSION): " +
-                        "manager=${managerDescriptor?.className ?: "null"} " +
-                        "refresh=${refreshDescriptor?.methodName ?: "null"} " +
-                        "styleReader=${styleDescriptor?.methodName ?: "null"} " +
-                        "lockSetting=${fragmentDescriptor?.className ?: "null"}"
-                )
-                return Structural(managerDescriptor, refreshDescriptor, styleDescriptor, fragmentDescriptor)
+                if (managerOk && refreshOk && styleOk && fragmentOk) {
+                    if (memoryEnabled) {
+                        states[KEY_MEMORY_MANAGER] = managerDescriptor.state()
+                        states[KEY_REFRESH_ENTRY] = refreshDescriptor.state()
+                        states[KEY_LOCK_SETTING_FRAGMENT] = fragmentDescriptor.state()
+                    }
+                    if (recentsExtraEnabled) {
+                        states[KEY_RECENT_STYLE_READER] = styleDescriptor.state()
+                    }
+                    module.log(
+                        Log.INFO, TAG,
+                        "Symbol cache hit (ruleVersion=$RULE_VERSION, scope=$requestedScope): " +
+                            "manager=${managerDescriptor?.className ?: "null"} " +
+                            "refresh=${refreshDescriptor?.methodName ?: "null"} " +
+                            "styleReader=${styleDescriptor?.methodName ?: "null"} " +
+                            "lockSetting=${fragmentDescriptor?.className ?: "null"}"
+                    )
+                    return Structural(
+                        memoryManager = managerDescriptor.takeIf { memoryEnabled },
+                        refreshEntry = refreshDescriptor.takeIf { memoryEnabled },
+                        recentStyleReader = styleDescriptor.takeIf { recentsExtraEnabled },
+                        lockSettingFragment = fragmentDescriptor.takeIf { memoryEnabled }
+                    )
+                }
+                module.log(Log.WARN, TAG, "Symbol cache restore verification failed; rescanning")
+            } else {
+                module.log(Log.INFO, TAG, "Symbol cache scope miss; rescanning for $requestedScope")
             }
-            module.log(Log.WARN, TAG, "Symbol cache restore verification failed; rescanning")
         }
 
-        if (apkPath.isNullOrBlank() || panelClass == null) {
-            states[KEY_MEMORY_MANAGER] = HookPointState.MISSING
-            states[KEY_REFRESH_ENTRY] = HookPointState.MISSING
-            states[KEY_RECENT_STYLE_READER] = HookPointState.MISSING
-            states[KEY_LOCK_SETTING_FRAGMENT] = HookPointState.MISSING
-            if (apkPath.isNullOrBlank()) {
-                module.log(Log.WARN, TAG, "Host APK path is empty; skipping the DexKit structural scan")
+        if (apkPath.isNullOrBlank()) {
+            if (memoryEnabled) {
+                states[KEY_MEMORY_MANAGER] = HookPointState.MISSING
+                states[KEY_REFRESH_ENTRY] = HookPointState.MISSING
+                states[KEY_LOCK_SETTING_FRAGMENT] = HookPointState.MISSING
             }
+            if (recentsExtraEnabled) states[KEY_RECENT_STYLE_READER] = HookPointState.MISSING
+            module.log(Log.WARN, TAG, "Host APK path is empty; skipping the DexKit structural scan")
             return Structural()
         }
 
-        // ── Fresh scan: DexKit unavailable (native load failure / scan exception) marks everything ERROR ──
         val scanned = DexKitRunner.withBridge(module, apkPath) { bridge ->
-            scanWithDexKit(module, bridge, panelClass, classLoader)
+            scanWithDexKit(module, bridge, panelClass, classLoader, memoryEnabled, recentsExtraEnabled)
         }
         if (scanned == null) {
-            states[KEY_MEMORY_MANAGER] = HookPointState.ERROR
-            states[KEY_REFRESH_ENTRY] = HookPointState.ERROR
-            states[KEY_RECENT_STYLE_READER] = HookPointState.ERROR
-            states[KEY_LOCK_SETTING_FRAGMENT] = HookPointState.ERROR
+            if (memoryEnabled) {
+                states[KEY_MEMORY_MANAGER] = HookPointState.ERROR
+                states[KEY_REFRESH_ENTRY] = HookPointState.ERROR
+                states[KEY_LOCK_SETTING_FRAGMENT] = HookPointState.ERROR
+            }
+            if (recentsExtraEnabled) states[KEY_RECENT_STYLE_READER] = HookPointState.ERROR
             return Structural()
         }
 
-        // Partial success is marked per symbol: resolved is FOUND, unresolved is MISSING
-        states[KEY_MEMORY_MANAGER] = scanned.memoryManager.state()
-        states[KEY_REFRESH_ENTRY] = scanned.refreshEntry.state()
-        states[KEY_RECENT_STYLE_READER] = scanned.recentStyleReader.state()
-        states[KEY_LOCK_SETTING_FRAGMENT] = scanned.lockSettingFragment.state()
+        if (memoryEnabled) {
+            states[KEY_MEMORY_MANAGER] = scanned.memoryManager.state()
+            states[KEY_REFRESH_ENTRY] = scanned.refreshEntry.state()
+            states[KEY_LOCK_SETTING_FRAGMENT] = scanned.lockSettingFragment.state()
+        }
+        if (recentsExtraEnabled) states[KEY_RECENT_STYLE_READER] = scanned.recentStyleReader.state()
 
-        // Caches resolved symbols only; partial results are written so the next start scans less
         val toCache = buildMap<String, SymbolDescriptor> {
-            scanned.memoryManager?.let { put(CK_MEMORY_MANAGER, ClassSymbol(it)) }
-            scanned.refreshEntry?.let { put(CK_REFRESH_ENTRY, MethodSymbol(it)) }
-            scanned.recentStyleReader?.let { put(CK_RECENT_STYLE_READER, MethodSymbol(it)) }
-            scanned.lockSettingFragment?.let { put(CK_LOCK_SETTING_FRAGMENT, ClassSymbol(it)) }
+            put(CK_SCOPE, JsonSymbol(requestedScope))
+            if (memoryEnabled) {
+                scanned.memoryManager?.let { put(CK_MEMORY_MANAGER, ClassSymbol(it)) }
+                scanned.refreshEntry?.let { put(CK_REFRESH_ENTRY, MethodSymbol(it)) }
+                scanned.lockSettingFragment?.let { put(CK_LOCK_SETTING_FRAGMENT, ClassSymbol(it)) }
+            }
+            if (recentsExtraEnabled) {
+                scanned.recentStyleReader?.let { put(CK_RECENT_STYLE_READER, MethodSymbol(it)) }
+            }
         }
-        if (toCache.isNotEmpty()) {
-            cache.write(AntiTearingCache.CachePayload(fingerprint, RULE_VERSION, toCache))
-        }
+        cache.write(AntiTearingCache.CachePayload(fingerprint, RULE_VERSION, toCache))
 
         return scanned
     }
 
     /** Cache key names */
+    private const val CK_SCOPE = "scope"
+    private const val SCOPE_MEMORY = "memory"
+    private const val SCOPE_RECENTS = "recents"
     private const val CK_MEMORY_MANAGER = "memory_manager"
     private const val CK_REFRESH_ENTRY = "refresh_entry"
     private const val CK_RECENT_STYLE_READER = "recent_style_reader"
     private const val CK_LOCK_SETTING_FRAGMENT = "lock_setting_fragment"
+
+    private fun structuralScope(memoryEnabled: Boolean, recentsExtraEnabled: Boolean): String =
+        buildList {
+            if (memoryEnabled) add(SCOPE_MEMORY)
+            if (recentsExtraEnabled) add(SCOPE_RECENTS)
+        }.joinToString(",")
 
     /**
      * One DexKit scan resolves the structural symbols with a single bridge.
@@ -418,70 +494,74 @@ object LauncherSymbolResolver {
     private fun scanWithDexKit(
         module: XposedModule,
         bridge: org.luckypray.dexkit.DexKitBridge,
-        panelClass: Class<*>,
-        classLoader: ClassLoader
+        panelClass: Class<*>?,
+        classLoader: ClassLoader,
+        memoryEnabled: Boolean,
+        recentsExtraEnabled: Boolean
     ): Structural {
         var memoryManager: ClassDescriptor? = null
         var refreshEntry: MethodDescriptor? = null
+        var lockSetting: ClassDescriptor? = null
 
-        // ── Sub-chain A: recent task style reader `static (Context) -> String` ──
-        val styleReader = resolveStyleReader(bridge, classLoader)
+        val styleReader = if (recentsExtraEnabled) resolveStyleReader(bridge, classLoader) else null
 
-        // ── Sub-chain B: memory manager + refresh entry ──
-        val managerClasses = bridge.findClass {
-            matcher { usingStrings(MEMORY_MANAGER_ANCHOR) }
-        }
-        if (managerClasses.size != 1) {
-            module.log(
-                Log.WARN, TAG,
-                "HookPoint[$KEY_MEMORY_MANAGER] state=ERROR anchor candidates=${managerClasses.size}; cannot converge on the refresh entry"
-            )
-        } else {
-            val managerName = managerClasses.first().name
-            memoryManager = ClassDescriptor(managerName)
-
-            val refreshCandidate = bridge.findMethod {
-                matcher {
-                    declaredClass(panelClass.name)
-                    addInvoke { declaredClass(managerName) }
-                }
-            }.filter { m ->
-                m.paramCount == 1 &&
-                    (m.paramTypeNames.getOrNull(0) == "boolean" || m.paramTypeNames.getOrNull(0) == "Z") &&
-                    (m.returnTypeName == "void" || m.returnTypeName == "V")
-            }.singleOrNull()
-
-            if (refreshCandidate == null) {
-                module.log(Log.WARN, TAG, "HookPoint[$KEY_REFRESH_ENTRY] state=ERROR candidates are not unique")
-            } else {
-                val refreshMethod = panelClass.methodOrNull(
-                    refreshCandidate.name,
-                    java.lang.Boolean.TYPE
+        if (memoryEnabled) {
+            val managerClasses = bridge.findClass {
+                matcher { usingStrings(MEMORY_MANAGER_ANCHOR) }
+            }
+            if (managerClasses.size != 1) {
+                module.log(
+                    Log.WARN, TAG,
+                    "HookPoint[$KEY_MEMORY_MANAGER] state=ERROR anchor candidates=${managerClasses.size}; cannot converge on the refresh entry"
                 )
-                if (refreshMethod == null) {
-                    module.log(
-                        Log.WARN, TAG,
-                        "HookPoint[$KEY_REFRESH_ENTRY] state=ERROR reflective restore failed: ${refreshCandidate.name}"
-                    )
+            } else {
+                val managerName = managerClasses.first().name
+                memoryManager = ClassDescriptor(managerName)
+
+                val refreshCandidate = panelClass?.let { panel ->
+                    bridge.findMethod {
+                        matcher {
+                            declaredClass(panel.name)
+                            addInvoke { declaredClass(managerName) }
+                        }
+                    }.filter { m ->
+                        m.paramCount == 1 &&
+                            (m.paramTypeNames.getOrNull(0) == "boolean" || m.paramTypeNames.getOrNull(0) == "Z") &&
+                            (m.returnTypeName == "void" || m.returnTypeName == "V")
+                    }.singleOrNull()
+                }
+
+                if (refreshCandidate == null) {
+                    module.log(Log.WARN, TAG, "HookPoint[$KEY_REFRESH_ENTRY] state=ERROR candidates are not unique")
                 } else {
-                    refreshEntry = MethodDescriptor.of(refreshMethod)
+                    val refreshMethod = panelClass.methodOrNull(
+                        refreshCandidate.name,
+                        java.lang.Boolean.TYPE
+                    )
+                    if (refreshMethod == null) {
+                        module.log(
+                            Log.WARN, TAG,
+                            "HookPoint[$KEY_REFRESH_ENTRY] state=ERROR reflective restore failed: ${refreshCandidate.name}"
+                        )
+                    } else {
+                        refreshEntry = MethodDescriptor.of(refreshMethod)
+                    }
                 }
             }
-        }
 
-        // ── Sub-chain C: lock setting fragment ──
-        val fragmentCandidates = bridge.findClass {
-            matcher { usingStrings(LOCK_SETTING_ANCHOR) }
-        }
-        val lockSetting = if (fragmentCandidates.size == 1) {
-            ClassDescriptor(fragmentCandidates.first().name)
-        } else {
-            if (fragmentCandidates.isEmpty()) {
-                module.log(Log.WARN, TAG, "HookPoint[$KEY_LOCK_SETTING_FRAGMENT] anchor not found")
-            } else {
-                module.log(Log.WARN, TAG, "HookPoint[$KEY_LOCK_SETTING_FRAGMENT] candidates are not unique (${fragmentCandidates.size})")
+            val fragmentCandidates = bridge.findClass {
+                matcher { usingStrings(LOCK_SETTING_ANCHOR) }
             }
-            null
+            lockSetting = if (fragmentCandidates.size == 1) {
+                ClassDescriptor(fragmentCandidates.first().name)
+            } else {
+                if (fragmentCandidates.isEmpty()) {
+                    module.log(Log.WARN, TAG, "HookPoint[$KEY_LOCK_SETTING_FRAGMENT] anchor not found")
+                } else {
+                    module.log(Log.WARN, TAG, "HookPoint[$KEY_LOCK_SETTING_FRAGMENT] candidates are not unique (${fragmentCandidates.size})")
+                }
+                null
+            }
         }
 
         module.log(
@@ -534,6 +614,374 @@ object LauncherSymbolResolver {
 
         return MethodDescriptor.of(method)
     }
+
+    // ── Drawer color filter ──────────────────────────────────────────────────────────────
+
+    private fun resolveColorFilter(
+        module: XposedModule,
+        app: Application,
+        classLoader: ClassLoader,
+        states: MutableMap<String, HookPointState>
+    ): ColorFilterSymbols {
+        val apkPath = app.applicationInfo?.sourceDir
+        val cache = AntiTearingCache(
+            context = app,
+            prefsName = COLOR_CACHE_PREFS,
+            ruleVersion = COLOR_RULE_VERSION,
+            tag = TAG
+        )
+        val fingerprint = fingerprintOf(apkPath)
+
+        cache.read(fingerprint)?.let { payload ->
+            val cached = colorFilterFromCache(payload.symbols)
+            if (colorFilterRestores(cached, classLoader)) {
+                applyColorFilterStates(cached, states)
+                module.log(
+                    Log.INFO, TAG,
+                    "Color filter symbol cache hit: " +
+                        "theme=${cached.themeGate?.methodName ?: "null"}, " +
+                        "bucket=${cached.bucketMethod?.methodName ?: "null"}, " +
+                        "iconConfig=${cached.iconConfigFactory?.methodName ?: "null"}"
+                )
+                return cached
+            }
+            module.log(Log.WARN, TAG, "Color filter symbol cache restore failed; rescanning")
+        }
+
+        val direct = resolveColorFilterDirect(classLoader)
+        val structural = if (!apkPath.isNullOrBlank()) {
+            DexKitRunner.withBridge(module, apkPath) { bridge ->
+                resolveColorFilterStructural(module, bridge, classLoader, direct)
+            }
+        } else {
+            module.log(Log.WARN, TAG, "Host APK path is empty; color filter structural symbols unavailable")
+            null
+        }
+
+        val symbols = structural?.copy(
+            nightIcon = direct.nightIcon,
+            darkIconFlag = direct.darkIconFlag,
+            parseColorData = direct.parseColorData,
+            bitmapField = direct.bitmapField,
+            iconField = direct.iconField,
+            arrangeColorClass = direct.arrangeColorClass,
+            parseAllColorDatas = direct.parseAllColorDatas,
+            colorDatasField = direct.colorDatasField,
+            iconTypesField = direct.iconTypesField,
+            pkgToComponentKeyField = direct.pkgToComponentKeyField,
+            iconConfigCopy = direct.iconConfigCopy,
+            iconConfigHasChanged = direct.iconConfigHasChanged
+        ) ?: direct
+
+        applyColorFilterStates(symbols, states)
+        if (structural != null) {
+            cache.write(
+                AntiTearingCache.CachePayload(
+                    fingerprint,
+                    COLOR_RULE_VERSION,
+                    colorFilterCacheEntries(symbols)
+                )
+            )
+        }
+        return symbols
+    }
+
+    private fun resolveColorFilterDirect(classLoader: ClassLoader): ColorFilterSymbols {
+        val paletteClass = classOrNull(classLoader, DRAWER_PALETTE_CLASS)
+        val appInfoClass = classOrNull(classLoader, APP_INFO_CLASS)
+        val bitmapInfoClass = classOrNull(classLoader, BITMAP_INFO_CLASS)
+        val arrangeColorClass = classOrNull(classLoader, ARRANGE_COLOR_CLASS)
+            ?.takeIf { it.isEnum }
+        val iconConfigClass = classOrNull(classLoader, ICON_CONFIG_CLASS)
+        val sharedPrefsClass = classOrNull(classLoader, LAUNCHER_SHARED_PREFS_CLASS)
+        val uiEngineClass = classOrNull(classLoader, UI_ENGINE_CLASS)
+
+        return ColorFilterSymbols(
+            nightIcon = uiEngineClass?.methodOrNull("isNightIcon")?.let { MethodDescriptor.of(it) },
+            darkIconFlag = sharedPrefsClass?.methodOrNull(
+                "getInt",
+                Context::class.java,
+                String::class.java,
+                Integer.TYPE
+            )?.let { MethodDescriptor.of(it) },
+            parseColorData = appInfoClass?.let { infoClass ->
+                paletteClass?.methodOrNull("parseColorData", infoClass)
+            }?.let { MethodDescriptor.of(it) },
+            bitmapField = findFieldHierarchy(appInfoClass, "bitmap", bitmapInfoClass)
+                ?.let { FieldDescriptor.of(it) },
+            iconField = bitmapInfoClass?.declaredFields?.singleOrNull {
+                it.name == "icon" && it.type == Bitmap::class.java
+            }?.apply { isAccessible = true }?.let { FieldDescriptor.of(it) },
+            arrangeColorClass = arrangeColorClass?.let { ClassDescriptor(it.name) },
+            parseAllColorDatas = paletteClass?.methodOrNull("parseAllColorDatas")
+                ?.let { MethodDescriptor.of(it) },
+            colorDatasField = paletteClass?.declaredFields?.singleOrNull {
+                it.name == "colorDatas" && it.type == java.util.Hashtable::class.java
+            }?.apply { isAccessible = true }?.let { FieldDescriptor.of(it) },
+            iconTypesField = paletteClass?.declaredFields?.singleOrNull {
+                it.name == "iconTypes" && it.type == java.util.Hashtable::class.java
+            }?.apply { isAccessible = true }?.let { FieldDescriptor.of(it) },
+            pkgToComponentKeyField = paletteClass?.declaredFields?.singleOrNull {
+                it.name == "pkgToComponentKey" && it.type == java.util.Hashtable::class.java
+            }?.apply { isAccessible = true }?.let { FieldDescriptor.of(it) },
+            iconConfigCopy = iconConfigClass?.methodOrNull("copy")?.let { MethodDescriptor.of(it) },
+            iconConfigHasChanged = iconConfigClass?.let { configClass ->
+                configClass.methodOrNull("hasChanged", configClass)
+            }?.let { MethodDescriptor.of(it) }
+        )
+    }
+
+    private fun resolveColorFilterStructural(
+        module: XposedModule,
+        bridge: org.luckypray.dexkit.DexKitBridge,
+        classLoader: ClassLoader,
+        direct: ColorFilterSymbols
+    ): ColorFilterSymbols {
+        val arrangeColorClass = direct.arrangeColorClass?.restore(classLoader)
+        val iconConfigClass = classOrNull(classLoader, ICON_CONFIG_CLASS)
+        val itemInfoClass = classOrNull(classLoader, ITEM_INFO_CLASS)
+
+        val themeCandidates = bridge.findMethod {
+            matcher {
+                usingStrings(DARK_ICON_FLAG_KEY)
+                paramTypes()
+                returnType("boolean")
+                addCaller {
+                    declaredClass(DRAWER_PALETTE_CLASS)
+                    name("parseAllColorDatas")
+                }
+            }
+        }
+        val themeData = themeCandidates.singleOrNull()
+        if (themeData == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_COLOR_FILTER_THEME_GATE] state=ERROR candidates=${themeCandidates.size}"
+            )
+        }
+        val themeGate = themeData?.toMethodDescriptor()?.takeIf { descriptor ->
+            descriptor.restore(classLoader)?.let { method ->
+                Modifier.isStatic(method.modifiers) &&
+                    method.parameterCount == 0 &&
+                    method.returnType == java.lang.Boolean.TYPE
+            } == true
+        }
+
+        val baseCandidates = if (themeData != null) {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(themeData.className)
+                    paramTypes()
+                    returnType("boolean")
+                    addCaller(themeData.descriptor)
+                }
+            }
+        } else emptyList()
+        val baseData = baseCandidates.singleOrNull()
+        if (themeData != null && baseData == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_COLOR_FILTER_BASE_GATE] state=ERROR candidates=${baseCandidates.size}"
+            )
+        }
+        val baseGate = baseData?.toMethodDescriptor()?.takeIf { descriptor ->
+            descriptor.restore(classLoader)?.let { method ->
+                Modifier.isStatic(method.modifiers) &&
+                    method.parameterCount == 0 &&
+                    method.returnType == java.lang.Boolean.TYPE
+            } == true
+        }
+
+        val bucketCandidates = bridge.findMethod {
+            matcher {
+                paramTypes(ITEM_INFO_CLASS, "android.graphics.Bitmap")
+                addCaller {
+                    declaredClass(DRAWER_PALETTE_CLASS)
+                    name("parseColorWithBitmap")
+                }
+            }
+        }
+        val bucketData = bucketCandidates.singleOrNull()
+        if (bucketData == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_COLOR_FILTER_BUCKET_METHOD] state=ERROR candidates=${bucketCandidates.size}"
+            )
+        }
+        val bucketMethod = bucketData?.toMethodDescriptor()?.restore(classLoader)
+        val bucketDescriptor = bucketMethod?.takeIf {
+            Modifier.isStatic(it.modifiers) &&
+                it.parameterTypes.size == 2 &&
+                it.parameterTypes[0] == itemInfoClass &&
+                it.parameterTypes[1] == Bitmap::class.java
+        }?.let { MethodDescriptor.of(it) }
+        val colorInfoConstructor = bucketMethod?.returnType?.declaredConstructors?.singleOrNull { ctor ->
+            arrangeColorClass != null &&
+                ctor.parameterTypes.contentEquals(
+                    arrayOf(arrangeColorClass, java.util.ArrayList::class.java, Integer.TYPE)
+                )
+        }?.apply { isAccessible = true }?.let { ConstructorDescriptor.of(it) }
+        if (bucketDescriptor != null && colorInfoConstructor == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_COLOR_FILTER_COLOR_INFO_CTOR] state=ERROR constructor not unique or missing"
+            )
+        }
+
+        val factoryCandidates = bridge.findMethod {
+            matcher {
+                paramTypes()
+                addCaller {
+                    declaredClass(DRAWER_PALETTE_CLASS)
+                    name("parseAllColorDatas")
+                }
+            }
+        }
+        val factoryMatches = factoryCandidates.mapNotNull { data ->
+            val descriptor = data.toMethodDescriptor()
+            val method = descriptor.restore(classLoader) ?: return@mapNotNull null
+            if (!Modifier.isStatic(method.modifiers) || method.parameterCount != 0 ||
+                iconConfigClass == null
+            ) {
+                return@mapNotNull null
+            }
+            val field = method.returnType.declaredFields.singleOrNull { it.type == iconConfigClass }
+                ?: return@mapNotNull null
+            descriptor to field.apply { isAccessible = true }
+        }
+        val factoryMatch = factoryMatches.singleOrNull()
+        if (factoryMatch == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_COLOR_FILTER_ICON_CONFIG_FACTORY] state=ERROR candidates=${factoryMatches.size}"
+            )
+        }
+
+        module.log(
+            Log.INFO, TAG,
+            "Color filter structural symbols: " +
+                "theme=${themeGate?.methodName ?: "null"}, base=${baseGate?.methodName ?: "null"}, " +
+                "bucket=${bucketDescriptor?.methodName ?: "null"}, " +
+                "iconConfig=${factoryMatch?.first?.methodName ?: "null"}"
+        )
+
+        return ColorFilterSymbols(
+            themeGate = themeGate,
+            baseGate = baseGate,
+            bucketMethod = bucketDescriptor,
+            colorInfoConstructor = colorInfoConstructor,
+            iconConfigFactory = factoryMatch?.first,
+            iconConfigField = factoryMatch?.second?.let { FieldDescriptor.of(it) }
+        )
+    }
+
+    private fun applyColorFilterStates(
+        symbols: ColorFilterSymbols,
+        states: MutableMap<String, HookPointState>
+    ) {
+        fun structural(key: String, descriptor: Any?) {
+            states[key] = if (descriptor != null) HookPointState.FOUND else HookPointState.ERROR
+        }
+        fun direct(key: String, descriptor: Any?) {
+            states[key] = if (descriptor != null) HookPointState.FOUND else HookPointState.MISSING
+        }
+
+        structural(KEY_COLOR_FILTER_THEME_GATE, symbols.themeGate)
+        structural(KEY_COLOR_FILTER_BASE_GATE, symbols.baseGate)
+        direct(KEY_COLOR_FILTER_NIGHT_ICON, symbols.nightIcon)
+        direct(KEY_COLOR_FILTER_DARK_ICON_FLAG, symbols.darkIconFlag)
+        direct(KEY_COLOR_FILTER_PARSE_COLOR_DATA, symbols.parseColorData)
+        direct(KEY_COLOR_FILTER_BITMAP_FIELD, symbols.bitmapField)
+        direct(KEY_COLOR_FILTER_ICON_FIELD, symbols.iconField)
+        structural(KEY_COLOR_FILTER_BUCKET_METHOD, symbols.bucketMethod)
+        structural(KEY_COLOR_FILTER_COLOR_INFO_CTOR, symbols.colorInfoConstructor)
+        direct(KEY_COLOR_FILTER_ARRANGE_COLOR, symbols.arrangeColorClass)
+        direct(KEY_COLOR_FILTER_PARSE_ALL, symbols.parseAllColorDatas)
+        direct(KEY_COLOR_FILTER_COLOR_DATAS, symbols.colorDatasField)
+        direct(KEY_COLOR_FILTER_ICON_TYPES, symbols.iconTypesField)
+        direct(KEY_COLOR_FILTER_PKG_KEYS, symbols.pkgToComponentKeyField)
+        structural(KEY_COLOR_FILTER_ICON_CONFIG_FACTORY, symbols.iconConfigFactory)
+        structural(KEY_COLOR_FILTER_ICON_CONFIG_FIELD, symbols.iconConfigField)
+        direct(KEY_COLOR_FILTER_ICON_CONFIG_COPY, symbols.iconConfigCopy)
+        direct(KEY_COLOR_FILTER_ICON_CONFIG_CHANGED, symbols.iconConfigHasChanged)
+    }
+
+    private fun colorFilterCacheEntries(symbols: ColorFilterSymbols): Map<String, SymbolDescriptor> =
+        buildMap {
+            symbols.themeGate?.let { put(CK_COLOR_THEME_GATE, MethodSymbol(it)) }
+            symbols.baseGate?.let { put(CK_COLOR_BASE_GATE, MethodSymbol(it)) }
+            symbols.nightIcon?.let { put(CK_COLOR_NIGHT_ICON, MethodSymbol(it)) }
+            symbols.darkIconFlag?.let { put(CK_COLOR_DARK_ICON_FLAG, MethodSymbol(it)) }
+            symbols.parseColorData?.let { put(CK_COLOR_PARSE_COLOR_DATA, MethodSymbol(it)) }
+            symbols.bitmapField?.let { put(CK_COLOR_BITMAP_FIELD, FieldSymbol(it)) }
+            symbols.iconField?.let { put(CK_COLOR_ICON_FIELD, FieldSymbol(it)) }
+            symbols.bucketMethod?.let { put(CK_COLOR_BUCKET_METHOD, MethodSymbol(it)) }
+            symbols.colorInfoConstructor?.let { put(CK_COLOR_INFO_CTOR, ConstructorSymbol(it)) }
+            symbols.arrangeColorClass?.let { put(CK_COLOR_ARRANGE_COLOR, ClassSymbol(it)) }
+            symbols.parseAllColorDatas?.let { put(CK_COLOR_PARSE_ALL, MethodSymbol(it)) }
+            symbols.colorDatasField?.let { put(CK_COLOR_DATAS_FIELD, FieldSymbol(it)) }
+            symbols.iconTypesField?.let { put(CK_COLOR_TYPES_FIELD, FieldSymbol(it)) }
+            symbols.pkgToComponentKeyField?.let { put(CK_COLOR_PKG_FIELD, FieldSymbol(it)) }
+            symbols.iconConfigFactory?.let { put(CK_COLOR_CONFIG_FACTORY, MethodSymbol(it)) }
+            symbols.iconConfigField?.let { put(CK_COLOR_CONFIG_FIELD, FieldSymbol(it)) }
+            symbols.iconConfigCopy?.let { put(CK_COLOR_CONFIG_COPY, MethodSymbol(it)) }
+            symbols.iconConfigHasChanged?.let { put(CK_COLOR_CONFIG_CHANGED, MethodSymbol(it)) }
+        }
+
+    private fun colorFilterFromCache(symbols: Map<String, SymbolDescriptor>): ColorFilterSymbols =
+        ColorFilterSymbols(
+            themeGate = (symbols[CK_COLOR_THEME_GATE] as? MethodSymbol)?.descriptor,
+            baseGate = (symbols[CK_COLOR_BASE_GATE] as? MethodSymbol)?.descriptor,
+            nightIcon = (symbols[CK_COLOR_NIGHT_ICON] as? MethodSymbol)?.descriptor,
+            darkIconFlag = (symbols[CK_COLOR_DARK_ICON_FLAG] as? MethodSymbol)?.descriptor,
+            parseColorData = (symbols[CK_COLOR_PARSE_COLOR_DATA] as? MethodSymbol)?.descriptor,
+            bitmapField = (symbols[CK_COLOR_BITMAP_FIELD] as? FieldSymbol)?.descriptor,
+            iconField = (symbols[CK_COLOR_ICON_FIELD] as? FieldSymbol)?.descriptor,
+            bucketMethod = (symbols[CK_COLOR_BUCKET_METHOD] as? MethodSymbol)?.descriptor,
+            colorInfoConstructor = (symbols[CK_COLOR_INFO_CTOR] as? ConstructorSymbol)?.descriptor,
+            arrangeColorClass = (symbols[CK_COLOR_ARRANGE_COLOR] as? ClassSymbol)?.descriptor,
+            parseAllColorDatas = (symbols[CK_COLOR_PARSE_ALL] as? MethodSymbol)?.descriptor,
+            colorDatasField = (symbols[CK_COLOR_DATAS_FIELD] as? FieldSymbol)?.descriptor,
+            iconTypesField = (symbols[CK_COLOR_TYPES_FIELD] as? FieldSymbol)?.descriptor,
+            pkgToComponentKeyField = (symbols[CK_COLOR_PKG_FIELD] as? FieldSymbol)?.descriptor,
+            iconConfigFactory = (symbols[CK_COLOR_CONFIG_FACTORY] as? MethodSymbol)?.descriptor,
+            iconConfigField = (symbols[CK_COLOR_CONFIG_FIELD] as? FieldSymbol)?.descriptor,
+            iconConfigCopy = (symbols[CK_COLOR_CONFIG_COPY] as? MethodSymbol)?.descriptor,
+            iconConfigHasChanged = (symbols[CK_COLOR_CONFIG_CHANGED] as? MethodSymbol)?.descriptor
+        )
+
+    private fun colorFilterRestores(symbols: ColorFilterSymbols, classLoader: ClassLoader): Boolean =
+        colorFilterCacheEntries(symbols).values.all { symbol ->
+            when (symbol) {
+                is ClassSymbol -> symbol.descriptor.restore(classLoader) != null
+                is MethodSymbol -> symbol.descriptor.restore(classLoader) != null
+                is FieldSymbol -> symbol.descriptor.restore(classLoader) != null
+                is ConstructorSymbol -> symbol.descriptor.restore(classLoader) != null
+                is JsonSymbol -> true
+            }
+        }
+
+    private fun org.luckypray.dexkit.result.MethodData.toMethodDescriptor(): MethodDescriptor =
+        MethodDescriptor(declaredClassName, name, returnTypeName, paramTypeNames)
+
+    private const val CK_COLOR_THEME_GATE = "color_theme_gate"
+    private const val CK_COLOR_BASE_GATE = "color_base_gate"
+    private const val CK_COLOR_NIGHT_ICON = "color_night_icon"
+    private const val CK_COLOR_DARK_ICON_FLAG = "color_dark_icon_flag"
+    private const val CK_COLOR_PARSE_COLOR_DATA = "color_parse_color_data"
+    private const val CK_COLOR_BITMAP_FIELD = "color_bitmap_field"
+    private const val CK_COLOR_ICON_FIELD = "color_icon_field"
+    private const val CK_COLOR_BUCKET_METHOD = "color_bucket_method"
+    private const val CK_COLOR_INFO_CTOR = "color_info_ctor"
+    private const val CK_COLOR_ARRANGE_COLOR = "color_arrange_color"
+    private const val CK_COLOR_PARSE_ALL = "color_parse_all"
+    private const val CK_COLOR_DATAS_FIELD = "color_datas_field"
+    private const val CK_COLOR_TYPES_FIELD = "color_types_field"
+    private const val CK_COLOR_PKG_FIELD = "color_pkg_field"
+    private const val CK_COLOR_CONFIG_FACTORY = "color_config_factory"
+    private const val CK_COLOR_CONFIG_FIELD = "color_config_field"
+    private const val CK_COLOR_CONFIG_COPY = "color_config_copy"
+    private const val CK_COLOR_CONFIG_CHANGED = "color_config_changed"
 
     // ── Structure resolution helpers ─────────────────────────────────────────────────────
 
@@ -679,6 +1127,22 @@ object LauncherSymbolResolver {
             .singleOrNull()?.apply { isAccessible = true }
     }
 
+    private fun findFieldHierarchy(
+        clazz: Class<*>?,
+        name: String,
+        type: Class<*>?
+    ): java.lang.reflect.Field? {
+        var current = clazz
+        while (current != null && current != Any::class.java) {
+            val found = current.declaredFields.singleOrNull {
+                it.name == name && (type == null || it.type == type)
+            }
+            if (found != null) return found.apply { isAccessible = true }
+            current = current.superclass
+        }
+        return null
+    }
+
     private fun classOrNull(classLoader: ClassLoader, name: String): Class<*>? =
         runCatching { classLoader.loadClass(name) }.getOrNull()
 
@@ -726,6 +1190,8 @@ object LauncherSymbolResolver {
         append(symbols.memoryGates.size)
         append(", styleReader=")
         append(symbols.recentStyleReader?.methodName ?: "null")
+        append(", colorBucket=")
+        append(symbols.colorFilter?.bucketMethod?.methodName ?: "disabled")
         append(", states=")
         append(symbols.statusMap.count { it.value == HookPointState.FOUND })
         append("/")
