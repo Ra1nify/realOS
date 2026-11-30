@@ -396,6 +396,7 @@ object XposedServiceManager {
             if (BuildConfig.SCOPE_LAUNCHER) fallback.add("com.android.launcher")
             if (BuildConfig.SCOPE_WALLET) fallback.add("com.finshell.wallet")
             if (BuildConfig.SCOPE_MEDIA_PROVIDER) fallback.add("com.android.providers.media.module")
+            if (BuildConfig.SCOPE_GAMES) fallback.add(SpecPackages.OPLUS_GAMES)
             if (BuildConfig.SCOPE_CLOCKFONT) {
                 fallback.add(SpecPackages.WALLPAPERS)
                 fallback.add(SpecPackages.SYSTEMUI)

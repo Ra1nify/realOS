@@ -457,6 +457,7 @@
     <string name="restart_success_systemui">已重启系统界面</string>
     <string name="restart_success_launcher">已重启系统桌面</string>
     <string name="restart_success_media_provider">已重启媒体存储</string>
+    <string name="restart_success_games">已重启游戏助手</string>
     <string name="restart_failed_need_root">重启失败（需要 Root 权限）</string>
 
     <!-- Media Provider -->
@@ -781,4 +782,17 @@
     <string name="color_picker_alpha_title">不透明度</string>
     <string name="color_picker_hex_title">十六进制颜色值</string>
     <string name="color_picker_hex_clear">清除颜色值</string>
+    <string name="games_app_name">游戏助手</string>
+    <string name="games_skin_section_title">皮肤列表</string>
+    <string name="games_restart_action">强制重启游戏助手</string>
+    <string name="games_skin_master_title">显示全部内置皮肤</string>
+    <string name="games_skin_default">默认皮肤</string>
+    <string name="games_skin_master_summary">补上仅限定机型才列出的皮肤。需重启游戏助手生效。</string>
+    <string name="games_skin_genshin_hutao">原神 · 胡桃</string>
+    <string name="games_skin_genshin_keqing">原神 · 刻晴</string>
+    <string name="games_skin_genshin_xiangling">原神 · 香菱</string>
+    <string name="games_skin_genshin_shenlilinghua">原神 · 神里绫华</string>
+    <string name="games_skin_naruto">火影忍者</string>
+    <string name="games_page_tips_title">皮肤列表</string>
+    <string name="games_page_tips_message">游戏助手默认只列出三个皮肤。此开关补上它已内置的其余皮肤。重启游戏助手后，在浮层设置中选择皮肤。</string>
 </resources>
