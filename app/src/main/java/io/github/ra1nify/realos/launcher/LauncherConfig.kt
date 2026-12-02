@@ -33,6 +33,9 @@ object LauncherConfig {
     /** Real memory info (RAM + zRAM + Swap) replacing the official text */
     const val KEY_REAL_MEMORY = "launcher_real_memory_enabled"
 
+    /** realOS-owned copy of the official "show running memory info" switch */
+    const val KEY_OFFICIAL_MEMORY = "launcher_official_memory_enabled"
+
     /** Feature install gates. Off means the launcher spec installs no hooks for that feature. */
     const val KEY_MEMORY_HOOKS_ENABLED = "launcher_memory_hooks_enabled"
     const val KEY_RECENTS_EXTRA_STYLES_ENABLED = "launcher_recents_extra_styles_enabled"
@@ -520,25 +523,41 @@ object LauncherConfig {
         hostPrefs?.edit()?.putBoolean(KEY_REAL_MEMORY, enabled)?.apply()
     }
 
-    /** Reads the host's official "show running memory info" switch */
-    fun isOfficialMemorySwitchOn(context: Context): Boolean = runCatching {
+    /** Reads the mirrored official switch; seeds it from [SECURE_MEMORY_INFO_KEY] on first use. */
+    fun isOfficialMemorySwitchOn(context: Context): Boolean {
+        val app = context.applicationContext ?: context
+        initHost(app)
+        val prefs = hostPrefs ?: return readSecureMemorySwitch(app)
+        if (prefs.contains(KEY_OFFICIAL_MEMORY)) {
+            return runCatching { prefs.getBoolean(KEY_OFFICIAL_MEMORY, false) }.getOrDefault(false)
+        }
+        // The enhanced switch only opens while this one is on, so it is evidence of an earlier on.
+        val seeded = readSecureMemorySwitch(app) || isRealMemoryEnabled(app)
+        runCatching { prefs.edit().putBoolean(KEY_OFFICIAL_MEMORY, seeded).apply() }
+        Log.i(TAG, "official memory switch seeded=$seeded")
+        return seeded
+    }
+
+    private fun readSecureMemorySwitch(context: Context): Boolean = runCatching {
         Settings.Secure.getInt(context.contentResolver, SECURE_MEMORY_INFO_KEY, 0) == 1
     }.getOrDefault(false)
 
-    /**
-     * Writes the persisted value of the host's official switch.
-     * The host's own condition stays pinned; this keeps persistence in sync with user actions.
-     */
-    fun setOfficialMemorySwitch(context: Context, enabled: Boolean): Boolean = runCatching {
-        Settings.Secure.putInt(
-            context.contentResolver,
-            SECURE_MEMORY_INFO_KEY,
-            if (enabled) 1 else 0
-        )
-        true
-    }.getOrElse {
-        Log.w(TAG, "Failed to write Settings.Secure.$SECURE_MEMORY_INFO_KEY", it)
-        false
+    /** Writes the mirrored switch and the host Secure key. */
+    fun setOfficialMemorySwitch(context: Context, enabled: Boolean): Boolean {
+        val app = context.applicationContext ?: context
+        initHost(app)
+        hostPrefs?.edit()?.putBoolean(KEY_OFFICIAL_MEMORY, enabled)?.apply()
+        return runCatching {
+            Settings.Secure.putInt(
+                app.contentResolver,
+                SECURE_MEMORY_INFO_KEY,
+                if (enabled) 1 else 0
+            )
+            true
+        }.getOrElse {
+            Log.w(TAG, "Failed to write Settings.Secure.$SECURE_MEMORY_INFO_KEY", it)
+            false
+        }
     }
 
     private fun modulePrefs(context: Context): SharedPreferences =

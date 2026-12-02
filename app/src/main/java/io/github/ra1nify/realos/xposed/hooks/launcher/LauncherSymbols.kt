@@ -87,6 +87,9 @@ data class LauncherSymbols(
     /** Memory manager update method: `() -> void` (e.g. updateMemoDisplaySwitch) */
     val memoryManagerUpdate: MethodDescriptor? = null,
 
+    /** Memory manager display-allowed field: final boolean, forced off above API 34 */
+    val memoryAllowField: FieldDescriptor? = null,
+
     // ── Launcher settings page ──
 
     /** `com.oplus.quickstep.locksetting.ui.LockSettingFragment` */
@@ -194,6 +197,7 @@ const val KEY_MEMORY_TEXT_VIEW = "memory_text_view"
 const val KEY_MEMORY_ANIMATOR = "memory_animator"
 const val KEY_MEMORY_MANAGER = "memory_manager"
 const val KEY_MEMORY_MANAGER_UPDATE = "memory_manager_update"
+const val KEY_MEMORY_ALLOW_FIELD = "memory_allow_field"
 const val KEY_MEMORY_GATES = "memory_gates"
 const val KEY_LOCK_SETTING_FRAGMENT = "lock_setting_fragment"
 const val KEY_LOCK_SETTING_ON_CREATE_VIEW = "lock_setting_on_create_view"
@@ -216,6 +220,7 @@ val MEMORY_HOOK_KEYS: List<String> = listOf(
     KEY_MEMORY_ANIMATOR,
     KEY_MEMORY_MANAGER,
     KEY_MEMORY_MANAGER_UPDATE,
+    KEY_MEMORY_ALLOW_FIELD,
     KEY_MEMORY_GATES,
     KEY_LOCK_SETTING_FRAGMENT,
     KEY_LOCK_SETTING_ON_CREATE_VIEW,

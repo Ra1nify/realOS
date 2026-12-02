@@ -6,25 +6,21 @@ import android.view.View
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
+import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import io.github.ra1nify.realos.launcher.LauncherConfig
 
 /**
- * Recent task page "running memory info" correction and real memory display.
+ * Recent task page memory info: unlocks the host memory switch and renders the module text.
  *
- * Measured on ColorOS 17 / launcher 17.3.12:
- * - with `ro.product.first_api_level > 34` the host permanently disables the memory display
- *   switch and stores the result in a final field that reflection cannot flip;
- * - the derived `isNeedMemoryDetail()` stays false, so the host never renders memory text;
- * - the settings page also calls `setVisible(false)` on the switch and removes the whole category.
- *
- * Three hooks cover this:
- * 1. forces the two no-arg boolean gates of the memory manager to true;
- * 2. takes over the memory panel refresh entry; the module chooses official figures or kernel data;
- * 3. injects a secondary "real memory info" switch below the memory switch in the launcher
- *    settings page; it appears only while the official switch is on.
+ * Hooks:
+ * 1. opens the display-allowed field `m` on the memory manager singleton accessor, which the host
+ *    reads directly before calling the panel refresh entry, then lets the host recompute `d`;
+ * 2. forces the no-arg boolean gates of the memory manager to true;
+ * 3. takes over the panel refresh entry; picks official figures or kernel data;
+ * 4. injects the "real memory info" switch below the official switch in the settings page.
  */
 object LauncherMemoryHook {
 
@@ -68,6 +64,18 @@ object LauncherMemoryHook {
     @Volatile
     private var injectedSwitchRef: WeakReference<Any>? = null
 
+    /** Manager instance whose allow gate was already released. */
+    @Volatile
+    private var unlockedManagerRef: WeakReference<Any>? = null
+
+    /** Display-allowed field of the memory manager. */
+    @Volatile
+    private var allowField: java.lang.reflect.Field? = null
+
+    /** Memory manager update method; recomputes the detail field once the gate is open. */
+    @Volatile
+    private var updateMethod: java.lang.reflect.Method? = null
+
     fun install(module: XposedModule, symbols: LauncherHandles) {
         if (installed) {
             module.log(Log.INFO, TAG, "already installed, skip")
@@ -77,9 +85,17 @@ object LauncherMemoryHook {
 
         groupAddMethod = symbols.preferenceGroupAddMethod
         groupFindMethod = symbols.preferenceGroupFindMethod
+        allowField = symbols.memoryAllowField
+        updateMethod = symbols.memoryManagerUpdateMethod
+        if (allowField == null) {
+            module.log(
+                Log.WARN, TAG,
+                "fail closed: memory allow field missing -> the host keeps its API-level gate"
+            )
+        }
 
-        // Gates run before the panel hook: the host calls g() to decide whether to call the
-        // memory refresh entry B(); h() is used only by B(), which this module takes over.
+        // The accessor must be in place before the host builds the panel.
+        installMemoryManagerAccessorHook(module, symbols)
         val panelHooked = installMemoryPanelHook(module, symbols)
         installMemoryGateHooks(module, symbols)
         installMemoryManagerUpdateHook(module, symbols)
@@ -103,6 +119,9 @@ object LauncherMemoryHook {
         groupAddMethod = null
         groupFindMethod = null
         injectedSwitchRef = null
+        unlockedManagerRef = null
+        allowField = null
+        updateMethod = null
         lastRenderAt.set(0L)
     }
 
@@ -117,7 +136,7 @@ object LauncherMemoryHook {
         }
         for (method in symbols.memoryGateMethods) {
             runCatching {
-                module.hook(method).intercept { chain ->
+                module.hook(method).intercept {
                     true
                 }
                 module.log(Log.INFO, TAG, "Unlocked the memory gate ${method.name}()")
@@ -127,14 +146,27 @@ object LauncherMemoryHook {
         }
     }
 
+    private fun unlockMemoryManagerOnce(manager: Any) {
+        if (unlockedManagerRef?.get() === manager) return
+        unlockedManagerRef = WeakReference(manager)
+        releaseAllowGate(manager)
+        // The host derives the detail field from the gate, so it is recomputed after opening it.
+        updateMethod?.let { runCatching { it.invoke(manager) } }
+    }
+
+    private fun releaseAllowGate(manager: Any) {
+        val allow = allowField ?: return
+        runCatching { allow.setBoolean(manager, true) }
+            .onFailure { Log.w(TAG, "Failed to release the memory allow gate", it) }
+    }
+
     private fun installMemoryManagerUpdateHook(module: XposedModule, symbols: LauncherHandles) {
         val method = symbols.memoryManagerUpdateMethod ?: return
         runCatching {
             module.hook(method).intercept { chain ->
-                val result = chain.proceed()
-                val manager = chain.thisObject ?: return@intercept result
-                unlockMemoryManager(manager)
-                result
+                // Opened before the host body so the derived detail field follows the switch.
+                chain.thisObject?.let { releaseAllowGate(it) }
+                chain.proceed()
             }
             module.log(Log.INFO, TAG, "Installed memory manager update hook (${method.name})")
         }.onFailure {
@@ -142,36 +174,32 @@ object LauncherMemoryHook {
         }
     }
 
-    private fun unlockMemoryManager(manager: Any) {
+    /** Releases the allow gate on every instance the singleton accessor returns. */
+    private fun installMemoryManagerAccessorHook(module: XposedModule, symbols: LauncherHandles) {
+        val managerClass = symbols.memoryManagerUpdateMethod?.declaringClass ?: run {
+            module.log(Log.WARN, TAG, "fail closed: memory manager class unknown -> the allow gate stays host-controlled")
+            return
+        }
+        val candidates = managerClass.declaredMethods.filter { method ->
+            Modifier.isStatic(method.modifiers) &&
+                method.returnType == managerClass &&
+                method.parameterCount == 1 &&
+                Context::class.java.isAssignableFrom(method.parameterTypes[0])
+        }
+        if (candidates.size != 1) {
+            module.log(Log.WARN, TAG, "fail closed: memory manager accessor candidates=${candidates.size}")
+            return
+        }
+        val accessor = candidates.single()
         runCatching {
-            val clazz = manager.javaClass
-            val ctx = clazz.declaredFields.firstOrNull {
-                Context::class.java.isAssignableFrom(it.type)
-            }?.let { field ->
-                field.isAccessible = true
-                field.get(manager) as? Context
+            module.hook(accessor).intercept { chain ->
+                val result = chain.proceed()
+                (result as? Any)?.let { unlockMemoryManagerOnce(it) }
+                result
             }
-            val officialOn = if (ctx != null) {
-                LauncherConfig.isOfficialMemorySwitchOn(ctx)
-            } else true
-
-            // Release m (mAllowMemoryInfoDisplay) so host does not gate features by API level
-            val mField = clazz.declaredFields.firstOrNull { it.name == "mAllowMemoryInfoDisplay" || it.name == "m" }
-                ?: clazz.declaredFields.firstOrNull { it.type == java.lang.Boolean.TYPE && java.lang.reflect.Modifier.isFinal(it.modifiers) }
-            mField?.let {
-                it.isAccessible = true
-                it.setBoolean(manager, true)
-            }
-
-            // Keep d (mNeedMemoryDetail) aligned with the true persisted state
-            val dField = clazz.declaredFields.firstOrNull { it.name == "mNeedMemoryDetail" || it.name == "d" }
-                ?: clazz.declaredFields.firstOrNull { it.type == java.lang.Boolean.TYPE && !java.lang.reflect.Modifier.isFinal(it.modifiers) }
-            dField?.let {
-                it.isAccessible = true
-                it.setBoolean(manager, officialOn)
-            }
+            module.log(Log.INFO, TAG, "Installed memory manager accessor hook (${accessor.name})")
         }.onFailure {
-            Log.w(TAG, "Failed to unlock memory manager fields", it)
+            module.log(Log.WARN, TAG, "Memory manager accessor hook install failed", it)
         }
     }
 
@@ -325,8 +353,7 @@ object LauncherMemoryHook {
                     val checked = runCatching {
                         preference.javaClass.getMethod("isChecked").invoke(preference) as? Boolean
                     }.getOrNull() ?: false
-                    val context = preferenceContext(preference)
-                    syncSecondaryState(context, checked)
+                    syncSecondaryState(checked)
                 }
                 result
             }
@@ -381,9 +408,6 @@ object LauncherMemoryHook {
                     runCatching { symbols.preferenceSetVisibleMethod?.invoke(official, true) }
                 }
 
-                if (!officialOn && LauncherConfig.isRealMemoryEnabled(context)) {
-                    LauncherConfig.setRealMemoryEnabled(context, false)
-                }
                 val realOn = if (officialOn) LauncherConfig.isRealMemoryEnabled(context) else false
                 val injected = injectedSwitchRef?.get() ?: findPreferenceDeep(fragment, REAL_MEMORY_PREF_KEY)
                 if (injected != null) {
@@ -428,9 +452,9 @@ object LauncherMemoryHook {
                 val newValue = chain.args.getOrNull(1) as? Boolean ?: return@intercept chain.proceed()
                 val context = preferenceContext(preference) ?: return@intercept chain.proceed()
 
-                // Settings.Secure is the single source of truth, bypassing the host early return on disable
+                // Persists the realOS copy and the host key, bypassing the host early return on disable
                 LauncherConfig.setOfficialMemorySwitch(context, newValue)
-                syncSecondaryState(context, newValue)
+                syncSecondaryState(newValue)
                 true
             }
             module.log(Log.INFO, TAG, "Installed LockSettingFragment#onPreferenceChange (persistence fallback)")
@@ -439,10 +463,15 @@ object LauncherMemoryHook {
         }
     }
 
-    private fun syncSecondaryState(context: Context?, officialOn: Boolean) {
-        if (!officialOn && context != null) {
-            LauncherConfig.setRealMemoryEnabled(context, false)
-        }
+    /**
+     * Mirrors the master switch onto the injected switch.
+     *
+     * Only the presentation follows the master switch; the stored enhanced value is never cleared
+     * here. Persisting it from an observed `setChecked` turned a transient or wrong read of the
+     * master switch into permanent data loss, and rendering already requires both switches to be
+     * on, so a stale value cannot show enhanced stats on its own.
+     */
+    private fun syncSecondaryState(officialOn: Boolean) {
         val preference = injectedSwitchRef?.get() ?: return
         runCatching {
             if (!officialOn) {
@@ -548,10 +577,6 @@ object LauncherMemoryHook {
         // The module persists this switch; the host default SharedPreferences copy is disabled
         setPreferencePersistent(preference, false)
 
-        // When stock is off, enhanced must also be persisted as false
-        if (!officialOn && LauncherConfig.isRealMemoryEnabled(context)) {
-            LauncherConfig.setRealMemoryEnabled(context, false)
-        }
         val realOn = if (officialOn) LauncherConfig.isRealMemoryEnabled(context) else false
         setPreferenceChecked(preference, realOn)
 
@@ -612,7 +637,7 @@ object LauncherMemoryHook {
                 else -> {
                     val newValue = args?.getOrNull(1) as? Boolean ?: false
                     LauncherConfig.setOfficialMemorySwitch(context, newValue)
-                    syncSecondaryState(context, newValue)
+                    syncSecondaryState(newValue)
                     true
                 }
             }
