@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.service.XposedServiceManager
+import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
@@ -22,6 +23,8 @@ import java.util.concurrent.atomic.AtomicReference
  * in-memory snapshot: one full load on first read, then reload keyed by write version.
  */
 object WalletConfig {
+
+    private const val TAG = "RealOS-WalletConfig"
 
     private const val PREFS_NAME = "wallet_config"
     const val CARD_PREFS_NAME = "realos_wallet_card_overrides"
@@ -70,11 +73,8 @@ object WalletConfig {
     }
 
     private fun pushToRemote(enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(KEY_NON_NFC_CARD_DIY_ENABLED, enabled)
-                ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(KEY_NON_NFC_CARD_DIY_ENABLED, enabled) }) {
+            Log.w(TAG, "Remote write failed for KEY_NON_NFC_CARD_DIY_ENABLED")
         }
     }
 

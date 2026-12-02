@@ -68,10 +68,13 @@ object OplusKeyboardManager {
             .putBoolean(key, enabled)
             .putBoolean(fallbackKey, enabled)
             .apply()
-        XposedServiceManager.getRemotePreferences(PREFS_NAME)?.edit()
-            ?.putBoolean(key, enabled)
-            ?.putBoolean(fallbackKey, enabled)
-            ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) {
+                it.putBoolean(key, enabled)
+                it.putBoolean(fallbackKey, enabled)
+            }
+        ) {
+            Log.w(TAG, "Remote write failed for liquid glass; the host keeps the previous value")
+        }
         notifyKeyboardConfigChanged(context, packageName)
     }
 
@@ -90,9 +93,9 @@ object OplusKeyboardManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean(key, enabled)
             .apply()
-        XposedServiceManager.getRemotePreferences(PREFS_NAME)?.edit()
-            ?.putBoolean(key, enabled)
-            ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for key=$key")
+        }
         notifyKeyboardConfigChanged(context, packageName)
     }
 
@@ -111,9 +114,9 @@ object OplusKeyboardManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean(key, enabled)
             .apply()
-        XposedServiceManager.getRemotePreferences(PREFS_NAME)?.edit()
-            ?.putBoolean(key, enabled)
-            ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for key=$key")
+        }
         notifyKeyboardConfigChanged(context, packageName)
     }
 
@@ -132,9 +135,9 @@ object OplusKeyboardManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean(key, enabled)
             .apply()
-        XposedServiceManager.getRemotePreferences(PREFS_NAME)?.edit()
-            ?.putBoolean(key, enabled)
-            ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for key=$key")
+        }
         notifyKeyboardConfigChanged(context, packageName)
     }
 
@@ -230,5 +233,23 @@ object OplusKeyboardManager {
             val detail = t.message ?: context.getString(R.string.oplus_input_unknown_exception)
             return LaunchResult.Failed(context.getString(R.string.oplus_input_launch_failed, detail))
         }
+    }
+    /** Pushes the four feature switches of [packageName] to remote preferences. */
+    fun syncToRemote(context: Context, packageName: String) {
+        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val keys = listOf(
+            "oplus_input_liquid_glass",
+            "oplus_input_workshop",
+            "oplus_input_keyboard_effects",
+            "oplus_input_keyboard_sounds",
+            "oplus_input_enhancements"
+        )
+        val wrote = XposedServiceManager.writeRemotePreferences(PREFS_NAME) { editor ->
+            for (base in keys) {
+                val key = prefKey(base, packageName)
+                if (sp.contains(key)) editor.putBoolean(key, sp.getBoolean(key, true))
+            }
+        }
+        if (!wrote) Log.w(TAG, "Remote sync failed; the host keeps the previous keyboard values")
     }
 }

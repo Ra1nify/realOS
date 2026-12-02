@@ -99,25 +99,24 @@ object FeatureSwitchConfig {
     fun syncToRemote(context: Context) {
         val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val all = sp.all
-        val remotePrefs = XposedServiceManager.getRemotePreferences(PREFS_NAME)
-        val editor = remotePrefs?.edit()
-        for ((k, v) in all) {
-            if (k.startsWith("feat_") && v is Boolean) {
-                editor?.putBoolean(k, v)
-                if (k == KEY_ONEPLUS_RED_ONE) {
-                    syncSystemRedOneSetting(context, v)
+        val wrote = XposedServiceManager.writeRemotePreferences(PREFS_NAME) { editor ->
+            for ((k, v) in all) {
+                if (k.startsWith("feat_") && v is Boolean) {
+                    editor.putBoolean(k, v)
                 }
             }
         }
-        editor?.apply()
+        if (!wrote) Log.w(TAG, "Remote sync failed; the host will keep the previous values")
+        for ((k, v) in all) {
+            if (k == KEY_ONEPLUS_RED_ONE && v is Boolean) {
+                syncSystemRedOneSetting(context, v)
+            }
+        }
     }
 
     private fun pushToRemote(key: String, enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(key, enabled)
-                ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for $key; the host will keep the previous value")
         }
     }
 

@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.font
 import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.service.XposedServiceManager
+import io.github.ra1nify.realos.util.RealOSLog as Log
 
 /**
  * Configuration for the realOS system-font business.
@@ -12,6 +13,8 @@ import io.github.ra1nify.realos.service.XposedServiceManager
  * only reads them.
  */
 object SystemFontConfig {
+
+    private const val TAG = "RealOS-SystemFontConfig"
 
     private const val PREFS_NAME = "systemfont_config"
 
@@ -35,7 +38,9 @@ object SystemFontConfig {
     fun setEnabled(context: Context, enabled: Boolean) {
         runCatching {
             local(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
-            remote(context)?.edit()?.putBoolean(KEY_ENABLED, enabled)?.commit()
+        }
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(KEY_ENABLED, enabled) }) {
+            Log.w(TAG, "Remote write failed for $KEY_ENABLED; Settings keeps the previous value")
         }
     }
 
@@ -51,22 +56,26 @@ object SystemFontConfig {
     fun setHideThemeStore(context: Context, hide: Boolean) {
         runCatching {
             local(context).edit().putBoolean(KEY_HIDE_THEME_STORE, hide).apply()
-            remote(context)?.edit()?.putBoolean(KEY_HIDE_THEME_STORE, hide)?.commit()
+        }
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) {
+                it.putBoolean(KEY_HIDE_THEME_STORE, hide)
+            }
+        ) {
+            Log.w(TAG, "Remote write failed for $KEY_HIDE_THEME_STORE")
         }
     }
 
     /** Mirrors both switches and the library revision to the Settings process. */
     fun syncToRemote(context: Context) {
-        runCatching {
-            remote(context)?.edit()
-                ?.putBoolean(KEY_ENABLED, isEnabled(context))
-                ?.putBoolean(KEY_HIDE_THEME_STORE, isHideThemeStore(context))
-                ?.putInt(KEY_REVISION, local(context).getInt(KEY_REVISION, 0))
-                // Remove reset keys left by older versions.
-                ?.remove("systemfont_pending_reset")
-                ?.remove("systemfont_pending_reset_at")
-                ?.commit()
+        val wrote = XposedServiceManager.writeRemotePreferences(PREFS_NAME) { editor ->
+            editor.putBoolean(KEY_ENABLED, isEnabled(context))
+            editor.putBoolean(KEY_HIDE_THEME_STORE, isHideThemeStore(context))
+            editor.putInt(KEY_REVISION, local(context).getInt(KEY_REVISION, 0))
+            // Drops the pending-reset keys.
+            editor.remove("systemfont_pending_reset")
+            editor.remove("systemfont_pending_reset_at")
         }
+        if (!wrote) Log.w(TAG, "Remote sync failed; Settings keeps the previous values")
     }
 
     /** Monotonic library/config version; the font page refreshes on change. */
@@ -74,7 +83,9 @@ object SystemFontConfig {
         runCatching {
             val next = local(context).getInt(KEY_REVISION, 0) + 1
             local(context).edit().putInt(KEY_REVISION, next).apply()
-            remote(context)?.edit()?.putInt(KEY_REVISION, next)?.commit()
+            if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putInt(KEY_REVISION, next) }) {
+                Log.w(TAG, "Remote write failed for $KEY_REVISION")
+            }
         }
     }
 
@@ -84,7 +95,4 @@ object SystemFontConfig {
 
     private fun local(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-    private fun remote(context: Context) =
-        XposedServiceManager.getRemotePreferences(PREFS_NAME)
 }

@@ -16,11 +16,22 @@ object RealOSLogSettings {
 
     fun setLevel(context: Context, level: LogLevel) {
         RealOSLogConfig.writeLocal(context, level)
-        runCatching {
-            XposedServiceManager.getRemotePreferences(RealOSLogConfig.PREFS_NAME)
-                ?.edit()
-                ?.putInt(RealOSLogConfig.KEY_LOG_LEVEL, level.value)
-                ?.apply()
-        }.onFailure { AndroidLog.w(TAG, "write remote log level failed", it) }
+        if (!XposedServiceManager.writeRemotePreferences(RealOSLogConfig.PREFS_NAME) {
+                it.putInt(RealOSLogConfig.KEY_LOG_LEVEL, level.value)
+            }
+        ) {
+            AndroidLog.w(TAG, "Remote write failed for the log level; hosts keep the previous one")
+        }
+    }
+
+    /** Pushes the local log level to remote preferences. */
+    fun syncToRemote(context: Context) {
+        val level = RealOSLogConfig.getLevel(context)
+        if (!XposedServiceManager.writeRemotePreferences(RealOSLogConfig.PREFS_NAME) {
+                it.putInt(RealOSLogConfig.KEY_LOG_LEVEL, level.value)
+            }
+        ) {
+            AndroidLog.w(TAG, "Remote sync failed; hosts keep the previous log level")
+        }
     }
 }

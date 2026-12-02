@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.camera
 import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.service.XposedServiceManager
+import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.ra1nify.realos.opluskeyboard.OplusKeyboardManager
 
 /**
@@ -17,6 +18,8 @@ import io.github.ra1nify.realos.opluskeyboard.OplusKeyboardManager
  * that directory is excluded from compilation, and the UI references this class directly.
  */
 object OplusCameraConfig {
+
+    private const val TAG = "RealOS-CameraConfig"
 
     private const val PREFS_NAME = "camera_config"
 
@@ -68,11 +71,8 @@ object OplusCameraConfig {
     }
 
     private fun pushToRemote(key: String, enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(key, enabled)
-                ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for key")
         }
     }
 }
