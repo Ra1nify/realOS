@@ -302,6 +302,15 @@ class OplusKeyboardEffectController {
     private var motionDrawFrameTimeMs: Long? = null
     private var motionFramePosted = false
     private var motionRedrawFailureCount = 0
+
+    // Reused scratch buffers for pruneStaleMotions; pruneRunning blocks re-entry from its own loop.
+    private val pruneRepairScratch = ArrayList<Any>()
+    private val pruneDropScratch = ArrayList<MotionEffect>()
+    private var pruneRunning = false
+
+    // Reused scratch buffers for the motion frame tick.
+    private val finishedMotionsScratch = ArrayList<MotionEffect>()
+    private val finishedEntitiesScratch = ArrayList<Any>()
     private val motionFrameRunnable = Runnable {
         motionFramePosted = false
         val view = viewRef?.get() ?: return@Runnable
@@ -326,13 +335,18 @@ class OplusKeyboardEffectController {
 
         val now = SystemClock.uptimeMillis()
         val hadMotions = activeMotions.isNotEmpty()
-        val finishedEntities = ArrayList<Any>()
-        activeMotions.removeAll { motion ->
-            val finished = (now - motion.startTimeMs > MOTION_MAX_LIFETIME_MS) || (motion.isReleased && motion.isAtRest(now))
+        val finishedMotions = finishedMotionsScratch.apply { clear() }
+        val finishedEntities = finishedEntitiesScratch.apply { clear() }
+        for (motion in activeMotions) {
+            val finished = (now - motion.startTimeMs > MOTION_MAX_LIFETIME_MS) ||
+                (motion.isReleased && motion.isAtRest(now))
             if (finished) {
+                finishedMotions.add(motion)
                 finishedEntities.add(motion.entity)
             }
-            finished
+        }
+        if (finishedMotions.isNotEmpty()) {
+            activeMotions.removeAll(finishedMotions)
         }
 
         for (entity in finishedEntities) {
@@ -350,12 +364,14 @@ class OplusKeyboardEffectController {
             return@Runnable
         }
 
-        val motions = activeMotions.toList()
+        // Indexed walk over the live size; no snapshot copy.
         var anySuccess = false
-        for (motion in motions) {
-            if (provider.requestRedraw(view, motion.entity)) {
+        var index = 0
+        while (index < activeMotions.size) {
+            if (provider.requestRedraw(view, activeMotions[index].entity)) {
                 anySuccess = true
             }
+            index++
         }
         if (!anySuccess) {
             motionRedrawFailureCount++
@@ -447,36 +463,42 @@ class OplusKeyboardEffectController {
     private fun pruneStaleMotions(keyboardView: View) {
         if (activeMotions.isEmpty()) return
         val provider = perKeyBoundsProvider ?: return
-        val now = motionDrawFrameTimeMs ?: SystemClock.uptimeMillis()
-        val needsRepair = ArrayList<Any>()
-        val drop = ArrayList<MotionEffect>()
-        for (motion in activeMotions) {
-            if (!isMotionLive(motion, now)) {
-                // Past the absolute lifetime (typically ACTION_UP not delivered, spring left
-                // displaced). The entity may still be valid, so the drop repaints it at rest.
-                drop.add(motion)
-                needsRepair.add(motion.entity)
-                continue
+        if (pruneRunning) return
+        pruneRunning = true
+        try {
+            val now = motionDrawFrameTimeMs ?: SystemClock.uptimeMillis()
+            val needsRepair = pruneRepairScratch.apply { clear() }
+            val drop = pruneDropScratch.apply { clear() }
+            for (motion in activeMotions) {
+                if (!isMotionLive(motion, now)) {
+                    // Past the absolute lifetime (typically ACTION_UP not delivered, spring left
+                    // displaced). The entity may still be valid, so the drop repaints it at rest.
+                    drop.add(motion)
+                    needsRepair.add(motion.entity)
+                    continue
+                }
+                val current = runCatching {
+                    provider.entityAt(
+                        keyboardView,
+                        motion.keyBounds.centerX(),
+                        motion.keyBounds.centerY()
+                    )
+                }.getOrNull()
+                if (current != null && current !== motion.entity) {
+                    // Entity rebuilt by the host: the old object no longer belongs to the current
+                    // layout and would draw a corrupted key. One per-key redraw with the **current
+                    // new entity** re-bakes this position at rest and fills the skipped hole.
+                    drop.add(motion)
+                    needsRepair.add(current)
+                }
             }
-            val current = runCatching {
-                provider.entityAt(
-                    keyboardView,
-                    motion.keyBounds.centerX(),
-                    motion.keyBounds.centerY()
-                )
-            }.getOrNull()
-            if (current != null && current !== motion.entity) {
-                // Entity rebuilt by the host: the old object no longer belongs to the current
-                // layout and would draw a corrupted key. One per-key redraw with the **current
-                // new entity** re-bakes this position at rest and fills the skipped hole.
-                drop.add(motion)
-                needsRepair.add(current)
+            if (drop.isEmpty()) return
+            activeMotions.removeAll(drop)
+            for (entity in needsRepair) {
+                runCatching { provider.requestRedraw(keyboardView, entity) }
             }
-        }
-        if (drop.isEmpty()) return
-        activeMotions.removeAll(drop)
-        for (entity in needsRepair) {
-            runCatching { provider.requestRedraw(keyboardView, entity) }
+        } finally {
+            pruneRunning = false
         }
     }
 

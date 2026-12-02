@@ -446,9 +446,6 @@ object OplusInputPrefs {
             !motion.equals("NONE", ignoreCase = true)
     }
 
-    @Deprecated("Effects are now controlled directly by individual parameters")
-    fun setEffectsEnabled(context: Context, enabled: Boolean) {}
-
     fun getEffectsBoard(context: Context): String =
         getPrefs(context).getString(KEY_EFFECTS_BOARD, DEFAULT_EFFECTS_BOARD) ?: DEFAULT_EFFECTS_BOARD
 
