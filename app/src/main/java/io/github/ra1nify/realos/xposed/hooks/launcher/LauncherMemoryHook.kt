@@ -155,10 +155,6 @@ object LauncherMemoryHook {
                 LauncherConfig.isOfficialMemorySwitchOn(ctx)
             } else true
 
-            if (ctx != null && !officialOn && LauncherConfig.isRealMemoryEnabled(ctx)) {
-                LauncherConfig.setRealMemoryEnabled(ctx, false)
-            }
-
             // Release m (mAllowMemoryInfoDisplay) so host does not gate features by API level
             val mField = clazz.declaredFields.firstOrNull { it.name == "mAllowMemoryInfoDisplay" || it.name == "m" }
                 ?: clazz.declaredFields.firstOrNull { it.type == java.lang.Boolean.TYPE && java.lang.reflect.Modifier.isFinal(it.modifiers) }
