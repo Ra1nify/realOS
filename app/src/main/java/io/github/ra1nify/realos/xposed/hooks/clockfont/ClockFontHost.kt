@@ -34,6 +34,10 @@ internal object ClockFontHost : ClockFontTypefaceHost {
     @Volatile
     private var remoteListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
+    /** Host provider observer, released by [invalidate]. */
+    @Volatile
+    private var providerObserver: ContentObserver? = null
+
     @Volatile
     private var cachedEntries: List<Entry> = emptyList()
 
@@ -206,6 +210,12 @@ internal object ClockFontHost : ClockFontTypefaceHost {
 
     @Synchronized
     fun invalidate() {
+        providerObserver?.let { registered ->
+            runCatching { appContext?.contentResolver?.unregisterContentObserver(registered) }
+                .onFailure { Log.w(TAG, "failed to unregister ContentObserver: ${it.message}") }
+        }
+        providerObserver = null
+        isObserving.set(false)
         remoteListener?.let { listener ->
             runCatching { remotePrefs?.unregisterOnSharedPreferenceChangeListener(listener) }
         }
@@ -323,6 +333,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
                 true,
                 observer
             )
+            providerObserver = observer
         }.onFailure {
             isObserving.set(false)
             Log.w(TAG, "failed to register ContentObserver: ${it.message}")

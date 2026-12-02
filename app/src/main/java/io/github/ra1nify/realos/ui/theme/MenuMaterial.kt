@@ -78,6 +78,22 @@ internal object MenuMaterialStyle {
     @Volatile
     private var observer: ContentObserver? = null
 
+    /** Context used to register the observer. */
+    @Volatile
+    private var observerContext: Context? = null
+
+    /** Drops the host observer and every subscriber. */
+    fun release() {
+        val registered = observer
+        val context = observerContext
+        observer = null
+        observerContext = null
+        listeners.clear()
+        if (registered != null && context != null) {
+            runCatching { context.contentResolver.unregisterContentObserver(registered) }
+        }
+    }
+
     /** Reads the current material. Never throws. */
     fun read(context: Context): MenuMaterial {
         val resolver = context.contentResolver
@@ -144,7 +160,10 @@ internal object MenuMaterialStyle {
                         created,
                     )
                 }.isSuccess
-            if (registered) observer = created
+            if (registered) {
+                observer = created
+                observerContext = context
+            }
         }
     }
 }
