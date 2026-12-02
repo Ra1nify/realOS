@@ -73,6 +73,9 @@ data class LauncherHandles(
     /** Memory manager update method `() -> void` */
     val memoryManagerUpdateMethod: Method? = null,
 
+    /** Memory manager display-allowed field (final boolean) */
+    val memoryAllowField: Field? = null,
+
     /** `LockSettingFragment` */
     val lockSettingFragmentClass: Class<*>? = null,
     val lockSettingOnCreateViewMethod: Method? = null,
@@ -170,6 +173,9 @@ data class LauncherHandles(
                     track(KEY_MEMORY_MANAGER_UPDATE, symbols.memoryManagerUpdate) {
                         it.restore(classLoader)
                     },
+                memoryAllowField = track(KEY_MEMORY_ALLOW_FIELD, symbols.memoryAllowField) {
+                    it.restore(classLoader)
+                },
                 lockSettingFragmentClass = lockSettingClass,
                 lockSettingOnCreateViewMethod =
                     track(KEY_LOCK_SETTING_ON_CREATE_VIEW, symbols.lockSettingOnCreateView) {

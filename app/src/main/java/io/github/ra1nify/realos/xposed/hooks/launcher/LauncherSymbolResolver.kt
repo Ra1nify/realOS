@@ -24,6 +24,7 @@ import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
 import io.github.ra1nify.realos.xposed.symbol.MethodSymbol
 import io.github.ra1nify.realos.xposed.symbol.SymbolDescriptor
 import java.lang.reflect.Modifier
+import org.luckypray.dexkit.query.enums.MatchType
 
 /**
  * ColorOS launcher symbol resolver (Layer 1: the only layer that uses DexKit and structure scans).
@@ -45,7 +46,7 @@ object LauncherSymbolResolver {
      * Any change that affects resolution output (anchors, structure criteria, feature priority)
      * increments this value, so stale caches do not mask new rules.
      */
-    const val RULE_VERSION = 5
+    const val RULE_VERSION = 6
 
     private const val CACHE_PREFS = "realos_launcher_symbols"
     private const val COLOR_CACHE_PREFS = "realos_launcher_color_symbols"
@@ -282,6 +283,7 @@ object LauncherSymbolResolver {
         }?.apply { isAccessible = true }
         if (memoryEnabled) states[KEY_MEMORY_MANAGER_UPDATE] = memoryManagerUpdate.state()
 
+
         val panelIsMem = if (memoryEnabled) panelClass?.methodOrNull("getIsMem") else null
         val gates = if (memoryEnabled) {
             when {
@@ -322,6 +324,7 @@ object LauncherSymbolResolver {
             memoryGates = gates,
             memoryManager = structural.memoryManager,
             memoryManagerUpdate = memoryManagerUpdate?.let { MethodDescriptor.of(it) },
+            memoryAllowField = structural.memoryAllowField,
             lockSettingFragment = lockSettingClass?.let { ClassDescriptor(it.name) },
             lockSettingOnCreateView = onCreateView?.let { MethodDescriptor.of(it) },
             lockSettingOnResume = onResume?.let { MethodDescriptor.of(it) },
@@ -345,10 +348,12 @@ object LauncherSymbolResolver {
     /** Expected memory gate method count (show allowed / detail needed) */
     private const val GATE_COUNT = 2
 
+
     // ── Structural symbols (DexKit required) ───────────────────────────────────────────
 
     private data class Structural(
         val memoryManager: ClassDescriptor? = null,
+        val memoryAllowField: FieldDescriptor? = null,
         val refreshEntry: MethodDescriptor? = null,
         val recentStyleReader: MethodDescriptor? = null,
         val lockSettingFragment: ClassDescriptor? = null
@@ -380,12 +385,15 @@ object LauncherSymbolResolver {
 
             if (scopeOk) {
                 val managerDescriptor = (payload.symbols[CK_MEMORY_MANAGER] as? ClassSymbol)?.descriptor
+                val allowDescriptor = (payload.symbols[CK_MEMORY_ALLOW_FIELD] as? FieldSymbol)?.descriptor
                 val refreshDescriptor = (payload.symbols[CK_REFRESH_ENTRY] as? MethodSymbol)?.descriptor
                 val styleDescriptor = (payload.symbols[CK_RECENT_STYLE_READER] as? MethodSymbol)?.descriptor
                 val fragmentDescriptor = (payload.symbols[CK_LOCK_SETTING_FRAGMENT] as? ClassSymbol)?.descriptor
 
                 val managerOk = !memoryEnabled || managerDescriptor == null ||
                     managerDescriptor.restore(classLoader) != null
+                val allowOk = !memoryEnabled || allowDescriptor == null ||
+                    allowDescriptor.restore(classLoader) != null
                 val refreshOk = !memoryEnabled || refreshDescriptor == null ||
                     refreshDescriptor.restore(classLoader) != null
                 val styleOk = !recentsExtraEnabled || styleDescriptor == null ||
@@ -393,9 +401,10 @@ object LauncherSymbolResolver {
                 val fragmentOk = !memoryEnabled || fragmentDescriptor == null ||
                     fragmentDescriptor.restore(classLoader) != null
 
-                if (managerOk && refreshOk && styleOk && fragmentOk) {
+                if (managerOk && allowOk && refreshOk && styleOk && fragmentOk) {
                     if (memoryEnabled) {
                         states[KEY_MEMORY_MANAGER] = managerDescriptor.state()
+                        states[KEY_MEMORY_ALLOW_FIELD] = allowDescriptor.state()
                         states[KEY_REFRESH_ENTRY] = refreshDescriptor.state()
                         states[KEY_LOCK_SETTING_FRAGMENT] = fragmentDescriptor.state()
                     }
@@ -406,12 +415,14 @@ object LauncherSymbolResolver {
                         Log.INFO, TAG,
                         "Symbol cache hit (ruleVersion=$RULE_VERSION, scope=$requestedScope): " +
                             "manager=${managerDescriptor?.className ?: "null"} " +
+                            "allow=${allowDescriptor?.fieldName ?: "null"} " +
                             "refresh=${refreshDescriptor?.methodName ?: "null"} " +
                             "styleReader=${styleDescriptor?.methodName ?: "null"} " +
                             "lockSetting=${fragmentDescriptor?.className ?: "null"}"
                     )
                     return Structural(
                         memoryManager = managerDescriptor.takeIf { memoryEnabled },
+                        memoryAllowField = allowDescriptor.takeIf { memoryEnabled },
                         refreshEntry = refreshDescriptor.takeIf { memoryEnabled },
                         recentStyleReader = styleDescriptor.takeIf { recentsExtraEnabled },
                         lockSettingFragment = fragmentDescriptor.takeIf { memoryEnabled }
@@ -449,6 +460,7 @@ object LauncherSymbolResolver {
 
         if (memoryEnabled) {
             states[KEY_MEMORY_MANAGER] = scanned.memoryManager.state()
+            states[KEY_MEMORY_ALLOW_FIELD] = scanned.memoryAllowField.state()
             states[KEY_REFRESH_ENTRY] = scanned.refreshEntry.state()
             states[KEY_LOCK_SETTING_FRAGMENT] = scanned.lockSettingFragment.state()
         }
@@ -458,6 +470,7 @@ object LauncherSymbolResolver {
             put(CK_SCOPE, JsonSymbol(requestedScope))
             if (memoryEnabled) {
                 scanned.memoryManager?.let { put(CK_MEMORY_MANAGER, ClassSymbol(it)) }
+                scanned.memoryAllowField?.let { put(CK_MEMORY_ALLOW_FIELD, FieldSymbol(it)) }
                 scanned.refreshEntry?.let { put(CK_REFRESH_ENTRY, MethodSymbol(it)) }
                 scanned.lockSettingFragment?.let { put(CK_LOCK_SETTING_FRAGMENT, ClassSymbol(it)) }
             }
@@ -475,6 +488,7 @@ object LauncherSymbolResolver {
     private const val SCOPE_MEMORY = "memory"
     private const val SCOPE_RECENTS = "recents"
     private const val CK_MEMORY_MANAGER = "memory_manager"
+    private const val CK_MEMORY_ALLOW_FIELD = "memory_allow_field"
     private const val CK_REFRESH_ENTRY = "refresh_entry"
     private const val CK_RECENT_STYLE_READER = "recent_style_reader"
     private const val CK_LOCK_SETTING_FRAGMENT = "lock_setting_fragment"
@@ -500,6 +514,7 @@ object LauncherSymbolResolver {
         recentsExtraEnabled: Boolean
     ): Structural {
         var memoryManager: ClassDescriptor? = null
+        var memoryAllowField: FieldDescriptor? = null
         var refreshEntry: MethodDescriptor? = null
         var lockSetting: ClassDescriptor? = null
 
@@ -517,6 +532,9 @@ object LauncherSymbolResolver {
             } else {
                 val managerName = managerClasses.first().name
                 memoryManager = ClassDescriptor(managerName)
+                memoryAllowField = resolveMemoryAllowField(
+                    module, bridge, managerClasses.first(), classLoader
+                )
 
                 val refreshCandidate = panelClass?.let { panel ->
                     bridge.findMethod {
@@ -567,6 +585,7 @@ object LauncherSymbolResolver {
         module.log(
             Log.INFO, TAG,
             "Structural symbols: manager=${memoryManager?.className ?: "null"} " +
+                "allow=${memoryAllowField?.fieldName ?: "null"} " +
                 "refresh=${refreshEntry?.methodName ?: "null"} " +
                 "styleReader=${styleReader?.methodName ?: "null"} " +
                 "lockSetting=${lockSetting?.className ?: "null"}"
@@ -574,10 +593,45 @@ object LauncherSymbolResolver {
 
         return Structural(
             memoryManager = memoryManager,
+            memoryAllowField = memoryAllowField,
             refreshEntry = refreshEntry,
             recentStyleReader = styleReader,
             lockSettingFragment = lockSetting
         )
+    }
+    /** Locates the memory manager display-allowed field: the only non-static final boolean. */
+    private fun resolveMemoryAllowField(
+        module: XposedModule,
+        bridge: org.luckypray.dexkit.DexKitBridge,
+        managerClass: org.luckypray.dexkit.result.ClassData,
+        classLoader: ClassLoader
+    ): FieldDescriptor? {
+        val candidates = bridge.findField {
+            searchInClass(listOf(managerClass))
+            matcher {
+                declaredClass(managerClass.name)
+                type("boolean")
+                modifiers(Modifier.FINAL, MatchType.Contains)
+            }
+        }.filter { !Modifier.isStatic(it.modifiers) }
+        val target = candidates.singleOrNull()
+        if (target == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_MEMORY_ALLOW_FIELD] state=ERROR candidates=${candidates.size}"
+            )
+            return null
+        }
+        val field = runCatching { target.getFieldInstance(classLoader) }.getOrNull()
+        if (field == null) {
+            module.log(
+                Log.WARN, TAG,
+                "HookPoint[$KEY_MEMORY_ALLOW_FIELD] state=ERROR reflective restore failed: ${target.fieldName}"
+            )
+            return null
+        }
+        field.isAccessible = true
+        return FieldDescriptor.of(field)
     }
 
     /**
@@ -1188,6 +1242,8 @@ object LauncherSymbolResolver {
         append(symbols.memoryTextView?.fieldName ?: "null")
         append(", gates=")
         append(symbols.memoryGates.size)
+        append(", allow=")
+        append(symbols.memoryAllowField?.fieldName ?: "null")
         append(", styleReader=")
         append(symbols.recentStyleReader?.methodName ?: "null")
         append(", colorBucket=")
