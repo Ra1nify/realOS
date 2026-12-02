@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
@@ -201,7 +202,18 @@ object OplusLiquidGlassHook {
         restoreSavedBackgroundNodes()
         restoreSavedHostBackgrounds()
         hostBoundsStamp.clear()
-        lifecycleWatched.clear()
+        synchronized(attachStateListeners) {
+            for ((view, listener) in attachStateListeners) {
+                runCatching { view.removeOnAttachStateChangeListener(listener) }
+            }
+            attachStateListeners.clear()
+        }
+        synchronized(globalLayoutListeners) {
+            for ((observer, listener) in globalLayoutListeners.values) {
+                runCatching { if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener) }
+            }
+            globalLayoutListeners.clear()
+        }
         activeViewRootManagers.clear()
         activeKeyboardViews.clear()
         activeInputView = null
@@ -667,10 +679,13 @@ object OplusLiquidGlassHook {
         WeakHashMap<View, Long>()
     )
 
-    /** Keyboard Views with lifecycle listeners registered (weak set). */
-    private val lifecycleWatched = Collections.synchronizedSet(
-        Collections.newSetFromMap(WeakHashMap<View, Boolean>())
-    )
+    /** Host views carrying an attach-state listener from this generation; detached by `cleanup`. */
+    private val attachStateListeners: MutableMap<View, View.OnAttachStateChangeListener> =
+        Collections.synchronizedMap(WeakHashMap<View, View.OnAttachStateChangeListener>())
+
+    /** Host views carrying a global-layout listener, paired with the observer it was added to. */
+    private val globalLayoutListeners: MutableMap<View, Pair<ViewTreeObserver, ViewTreeObserver.OnGlobalLayoutListener>> =
+        Collections.synchronizedMap(WeakHashMap<View, Pair<ViewTreeObserver, ViewTreeObserver.OnGlobalLayoutListener>>())
 
     /**
      * Registers one-time lifecycle listeners on a keyboard View:
@@ -679,9 +694,9 @@ object OplusLiquidGlassHook {
      */
     private fun watchKeyboardViewLifecycle(keyboardView: View) {
         if (!BG_IMAGE_FEATURE_ENABLED) return
-        if (!lifecycleWatched.add(keyboardView)) return
+        if (attachStateListeners.containsKey(keyboardView)) return
         runCatching {
-            keyboardView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            val attachListener = object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {
                     scheduleBackgroundOverlayAttach(v)
                 }
@@ -689,13 +704,18 @@ object OplusLiquidGlassHook {
                 override fun onViewDetachedFromWindow(v: View) {
                     detachOverlayForSource(v)
                 }
-            })
-            keyboardView.viewTreeObserver.addOnGlobalLayoutListener {
-                val kb = keyboardView
-                if (kb.isAttachedToWindow) {
-                    scheduleBackgroundOverlayAttach(kb)
+            }
+            attachStateListeners[keyboardView] = attachListener
+            keyboardView.addOnAttachStateChangeListener(attachListener)
+
+            val observer = keyboardView.viewTreeObserver
+            val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+                if (keyboardView.isAttachedToWindow) {
+                    scheduleBackgroundOverlayAttach(keyboardView)
                 }
             }
+            globalLayoutListeners[keyboardView] = observer to layoutListener
+            observer.addOnGlobalLayoutListener(layoutListener)
         }.onFailure {
             Log.w(TAG, "[Overlay] lifecycle watch failed: ${it.message}")
         }

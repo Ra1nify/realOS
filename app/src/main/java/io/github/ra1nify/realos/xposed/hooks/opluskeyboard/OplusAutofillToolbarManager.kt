@@ -75,8 +75,9 @@ object OplusAutofillToolbarManager {
     private val installed = AtomicBoolean(false)
 
     /** Weak set of ToolBoxView instances that already carry the layout listener. */
-    private val layoutListenerInstalled = java.util.Collections.synchronizedMap(
-        java.util.WeakHashMap<View, Boolean>()
+    /** Host toolbox views carrying a layout listener from this generation; detached by [reset]. */
+    private val layoutListeners = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<View, View.OnLayoutChangeListener>()
     )
 
     /** Cache TTL for `key_display_default_tools`. */
@@ -93,7 +94,12 @@ object OplusAutofillToolbarManager {
      */
     fun reset() {
         installed.set(false)
-        layoutListenerInstalled.clear()
+        synchronized(layoutListeners) {
+            for ((view, listener) in layoutListeners) {
+                runCatching { view.removeOnLayoutChangeListener(listener) }
+            }
+            layoutListeners.clear()
+        }
         defaultToolsCacheAt = 0L
     }
 
@@ -610,17 +616,19 @@ object OplusAutofillToolbarManager {
     ) {
         scanAndBindToolboxView(module, toolBoxView, classLoader, symbols)
 
-        // Called repeatedly from the getBoxData() post{} callback; the weak set keeps
-        // the layout listener attached once per ToolBoxView.
-        if (layoutListenerInstalled.put(toolBoxView, true) == null) {
-            toolBoxView.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+        // Called repeatedly from the getBoxData() post{} callback; the weak map keeps the
+        // layout listener attached once per ToolBoxView.
+        if (!layoutListeners.containsKey(toolBoxView)) {
+            val listener = object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(
                     v: View?, left: Int, top: Int, right: Int, bottom: Int,
                     oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int
                 ) {
                     scanAndBindToolboxView(module, toolBoxView, classLoader, symbols)
                 }
-            })
+            }
+            layoutListeners[toolBoxView] = listener
+            toolBoxView.addOnLayoutChangeListener(listener)
         }
     }
 
