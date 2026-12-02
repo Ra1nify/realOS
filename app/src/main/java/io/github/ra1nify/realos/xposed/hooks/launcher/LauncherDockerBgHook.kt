@@ -51,6 +51,7 @@ object LauncherDockerBgHook {
 
     private var hotseatRef: WeakReference<Any>? = null
     private var remoteListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var remotePrefs: SharedPreferences? = null
     private var mainHandler: Handler? = null
 
     fun install(module: XposedModule, handles: LauncherHandles) {
@@ -101,6 +102,11 @@ object LauncherDockerBgHook {
 
     fun reset() {
         installed = false
+        remoteListener?.let { listener ->
+            runCatching { remotePrefs?.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        remoteListener = null
+        remotePrefs = null
         radiusMultiplier = LauncherConfig.DEFAULT_DOCKER_BG_RADIUS
         blurBackendId = LauncherConfig.DEFAULT_DOCKER_BG_BLUR_BACKEND
         blendMode = LauncherConfig.DEFAULT_DOCKER_BG_BLEND_MODE
@@ -156,6 +162,7 @@ object LauncherDockerBgHook {
             }
         }
         remoteListener = listener
+        remotePrefs = prefs
         runCatching { prefs.registerOnSharedPreferenceChangeListener(listener) }
             .onFailure { Log.w(TAG, "Failed to register remote config listener", it) }
     }
