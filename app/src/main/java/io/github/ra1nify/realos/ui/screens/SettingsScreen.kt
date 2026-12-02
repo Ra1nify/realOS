@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,11 @@ fun SettingsScreen(
     // Toggles all activity-aliases.
     var hideIcon by remember { mutableStateOf(AppIconManager.isHidden(context)) }
     var logLevel by remember { mutableStateOf(RealOSLogConfig.getLevel(context)) }
+
+    // Pushes the local log level to remote preferences.
+    LaunchedEffect(Unit) {
+        RealOSLogSettings.syncToRemote(context)
+    }
 
     // The nested Scaffold only supplies the coui popup host for the dropdown dialogs.
     // Transparent container with zero insets.

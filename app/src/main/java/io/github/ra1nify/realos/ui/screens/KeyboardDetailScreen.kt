@@ -6,6 +6,7 @@ import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,11 @@ fun KeyboardDetailScreen(
     val context = LocalContext.current
     val keyboardPkg = remember {
         OplusKeyboardManager.getInstalledKeyboardPackage(context) ?: "com.oplus.keyboard"
+    }
+
+    // Pushes the local switches to remote preferences.
+    LaunchedEffect(keyboardPkg) {
+        OplusKeyboardManager.syncToRemote(context, keyboardPkg)
     }
 
     var liquidGlassEnabled by remember {

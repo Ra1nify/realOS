@@ -428,12 +428,12 @@ object LauncherConfig {
         runCatching {
             modulePrefs(context).edit().putLong(KEY_DOCKER_BG_REV, next).apply()
         }.onFailure { Log.w(TAG, "Failed to write local docker bg revision", it) }
-        runCatching {
-            XposedServiceManager.getRemotePreferences(MODULE_PREFS_NAME)
-                ?.edit()
-                ?.putLong(KEY_DOCKER_BG_REV, next)
-                ?.commit()
-        }.onFailure { Log.w(TAG, "Failed to push docker bg revision", it) }
+        if (!XposedServiceManager.writeRemotePreferences(MODULE_PREFS_NAME) {
+                it.putLong(KEY_DOCKER_BG_REV, next)
+            }
+        ) {
+            Log.w(TAG, "Remote write failed for $KEY_DOCKER_BG_REV")
+        }
     }
 
     // ── zram stats: realOS(root) → provider → host ──
@@ -621,39 +621,27 @@ object LauncherConfig {
     }
 
     private fun pushRemoteBoolean(key: String, enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(MODULE_PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(key, enabled)
-                ?.commit()
-        }.onFailure { Log.w(TAG, "Failed to push $key to remote preferences", it) }
+        if (!XposedServiceManager.writeRemotePreferences(MODULE_PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for $key; the launcher will keep the previous value")
+        }
     }
 
     private fun pushRemoteFloat(key: String, value: Float) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(MODULE_PREFS_NAME)
-                ?.edit()
-                ?.putFloat(key, value)
-                ?.commit()
-        }.onFailure { Log.w(TAG, "Failed to push $key to remote preferences", it) }
+        if (!XposedServiceManager.writeRemotePreferences(MODULE_PREFS_NAME) { it.putFloat(key, value) }) {
+            Log.w(TAG, "Remote write failed for $key; the launcher will keep the previous value")
+        }
     }
 
     private fun pushRemoteString(key: String, value: String) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(MODULE_PREFS_NAME)
-                ?.edit()
-                ?.putString(key, value)
-                ?.commit()
-        }.onFailure { Log.w(TAG, "Failed to push $key to remote preferences", it) }
+        if (!XposedServiceManager.writeRemotePreferences(MODULE_PREFS_NAME) { it.putString(key, value) }) {
+            Log.w(TAG, "Remote write failed for $key; the launcher will keep the previous value")
+        }
     }
 
     private fun pushRemoteInt(key: String, value: Int) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(MODULE_PREFS_NAME)
-                ?.edit()
-                ?.putInt(key, value)
-                ?.commit()
-        }.onFailure { Log.w(TAG, "Failed to push $key to remote preferences", it) }
+        if (!XposedServiceManager.writeRemotePreferences(MODULE_PREFS_NAME) { it.putInt(key, value) }) {
+            Log.w(TAG, "Remote write failed for $key; the launcher will keep the previous value")
+        }
     }
 
     private fun getBoolean(context: Context?, key: String, defaultVal: Boolean): Boolean {

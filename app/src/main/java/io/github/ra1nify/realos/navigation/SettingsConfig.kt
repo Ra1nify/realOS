@@ -672,10 +672,9 @@ object SettingsConfig {
     }
 
     private fun pushToRemote(key: String, enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()?.putBoolean(key, enabled)?.apply()
-        }.onFailure { Log.w(TAG, "push remote prefs failed: $key", it) }
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(key, enabled) }) {
+            Log.w(TAG, "Remote write failed for $key; the host will keep the previous value")
+        }
     }
 
     /** Syncs app-side local values to remote preferences when the page is entered. */

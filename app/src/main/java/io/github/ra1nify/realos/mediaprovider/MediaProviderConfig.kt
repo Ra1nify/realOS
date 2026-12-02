@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.mediaprovider
 import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.service.XposedServiceManager
+import io.github.ra1nify.realos.util.RealOSLog as Log
 
 /**
  * MediaProvider (com.android.providers.media.module) configuration.
@@ -14,6 +15,8 @@ import io.github.ra1nify.realos.service.XposedServiceManager
  * [XposedServiceManager.getRemotePreferences].
  */
 object MediaProviderConfig {
+
+    private const val TAG = "RealOS-MediaProviderConfig"
 
     private const val PREFS_NAME = "mediaprovider_config"
 
@@ -50,11 +53,8 @@ object MediaProviderConfig {
     }
 
     private fun pushToRemote(enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(KEY_PICKER_REFRESH_ENABLED, enabled)
-                ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(KEY_PICKER_REFRESH_ENABLED, enabled) }) {
+            Log.w(TAG, "Remote write failed for KEY_PICKER_REFRESH_ENABLED")
         }
     }
 }

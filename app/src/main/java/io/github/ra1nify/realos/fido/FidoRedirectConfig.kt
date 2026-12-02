@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.fido
 import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.service.XposedServiceManager
+import io.github.ra1nify.realos.util.RealOSLog as Log
 
 /**
  * FIDO2 QR scan redirect configuration.
@@ -14,6 +15,8 @@ import io.github.ra1nify.realos.service.XposedServiceManager
  * [XposedServiceManager.getRemotePreferences].
  */
 object FidoRedirectConfig {
+
+    private const val TAG = "RealOS-FidoRedirectConfig"
 
     private const val PREFS_NAME = "fido_config"
 
@@ -50,11 +53,8 @@ object FidoRedirectConfig {
     }
 
     private fun pushToRemote(enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(KEY_SCAN_REDIRECT_ENABLED, enabled)
-                ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(KEY_SCAN_REDIRECT_ENABLED, enabled) }) {
+            Log.w(TAG, "Remote write failed for KEY_SCAN_REDIRECT_ENABLED")
         }
     }
 }

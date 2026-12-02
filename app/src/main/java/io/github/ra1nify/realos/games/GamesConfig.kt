@@ -18,22 +18,22 @@ object GamesConfig {
     /** Writes local and remote; the host reads the gate once when its process starts. */
     fun setExpandEnabled(context: Context, enabled: Boolean) {
         local(context).edit().putBoolean(GamesContract.KEY_EXPAND_SKINS, enabled).apply()
-        runCatching {
-            XposedServiceManager.getRemotePreferences(GamesContract.PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(GamesContract.KEY_EXPAND_SKINS, enabled)
-                ?.apply()
-        }.onFailure { Log.w(TAG, "Remote write failed", it) }
+        if (!XposedServiceManager.writeRemotePreferences(GamesContract.PREFS_NAME) {
+                it.putBoolean(GamesContract.KEY_EXPAND_SKINS, enabled)
+            }
+        ) {
+            Log.w(TAG, "Remote write failed; Game Assistant keeps the previous value")
+        }
         Log.i(TAG, "setExpandEnabled=$enabled")
     }
 
     /** Pushes the local value into remote preferences on page entry. */
     fun syncToRemote(context: Context) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(GamesContract.PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(GamesContract.KEY_EXPAND_SKINS, isExpandEnabled(context))
-                ?.apply()
-        }.onFailure { Log.w(TAG, "syncToRemote failed", it) }
+        if (!XposedServiceManager.writeRemotePreferences(GamesContract.PREFS_NAME) {
+                it.putBoolean(GamesContract.KEY_EXPAND_SKINS, isExpandEnabled(context))
+            }
+        ) {
+            Log.w(TAG, "syncToRemote failed; Game Assistant keeps the previous value")
+        }
     }
 }

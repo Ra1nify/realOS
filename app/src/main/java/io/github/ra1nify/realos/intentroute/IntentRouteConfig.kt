@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.intentroute
 import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.service.XposedServiceManager
+import io.github.ra1nify.realos.util.RealOSLog as Log
 
 /**
  * Link resolution alignment configuration.
@@ -14,6 +15,8 @@ import io.github.ra1nify.realos.service.XposedServiceManager
  * [XposedServiceManager.getRemotePreferences].
  */
 object IntentRouteConfig {
+
+    private const val TAG = "RealOS-IntentRouteConfig"
 
     private const val PREFS_NAME = "intentroute_config"
 
@@ -50,11 +53,8 @@ object IntentRouteConfig {
     }
 
     private fun pushToRemote(enabled: Boolean) {
-        runCatching {
-            XposedServiceManager.getRemotePreferences(PREFS_NAME)
-                ?.edit()
-                ?.putBoolean(KEY_ALIGN_LINKS_ENABLED, enabled)
-                ?.apply()
+        if (!XposedServiceManager.writeRemotePreferences(PREFS_NAME) { it.putBoolean(KEY_ALIGN_LINKS_ENABLED, enabled) }) {
+            Log.w(TAG, "Remote write failed for KEY_ALIGN_LINKS_ENABLED")
         }
     }
 }

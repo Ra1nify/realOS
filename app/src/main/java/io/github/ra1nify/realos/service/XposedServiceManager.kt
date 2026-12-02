@@ -19,6 +19,7 @@ import java.util.zip.ZipFile
 import io.github.ra1nify.realos.data.XposedCachedStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,23 @@ object XposedServiceManager {
     /** Service-bound callbacks. */
     private val serviceBoundListeners = CopyOnWriteArrayList<() -> Unit>()
 
+    /** Writes queued while the framework service is unavailable; replayed in order on bind. */
+    private val pendingRemoteWrites = mutableListOf<PendingRemoteWrite>()
+
+    private val pendingWritesLock = Any()
+
+    @Volatile
+    private var dropCheckJob: Job? = null
+
+    private const val PENDING_WRITE_TIMEOUT_MS = 10_000L
+
+    /** A remote write waiting for the framework service, dropped once [deadline] passes. */
+    private class PendingRemoteWrite(
+        val group: String,
+        val block: (SharedPreferences.Editor) -> Unit,
+        val deadline: Long,
+    )
+
     @Volatile
     private var hasProbedOnAppLaunch = false
 
@@ -108,6 +126,7 @@ object XposedServiceManager {
                 updateRunningTargets(service)
                 updateScope(service)
                 persistCacheIfChanged()
+                drainPendingWrites()
                 serviceBoundListeners.forEach { listener ->
                     runCatching { listener() }.onFailure {
                         Log.w(TAG, "service-bound listener failed", it)
@@ -254,6 +273,100 @@ object XposedServiceManager {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get remote preferences", e)
             null
+        }
+    }
+
+    /**
+     * Writes one remote preference group, queueing it while the framework service is unavailable.
+     *
+     * @return true when the write reached the framework or was queued for replay on bind.
+     */
+    fun writeRemotePreferences(group: String, block: (SharedPreferences.Editor) -> Unit): Boolean {
+        val prefs = getRemotePreferences(group)
+        if (prefs != null) {
+            return commitRemote(group, prefs, block)
+        }
+        enqueueRemoteWrite(group, block)
+        return true
+    }
+
+    private fun commitRemote(
+        group: String,
+        prefs: SharedPreferences,
+        block: (SharedPreferences.Editor) -> Unit
+    ): Boolean = runCatching {
+        val editor = prefs.edit()
+        block(editor)
+        editor.commit()
+    }.getOrElse {
+        Log.w(TAG, "remote write failed for group=$group", it)
+        false
+    }
+
+    private fun enqueueRemoteWrite(group: String, block: (SharedPreferences.Editor) -> Unit) {
+        val write = PendingRemoteWrite(
+            group = group,
+            block = block,
+            deadline = System.currentTimeMillis() + PENDING_WRITE_TIMEOUT_MS,
+        )
+        synchronized(pendingWritesLock) {
+            pendingRemoteWrites += write
+        }
+        Log.i(TAG, "remote write queued for group=$group (service not bound yet)")
+        scheduleDropCheck()
+    }
+
+    /** Replays every queued write; ones whose group is still unavailable stay queued. */
+    private fun drainPendingWrites() {
+        val pending = synchronized(pendingWritesLock) {
+            if (currentService == null) return
+            pendingRemoteWrites.toList().also { pendingRemoteWrites.clear() }
+        }
+        if (pending.isEmpty()) return
+        val rejected = ArrayList<PendingRemoteWrite>()
+        for (write in pending) {
+            val prefs = getRemotePreferences(write.group)
+            if (prefs == null) {
+                rejected += write
+            } else {
+                commitRemote(write.group, prefs, write.block)
+            }
+        }
+        synchronized(pendingWritesLock) {
+            pendingRemoteWrites.addAll(0, rejected)
+        }
+        if (rejected.isEmpty()) {
+            dropCheckJob?.cancel()
+            dropCheckJob = null
+            Log.i(TAG, "queued remote writes replayed")
+        }
+    }
+
+    /** Drops each queued write once its own deadline passes without a bind replaying it. */
+    private fun scheduleDropCheck() {
+        if (dropCheckJob?.isActive == true) return
+        dropCheckJob = serviceScope.launch {
+            while (true) {
+                val now = System.currentTimeMillis()
+                var expired = 0
+                var nextDeadline: Long? = null
+                synchronized(pendingWritesLock) {
+                    val iterator = pendingRemoteWrites.iterator()
+                    while (iterator.hasNext()) {
+                        if (iterator.next().deadline <= now) {
+                            iterator.remove()
+                            expired++
+                        }
+                    }
+                    nextDeadline = pendingRemoteWrites.minOfOrNull { it.deadline }
+                }
+                if (expired > 0) {
+                    Log.w(TAG, "dropped $expired queued remote write(s): service did not bind in time")
+                }
+                val deadline = nextDeadline ?: break
+                delay((deadline - System.currentTimeMillis()).coerceAtLeast(1L))
+            }
+            dropCheckJob = null
         }
     }
 
