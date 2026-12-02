@@ -26,9 +26,9 @@ object SystemUiGestureHandleHook {
         Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     )
 
-    private val lifecycleBoundViews: MutableSet<View> = Collections.synchronizedSet(
-        Collections.newSetFromMap(WeakHashMap<View, Boolean>())
-    )
+    /** Host views carrying a lifecycle listener from this generation; detached by [cleanup]. */
+    private val lifecycleListeners: MutableMap<View, View.OnAttachStateChangeListener> =
+        Collections.synchronizedMap(WeakHashMap<View, View.OnAttachStateChangeListener>())
 
     private val unscaledWidths: MutableMap<View, Int> = Collections.synchronizedMap(WeakHashMap())
 
@@ -123,9 +123,9 @@ object SystemUiGestureHandleHook {
     }
 
     private fun bindViewLifecycle(view: View) {
-        if (!lifecycleBoundViews.add(view)) return
+        if (lifecycleListeners.containsKey(view)) return
 
-        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 handleViewAttached(v)
             }
@@ -133,7 +133,9 @@ object SystemUiGestureHandleHook {
             override fun onViewDetachedFromWindow(v: View) {
                 handleViewDetached(v)
             }
-        })
+        }
+        lifecycleListeners[view] = listener
+        view.addOnAttachStateChangeListener(listener)
 
         if (view.isAttachedToWindow) {
             handleViewAttached(view)
@@ -259,7 +261,12 @@ object SystemUiGestureHandleHook {
 
         activeViews.clear()
 
-        lifecycleBoundViews.clear()
+        synchronized(lifecycleListeners) {
+            for ((view, listener) in lifecycleListeners) {
+                runCatching { view.removeOnAttachStateChangeListener(listener) }
+            }
+            lifecycleListeners.clear()
+        }
 
         unscaledWidths.clear()
 
