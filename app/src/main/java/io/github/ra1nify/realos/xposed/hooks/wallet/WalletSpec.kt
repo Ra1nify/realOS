@@ -142,6 +142,7 @@ object WalletSpec : SpecLoader {
         WalletDetailInjectHook.reset()
         WalletCardDataHook.reset()
         WalletRuntimeContext.reset()
+        WalletCardCustomPage.release()
         WalletSymbolResolverEntry.register(null)
     }
 

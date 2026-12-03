@@ -8,9 +8,12 @@ import android.net.Uri
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.ra1nify.realos.fido.FidoRedirectConfig
+import io.github.ra1nify.realos.util.ModuleTeardown
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Redirects FIDO2 QR scan results to the system credential authenticator.
@@ -58,7 +61,11 @@ object FidoScanRedirectHook {
     @Volatile
     private var cachedPackageManager: PackageManager? = null
 
+    /** Periodic config reader; shut down on hot reload. */
+    private val configRefresh = AtomicReference<ScheduledExecutorService?>(null)
+
     fun install(module: XposedModule, classLoader: ClassLoader) {
+        ModuleTeardown.register("fido.scan-redirect") { reset() }
         if (!installed.compareAndSet(false, true)) {
             module.log(Log.DEBUG, TAG, "HookPoint[fido_scan_redirect] already installed; skipping")
             return
@@ -134,10 +141,12 @@ object FidoScanRedirectHook {
     }
 
     private fun startConfigRefresh(module: XposedModule) {
+        if (configRefresh.get() != null) return
         runCatching {
             val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, "realos-fido-config").apply { isDaemon = true }
             }
+            configRefresh.set(executor)
             executor.scheduleWithFixedDelay(
                 {
                     runCatching {
@@ -149,8 +158,19 @@ object FidoScanRedirectHook {
                 TimeUnit.SECONDS
             )
         }.onFailure {
+            configRefresh.getAndSet(null)?.shutdownNow()
             module.log(Log.WARN, TAG, "Failed to start config refresh; using default value", it)
         }
+    }
+
+    /** Pre-hot-reload cleanup: stops the refresh thread and clears this generation's state. */
+    fun reset() {
+        configRefresh.getAndSet(null)?.shutdownNow()
+        installed.set(false)
+        errorLogged.set(false)
+        noTargetLogged.set(false)
+        cachedPackageManager = null
+        redirectEnabled = FidoRedirectConfig.DEFAULT_SCAN_REDIRECT_ENABLED
     }
 
     private fun maybeRewrite(module: XposedModule, intent: Intent) {

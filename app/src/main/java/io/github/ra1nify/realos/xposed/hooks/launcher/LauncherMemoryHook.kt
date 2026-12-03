@@ -8,9 +8,11 @@ import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import io.github.ra1nify.realos.launcher.LauncherConfig
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Recent task page memory info: unlocks the host memory switch and renders the module text.
@@ -38,9 +40,9 @@ object LauncherMemoryHook {
     /** Upper bound of memory node reads in milliseconds */
     private const val RENDER_THROTTLE_MS = 800L
 
-    private val ioExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "realOS-launcher-mem").apply { isDaemon = true }
-    }
+    /** Off-main-thread render worker; recreated after a hot reload shuts the old one down. */
+    @Volatile
+    private var ioExecutorRef: ExecutorService? = null
 
     private val lastRenderAt = AtomicLong(0L)
 
@@ -77,6 +79,7 @@ object LauncherMemoryHook {
     private var updateMethod: java.lang.reflect.Method? = null
 
     fun install(module: XposedModule, symbols: LauncherHandles) {
+        ModuleTeardown.register("launcher.memory") { reset() }
         if (installed) {
             module.log(Log.INFO, TAG, "already installed, skip")
             return
@@ -114,6 +117,8 @@ object LauncherMemoryHook {
     /** Pre-hot-reload cleanup: the framework unloads old generation handles; this resets the install flag and caches */
     fun reset() {
         installed = false
+        ioExecutorRef?.shutdownNow()
+        ioExecutorRef = null
         textViewField = null
         animatorField = null
         groupAddMethod = null
@@ -124,6 +129,13 @@ object LauncherMemoryHook {
         updateMethod = null
         lastRenderAt.set(0L)
     }
+
+    private fun ioExecutor(): ExecutorService =
+        ioExecutorRef ?: synchronized(this) {
+            ioExecutorRef ?: Executors.newSingleThreadExecutor { r ->
+                Thread(r, "realOS-launcher-mem").apply { isDaemon = true }
+            }.also { ioExecutorRef = it }
+        }
 
     // ─────────────────────────────────────────────────────────────
     // 1. Version gate removal: forces the two no-arg boolean methods of the memory manager to true
@@ -255,7 +267,7 @@ object LauncherMemoryHook {
             return
         }
 
-        ioExecutor.execute {
+        ioExecutor().execute {
             val snapshot = LauncherMemoryReader.read()
             // zram data comes from the realOS root read through the provider; the swap metric is the fallback
             val rootStats = if (showReal) LauncherConfig.readRootStats(context) else null

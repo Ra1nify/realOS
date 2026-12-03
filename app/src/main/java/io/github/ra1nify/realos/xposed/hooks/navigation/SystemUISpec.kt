@@ -193,6 +193,9 @@ object SystemUISpec : SpecLoader {
         runCatching { SystemUiNavBarButtonHook.reset() }
         // Clears the per-host-class reflection caches on hot reload.
         runCatching { NavButtonDispatcherViews.clearCache() }
+        // Settings-side injection keeps the shell activity name and module reference.
+        runCatching { SettingsNavInject.reset() }
+        runCatching { SettingsNavHostHook.reset() }
     }
 
     override fun onHotReload(module: XposedModule, app: Application) {

@@ -11,6 +11,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.clockfont.ClockFontContract
 import io.github.ra1nify.realos.clockfont.ClockFontType
 import io.github.ra1nify.realos.util.RealOSLog as Log
+import io.github.ra1nify.realos.util.ModuleTeardown
 import org.json.JSONArray
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -69,6 +70,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
 
     @Synchronized
     fun attach(module: XposedModule, context: Context) {
+        ModuleTeardown.register("clockfont.host") { invalidate() }
         val app = context.applicationContext ?: context
         appContext = app
         this.module = module

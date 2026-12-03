@@ -27,6 +27,7 @@ import io.github.ra1nify.realos.navigation.ArrowDiy
 import io.github.ra1nify.realos.navigation.buildArrowBitmap
 import io.github.ra1nify.realos.navigation.buildArrowBitmapFrom
 import io.github.ra1nify.realos.navigation.mirrorHorizontally
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Applies back gesture appearance configuration.
@@ -94,6 +95,7 @@ object SystemUiGestureAppearanceHook {
     private const val REFRESH_TTL_MS = 500L
 
     fun install(module: XposedModule, classLoader: ClassLoader, handles: SystemUiHandles) {
+        ModuleTeardown.register("systemui.gesture-appearance") { reset() }
         this.module = module
 
         var installed = false

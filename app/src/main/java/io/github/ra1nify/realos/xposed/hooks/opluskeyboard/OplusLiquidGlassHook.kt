@@ -18,6 +18,7 @@ import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Injects customizable liquid glass blur parameters into ColorOS Material Blur engine
@@ -239,6 +240,7 @@ object OplusLiquidGlassHook {
     }
 
     fun install(module: XposedModule, app: Application, symbols: OplusInputSymbols) {
+        ModuleTeardown.register("opluskeyboard.liquid-glass") { cleanup() }
         // ClassLoader used to load the framework ViewRootManager at runtime.
         vrmHelperClassLoader = app.classLoader
 

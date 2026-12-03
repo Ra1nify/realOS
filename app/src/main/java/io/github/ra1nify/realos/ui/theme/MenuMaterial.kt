@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import io.github.ra1nify.realos.util.ModuleTeardown
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -163,6 +164,7 @@ internal object MenuMaterialStyle {
             if (registered) {
                 observer = created
                 observerContext = context
+                ModuleTeardown.register("ui.menu-material") { release() }
             }
         }
     }

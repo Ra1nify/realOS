@@ -2,7 +2,9 @@ package io.github.ra1nify.realos.navigation
 
 import android.content.ContentResolver
 import android.provider.Settings
+import io.github.ra1nify.realos.util.ModuleTeardown
 import io.github.ra1nify.realos.util.RealOSLog as Log
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -31,10 +33,30 @@ internal object CoalescedSettingsWriter {
     private val pendingNotifies = LinkedHashMap<String, () -> Unit>()
     private val scheduled = AtomicBoolean(false)
 
-    private val executor =
-        Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "realos-settings-writer").apply { isDaemon = true }
+    /** Drain worker; recreated after a hot reload shuts the old one down. */
+    @Volatile
+    private var executorRef: ExecutorService? = null
+
+    private fun executor(): ExecutorService =
+        executorRef ?: synchronized(this) {
+            executorRef ?: Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "realos-settings-writer").apply { isDaemon = true }
+            }.also {
+                executorRef = it
+                ModuleTeardown.register("navigation.settings-writer") { release() }
+            }
         }
+
+    /** Pre-hot-reload cleanup: drops queued work and stops the drain thread. */
+    fun release() {
+        executorRef?.shutdownNow()
+        executorRef = null
+        synchronized(lock) {
+            pendingWrites.clear()
+            pendingNotifies.clear()
+        }
+        scheduled.set(false)
+    }
 
     /** Queues a `Settings.System` string write; the latest value per [key] wins. */
     fun putString(resolver: ContentResolver, key: String, value: String) =
@@ -64,7 +86,7 @@ internal object CoalescedSettingsWriter {
 
     private fun schedule() {
         if (!scheduled.compareAndSet(false, true)) return
-        executor.execute {
+        executor().execute {
             try {
                 while (true) {
                     val writes: List<() -> Unit>
