@@ -14,6 +14,7 @@ import io.github.ra1nify.realos.xposed.hooks.navigation.SystemUiHandles
 import java.util.Collections
 import java.util.WeakHashMap
 import io.github.ra1nify.realos.navigation.GestureAppearance
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Scales the gesture handle bar (navigation handle) width.
@@ -53,6 +54,7 @@ object SystemUiGestureHandleHook {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun install(module: XposedModule, classLoader: ClassLoader, handles: SystemUiHandles) {
+        ModuleTeardown.register("systemui.gesture-handle") { cleanup() }
         this.module = module
         module.log(Log.INFO, TAG, "install() enter")
 

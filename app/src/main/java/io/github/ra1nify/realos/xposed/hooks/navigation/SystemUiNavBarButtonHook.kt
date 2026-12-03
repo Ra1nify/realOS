@@ -24,6 +24,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 import io.github.ra1nify.realos.navigation.SystemUiConfig
 import io.github.ra1nify.realos.xposed.hooks.navigation.SystemUiNavBarPresetLoader
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Core implementation of the SystemUI navigation button custom icon hook.
@@ -149,6 +150,7 @@ object SystemUiNavBarButtonHook {
     private const val TAG_CAPSULE_OVERLAY = 0x524F_4350 // "ROCP"
 
     fun install(module: XposedModule, classLoader: ClassLoader, handles: SystemUiHandles) {
+        ModuleTeardown.register("systemui.navbar-button") { reset() }
         module.log(Log.INFO, TAG, "install() enter (SystemUI NavBarButton)")
 
         SystemUiConfig.prime(module)

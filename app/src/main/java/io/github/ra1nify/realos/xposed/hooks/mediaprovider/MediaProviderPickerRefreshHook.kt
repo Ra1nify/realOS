@@ -5,6 +5,7 @@ import android.os.SystemClock
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.mediaprovider.MediaProviderConfig
+import io.github.ra1nify.realos.util.ModuleTeardown
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.concurrent.Executors
@@ -47,6 +48,7 @@ object MediaProviderPickerRefreshHook {
     private var syncLocalMedia: Method? = null
 
     fun install(module: XposedModule, symbols: MediaProviderSymbols, classLoader: ClassLoader) {
+        ModuleTeardown.register("mediaprovider.picker-refresh") { reset() }
         if (isInstalled) return
         if (!symbols.canTriggerSync) {
             module.log(Log.WARN, TAG, "Picker sync symbols missing; refresh hook not installed")

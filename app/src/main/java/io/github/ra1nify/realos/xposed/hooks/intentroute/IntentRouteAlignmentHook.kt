@@ -11,9 +11,12 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.ra1nify.realos.intentroute.IntentRouteConfig
 import io.github.ra1nify.realos.xposed.loader.SpecPackages
+import io.github.ra1nify.realos.util.ModuleTeardown
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Aligns link intents with the user's resolver preferences instead of a
@@ -84,7 +87,11 @@ object IntentRouteAlignmentHook {
     @Volatile
     private var cachedPackageManager: PackageManager? = null
 
+    /** Periodic config reader; shut down on hot reload. */
+    private val configRefresh = AtomicReference<ScheduledExecutorService?>(null)
+
     fun install(module: XposedModule, classLoader: ClassLoader) {
+        ModuleTeardown.register("intentroute.align") { reset() }
         if (!installed.compareAndSet(false, true)) {
             module.log(Log.DEBUG, TAG, "HookPoint[intent_route_align] already installed; skipping")
             return
@@ -162,10 +169,12 @@ object IntentRouteAlignmentHook {
     }
 
     private fun startRefresh(module: XposedModule) {
+        if (configRefresh.get() != null) return
         runCatching {
             val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, "realos-intentroute-config").apply { isDaemon = true }
             }
+            configRefresh.set(executor)
             executor.scheduleWithFixedDelay(
                 {
                     runCatching {
@@ -179,8 +188,23 @@ object IntentRouteAlignmentHook {
                 TimeUnit.SECONDS
             )
         }.onFailure {
+            configRefresh.getAndSet(null)?.shutdownNow()
             module.log(Log.WARN, TAG, "Failed to start config refresh", it)
         }
+    }
+
+    /** Pre-hot-reload cleanup: stops the refresh thread and clears this generation's state. */
+    fun reset() {
+        configRefresh.getAndSet(null)?.shutdownNow()
+        installed.set(false)
+        errorLogged.set(false)
+        browserRoleErrorLogged.set(false)
+        allowedUidsErrorLogged.set(false)
+        allowedCallerUids = emptySet()
+        alignEnabled = IntentRouteConfig.DEFAULT_ALIGN_LINKS_ENABLED
+        browserPackage = null
+        cachedContext = null
+        cachedPackageManager = null
     }
 
     private fun maybeAlign(module: XposedModule, intent: Intent, callingUid: Int) {

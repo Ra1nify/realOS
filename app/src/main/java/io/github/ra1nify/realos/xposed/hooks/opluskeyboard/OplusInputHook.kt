@@ -6,6 +6,7 @@ import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.effects.OplusInputEff
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
 import io.github.ra1nify.realos.opluskeyboard.OplusInputConfig
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Hook implementation for OPPO Keyboard (Xiaobu Input Method).
@@ -76,6 +77,7 @@ object OplusInputHook {
     }
 
     fun install(module: XposedModule, app: Application) {
+        ModuleTeardown.register("oplusinput.hook") { reset() }
         registerConfigReceiver(app)
         val packageName = app.packageName
         // Reads every install-time switch in one IPC call.

@@ -12,9 +12,8 @@ import io.github.ra1nify.realos.xposed.loader.ModuleSelfRef
 import io.github.ra1nify.realos.xposed.loader.SpecPackages
 import io.github.ra1nify.realos.xposed.loader.SpecRegistry
 import io.github.ra1nify.realos.xposed.lite.LiteHookGate
-import io.github.ra1nify.realos.ui.theme.DarkModeStyle
-import io.github.ra1nify.realos.ui.theme.MenuMaterialStyle
 import io.github.ra1nify.realos.util.RealOSLog
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 @Keep
 class RealOSModule : XposedModule() {
@@ -45,15 +44,15 @@ class RealOSModule : XposedModule() {
         runCatching { param.setSavedInstanceState(app.packageName) }
 
         log(Log.INFO, tag, "Hot reloading requested. Cleaning old generation resources.")
-        // Releases the host observers these two registered.
-        runCatching { DarkModeStyle.release() }
-        runCatching { MenuMaterialStyle.release() }
         // The module APK may have been replaced; drop the cached Resources so the next
         // lookup rebuilds from the new APK instead of serving stale strings.
         runCatching { ModuleResources.invalidate() }
         for (spec in SpecRegistry.specs) {
             runCatching { spec.onHotReloadCleanup() }
         }
+        // Releases the host resources the specs did not cover.
+        val released = runCatching { ModuleTeardown.runAll() }.getOrDefault(0)
+        if (released > 0) log(Log.INFO, tag, "Released $released registered host resource(s)")
         return true
     }
 

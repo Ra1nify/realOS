@@ -26,6 +26,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.R
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Manages presentation and interaction of the native Autofill ToolItem in
@@ -104,6 +105,7 @@ object OplusAutofillToolbarManager {
     }
 
     fun install(module: XposedModule, symbols: OplusInputSymbols, classLoader: ClassLoader) {
+        ModuleTeardown.register("opluskeyboard.autofill-toolbar") { reset() }
         if (!installed.compareAndSet(false, true)) {
             return
         }

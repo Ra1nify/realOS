@@ -105,6 +105,7 @@ import java.lang.ref.WeakReference
 import io.github.ra1nify.realos.ui.theme.AppTheme
 import io.github.ra1nify.realos.ui.theme.AppScaffoldDefaults
 import io.github.ra1nify.realos.ui.components.BackButton
+import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
  * Local full-page "Card Customization" controller for transit cards (replaces BusCardThemeChooseActivity):
@@ -1029,7 +1030,7 @@ object WalletCardCustomPage {
 
         // 3. Network fallback: single-thread executor, backfill only while the View is attached
         if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
-            networkExecutor.execute {
+            networkExecutor().execute {
                 runCatching {
                     val conn = java.net.URL(pathOrUrl).openConnection() as java.net.HttpURLConnection
                     conn.connectTimeout = 3000
@@ -1053,9 +1054,24 @@ object WalletCardCustomPage {
         }
     }
 
-    /** Single-thread executor for network fallback images. */
-    private val networkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "realos-wallet-cover").apply { isDaemon = true }
+    /** Network fallback worker; recreated after a hot reload shuts the old one down. */
+    @Volatile
+    private var networkExecutorRef: java.util.concurrent.ExecutorService? = null
+
+    private fun networkExecutor(): java.util.concurrent.ExecutorService =
+        networkExecutorRef ?: synchronized(this) {
+            networkExecutorRef ?: java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "realos-wallet-cover").apply { isDaemon = true }
+            }.also {
+                networkExecutorRef = it
+                ModuleTeardown.register("wallet.card-page") { release() }
+            }
+        }
+
+    /** Pre-hot-reload cleanup: stops the network worker. */
+    fun release() {
+        networkExecutorRef?.shutdownNow()
+        networkExecutorRef = null
     }
 
     fun decodeSampledBitmap(path: String, maxDim: Int): Bitmap? {
