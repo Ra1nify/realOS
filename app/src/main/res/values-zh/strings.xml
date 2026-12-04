@@ -409,6 +409,7 @@
     <string name="launcher_app_name">系统桌面</string>
     <string name="launcher_section_features_title">功能</string>
     <string name="launcher_features_footer">修改后需重启桌面生效。</string>
+
     <string name="launcher_memory_hooks_title">后台内存展示与增强</string>
     <string name="launcher_memory_hooks_summary">解锁桌面原生内存展示，并在桌面设置页提供真实内存增强开关</string>
     <string name="launcher_recents_extra_styles_title">后台UI增强</string>
@@ -452,6 +453,7 @@
     <string name="launcher_docker_bg_preview_footer">效果示意，实际外观以桌面显示为准。</string>
 
     <!-- Process restart actions -->
+    <string name="action_spec_actions">页面功能</string>
     <string name="action_restart">重启</string>
     <string name="restart_success_camera">已重启系统相机</string>
     <string name="restart_success_systemui">已重启系统界面</string>

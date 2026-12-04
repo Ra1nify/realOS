@@ -410,6 +410,7 @@
     <string name="launcher_app_name">System Launcher</string>
     <string name="launcher_section_features_title">Features</string>
     <string name="launcher_features_footer">Restart the launcher to apply changes.</string>
+
     <string name="launcher_memory_hooks_title">Recents Memory Display</string>
     <string name="launcher_memory_hooks_summary">Unlock the stock memory display and add the real-memory switch in launcher settings</string>
     <string name="launcher_recents_extra_styles_title">Recents UI Enhancement</string>
@@ -453,6 +454,7 @@
     <string name="launcher_docker_bg_preview_footer">Illustrative preview; the actual dock appearance is shown on the home screen.</string>
 
     <!-- Process restart actions -->
+    <string name="action_spec_actions">Page actions</string>
     <string name="action_restart">Restart</string>
     <string name="restart_success_camera">Camera restarted</string>
     <string name="restart_success_systemui">System UI restarted</string>
