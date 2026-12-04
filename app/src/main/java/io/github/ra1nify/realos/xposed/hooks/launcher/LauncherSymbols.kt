@@ -28,6 +28,152 @@ data class ColorFilterSymbols(
     val iconConfigHasChanged: MethodDescriptor? = null
 )
 
+/** Symbols for the launcher combination mode. */
+data class CategoryModeSymbols(
+    val recentInstallGate: MethodDescriptor? = null,
+    val categoryTitle: MethodDescriptor? = null,
+    val categoryOrder: MethodDescriptor? = null,
+    val categoryEnumClass: ClassDescriptor? = null,
+    val suggestionAliasField: FieldDescriptor? = null,
+    val predictionAliasField: FieldDescriptor? = null,
+    val categoryAliasMethod: MethodDescriptor? = null,
+    val otherCategoryMethod: MethodDescriptor? = null,
+    val setCategoryType: MethodDescriptor? = null,
+    val targetComponent: MethodDescriptor? = null,
+    val targetUser: MethodDescriptor? = null,
+    val appInfoClass: ClassDescriptor? = null,
+    val resourcesGetString: MethodDescriptor? = null,
+    val categoryTabStringId: Int = 0,
+    val recentRefill: MethodDescriptor? = null,
+    val categoryItemsField: FieldDescriptor? = null,
+    val categoryPageField: FieldDescriptor? = null,
+    val categoryItemConstructor: ConstructorDescriptor? = null,
+    val categoryItemTypeField: FieldDescriptor? = null,
+    val categoryItemViewTypeField: FieldDescriptor? = null,
+    val appsField: FieldDescriptor? = null,
+    val categoryItemAppsField: FieldDescriptor? = null,
+    val categoryTabClass: ClassDescriptor? = null,
+    val categoryTabPositionMethod: MethodDescriptor? = null,
+    val launcherContainerClass: ClassDescriptor? = null,
+    val activeAdapterMethod: MethodDescriptor? = null,
+    val selectedViewsMethod: MethodDescriptor? = null,
+    val gridAdapterClass: ClassDescriptor? = null,
+    val showSelectedViewsMethod: MethodDescriptor? = null,
+    val updateSelectionButtonsMethod: MethodDescriptor? = null,
+    val clearSelectedViewsMethod: MethodDescriptor? = null,
+    val adapterContextField: FieldDescriptor? = null,
+    val launcherClass: ClassDescriptor? = null,
+    val appsViewMethod: MethodDescriptor? = null,
+    val pageDrawerButtonClass: ClassDescriptor? = null,
+    val pageDrawerInflatedMethod: MethodDescriptor? = null,
+    val categoryMenuItemsField: FieldDescriptor? = null,
+    val categoryMenuDataMethod: MethodDescriptor? = null,
+    val categoryMenuPopupField: FieldDescriptor? = null,
+    val categoryBindMethod: MethodDescriptor? = null,
+    val categoryProviderAppsField: FieldDescriptor? = null,
+    val categoryProviderAppsForCategoryMethod: MethodDescriptor? = null,
+    val categoryAppsListAdapterField: FieldDescriptor? = null,
+    val categoryGetLayoutManagerMethod: MethodDescriptor? = null,
+    val categorySpanLookupField: FieldDescriptor? = null,
+    val categorySpanCountMethod: MethodDescriptor? = null,
+    val launcherResumeMethod: MethodDescriptor? = null,
+    val activityContextField: FieldDescriptor? = null,
+    val widgetCellLayoutId: Int = 0,
+    val widgetCellApplyMethod: MethodDescriptor? = null,
+    val widgetCatalogSetMethod: MethodDescriptor? = null,
+    val widgetCatalogLauncherProviderMethod: MethodDescriptor? = null,
+    val widgetCatalogAllWidgetsMethod: MethodDescriptor? = null,
+    val widgetCatalogRowPackageField: FieldDescriptor? = null,
+    val widgetCatalogRowWidgetsField: FieldDescriptor? = null,
+    val widgetCatalogPackageNameField: FieldDescriptor? = null,
+    val widgetCatalogWidgetLabelField: FieldDescriptor? = null,
+    val widgetCatalogWidgetSpanXField: FieldDescriptor? = null,
+    val widgetCatalogWidgetSpanYField: FieldDescriptor? = null,
+    val widgetCatalogWidgetInfoField: FieldDescriptor? = null,
+    val widgetCatalogWidgetCardField: FieldDescriptor? = null,
+    val widgetCatalogProviderField: FieldDescriptor? = null,
+    val categoryItemOrderField: FieldDescriptor? = null,
+    val categorySaveOrderMethod: MethodDescriptor? = null,
+    val categoryTouchOnMoveMethod: MethodDescriptor? = null,
+    val categoryFolderInflateMethod: MethodDescriptor? = null,
+    val categoryFolderBindMethod: MethodDescriptor? = null,
+    val categoryFolderInterceptTouchMethod: MethodDescriptor? = null,
+    val categoryFolderNameField: FieldDescriptor? = null,
+    val categoryFolderContentRootField: FieldDescriptor? = null,
+    val categoryFolderInfoField: FieldDescriptor? = null,
+    val categoryFolderGroupMethod: MethodDescriptor? = null,
+    val categoryFolderSetNameParamMethod: MethodDescriptor? = null,
+    val categoryFolderSetNamePaddingMethod: MethodDescriptor? = null,
+    val categoryFolderAnimateOpenMethod: MethodDescriptor? = null,
+    val categoryFolderCloseMethod: MethodDescriptor? = null,
+    val categoryFolderHandleCloseMethod: MethodDescriptor? = null,
+    val categoryFolderCloseCompleteMethod: MethodDescriptor? = null,
+    val categoryFolderIsOpenField: FieldDescriptor? = null,
+    val categoryFolderIsAnimatingClosedField: FieldDescriptor? = null,
+    val categoryFolderGetOpenMethod: MethodDescriptor? = null,
+    val categoryFolderGetIconMethod: MethodDescriptor? = null,
+    val categoryFolderUpdateInfoMethod: MethodDescriptor? = null,
+    val categoryIconBoundEnumMethod: MethodDescriptor? = null,
+    val categoryLayoutClass: ClassDescriptor? = null,
+    val categoryLayoutTypeField: FieldDescriptor? = null,
+    val categoryDiffContentsSameMethod: MethodDescriptor? = null,
+    val categoryDiffNewListField: FieldDescriptor? = null,
+    val categoryAdapterRecyclerViewField: FieldDescriptor? = null,
+    val categoryTitleId: Int = 0,
+    val folderInfoContentsField: FieldDescriptor? = null,
+    val folderInfoTitleField: FieldDescriptor? = null,
+    val moveCategoryOnClickMethod: MethodDescriptor? = null,
+    val shortcutTargetField: FieldDescriptor? = null,
+    val shortcutItemInfoField: FieldDescriptor? = null,
+    val alertPopupSingleChoiceMethod: MethodDescriptor? = null,
+    val moveAdapterCtor: ConstructorDescriptor? = null,
+    val moveListenerOnClickMethod: MethodDescriptor? = null,
+    val moveListenerIdsField: FieldDescriptor? = null,
+    val categorySingleChoiceLayoutId: Int = 0,
+    val categoryMoveHelperMethod: MethodDescriptor? = null,
+    val categoryMoveResolveContactsMethod: MethodDescriptor? = null,
+    val invalidateCategoryFingerprintMethod: MethodDescriptor? = null,
+    val getAppsStoreMethod: MethodDescriptor? = null,
+    val appsStoreNotifyUpdateMethod: MethodDescriptor? = null,
+    val categoryTabId: Int = 0,
+    val pageDrawerLayoutId: Int = 0,
+    val formButtonId: Int = 0,
+    val removeButtonId: Int = 0,
+    val categoryPopupThemeId: Int = 0,
+    val couiPopupWindowClass: ClassDescriptor? = null,
+    val couiPopupSetItemListMethod: MethodDescriptor? = null,
+    val couiPopupSetItemClickMethod: MethodDescriptor? = null,
+    val couiPopupShowMethod: MethodDescriptor? = null,
+    val couiPopupItemClass: ClassDescriptor? = null,
+    val couiPopupItemCtor: ConstructorDescriptor? = null,
+    val couiPopupItemTitleField: FieldDescriptor? = null,
+    val couiPopupItemCheckedField: FieldDescriptor? = null,
+    val couiPopupItemEnabledField: FieldDescriptor? = null,
+    val couiPopupItemTypeField: FieldDescriptor? = null,
+    val couiPopupItemIconDrawableField: FieldDescriptor? = null,
+    val couiPopupContainerFields: List<FieldDescriptor> = emptyList(),
+    val couiRoundLayoutBlurBuilderField: FieldDescriptor? = null,
+    val couiBlurBuilderEnableMethod: MethodDescriptor? = null,
+    val couiAnimLevelClass: ClassDescriptor? = null,
+    val couiRoundLayoutClass: ClassDescriptor? = null,
+    val gridSetAppsPerRowMethod: MethodDescriptor? = null,
+    val gridLayoutSetSpanCountMethod: MethodDescriptor? = null,
+    val gridAdapterAppsField: FieldDescriptor? = null,
+    val categoryIconBindMethod: MethodDescriptor? = null,
+    val categoryIconGetColumnMethod: MethodDescriptor? = null,
+    val categoryIconGetMaxChildMethod: MethodDescriptor? = null,
+    val categoryIconOnMeasureMethod: MethodDescriptor? = null,
+    val categoryIconOnLayoutMethod: MethodDescriptor? = null,
+    val categoryIconDisplayField: FieldDescriptor? = null,
+    val categoryIconWidthField: FieldDescriptor? = null,
+    val categoryIconNeedsBlurField: FieldDescriptor? = null,
+    val categoryIconOldItemField: FieldDescriptor? = null,
+    val categoryIconTabletLayoutField: FieldDescriptor? = null,
+    val categoryDimenFolderPaddingMethod: MethodDescriptor? = null,
+    val drawerPoolObtainPreviewChildMethod: MethodDescriptor? = null,
+    val categoryStackedTextViewClass: ClassDescriptor? = null,
+)
+
 /** Symbols that create the round background drawn behind the hotseat icons. */
 data class DockerBgSymbols(
     val hotseatClass: ClassDescriptor? = null,
@@ -162,6 +308,9 @@ data class LauncherSymbols(
     /** Drawer color filter symbols; null means the feature switch was off at this start. */
     val colorFilter: ColorFilterSymbols? = null,
 
+    /** Combination-mode symbols; null means the feature switch was off at this start. */
+    val categoryMode: CategoryModeSymbols? = null,
+
     /** Hotseat background symbols; null means the background switch was off at this start */
     val dockerBg: DockerBgSymbols? = null,
 
@@ -280,6 +429,296 @@ val COLOR_FILTER_HOOK_KEYS: List<String> = listOf(
     KEY_COLOR_FILTER_ICON_CONFIG_CHANGED
 )
 
+const val KEY_CATEGORY_RECENT_GATE = "category_recent_gate"
+const val KEY_CATEGORY_TITLE = "category_title"
+const val KEY_CATEGORY_ORDER = "category_order"
+const val KEY_CATEGORY_ENUM_CLASS = "category_enum_class"
+const val KEY_CATEGORY_SUGGESTION_ALIAS = "category_suggestion_alias"
+const val KEY_CATEGORY_PREDICTION_ALIAS = "category_prediction_alias"
+const val KEY_CATEGORY_ALIAS_METHOD = "category_alias_method"
+const val KEY_CATEGORY_OTHER_RESOLVER = "category_other_resolver"
+const val KEY_CATEGORY_SET_TYPE = "category_set_type"
+const val KEY_CATEGORY_TARGET_COMPONENT = "category_target_component"
+const val KEY_CATEGORY_TARGET_USER = "category_target_user"
+const val KEY_CATEGORY_APP_INFO = "category_app_info"
+const val KEY_CATEGORY_RESOURCES_GET_STRING = "category_resources_get_string"
+const val KEY_CATEGORY_TAB_STRING = "category_tab_string"
+const val KEY_CATEGORY_REFILL = "category_refill"
+const val KEY_CATEGORY_LAUNCHER_APPS_LIST = "category_launcher_apps_list"
+const val KEY_CATEGORY_ITEMS = "category_items"
+const val KEY_CATEGORY_PAGE = "category_page"
+const val KEY_CATEGORY_ITEM_CTOR = "category_item_ctor"
+const val KEY_CATEGORY_ITEM_TYPE = "category_item_type"
+const val KEY_CATEGORY_ITEM_VIEW_TYPE = "category_item_view_type"
+const val KEY_CATEGORY_APPS_FIELD = "category_apps_field"
+const val KEY_CATEGORY_ITEM_APPS_FIELD = "category_item_apps_field"
+const val KEY_CATEGORY_TAB_CLASS = "category_tab_class"
+const val KEY_CATEGORY_TAB_POSITION = "category_tab_position"
+const val KEY_CATEGORY_CONTAINER_CLASS = "category_container_class"
+const val KEY_CATEGORY_ACTIVE_ADAPTER = "category_active_adapter"
+const val KEY_CATEGORY_SELECTED_VIEWS = "category_selected_views"
+const val KEY_CATEGORY_GRID_ADAPTER_CLASS = "category_grid_adapter_class"
+const val KEY_CATEGORY_SHOW_SELECTED = "category_show_selected"
+const val KEY_CATEGORY_UPDATE_SELECTION = "category_update_selection"
+const val KEY_CATEGORY_CLEAR_SELECTED = "category_clear_selected"
+const val KEY_CATEGORY_ADAPTER_CONTEXT = "category_adapter_context"
+const val KEY_CATEGORY_LAUNCHER_CLASS = "category_launcher_class"
+const val KEY_CATEGORY_APPS_VIEW = "category_apps_view"
+const val KEY_CATEGORY_DRAWER_BUTTON_CLASS = "category_drawer_button_class"
+const val KEY_CATEGORY_DRAWER_INFLATED = "category_drawer_inflated"
+const val KEY_CATEGORY_MENU_ITEMS = "category_menu_items"
+const val KEY_CATEGORY_MENU_DATA = "category_menu_data"
+const val KEY_CATEGORY_MENU_POPUP = "category_menu_popup"
+const val KEY_CATEGORY_PROVIDER_BIND = "category_provider_bind"
+const val KEY_CATEGORY_PROVIDER_APPS = "category_provider_apps"
+const val KEY_CATEGORY_PROVIDER_APPS_FOR_CATEGORY = "category_provider_apps_for_category"
+const val KEY_CATEGORY_APPS_LIST_ADAPTER = "category_apps_list_adapter"
+const val KEY_CATEGORY_GET_LAYOUT_MANAGER = "category_get_layout_manager"
+const val KEY_CATEGORY_SPAN_LOOKUP_FIELD = "category_span_lookup_field"
+const val KEY_CATEGORY_SPAN_COUNT_METHOD = "category_span_count_method"
+const val KEY_CATEGORY_LAUNCHER_RESUME = "category_launcher_resume"
+const val KEY_CATEGORY_ACTIVITY_CONTEXT = "category_activity_context"
+const val KEY_CATEGORY_WIDGET_CELL_LAYOUT = "category_widget_cell_layout"
+const val KEY_CATEGORY_WIDGET_CELL_APPLY = "category_widget_cell_apply"
+const val KEY_CATEGORY_WIDGET_CATALOG_SET = "category_widget_catalog_set"
+const val KEY_CATEGORY_WIDGET_CATALOG_LAUNCHER_PROVIDER = "category_widget_catalog_launcher_provider"
+const val KEY_CATEGORY_WIDGET_CATALOG_ALL_WIDGETS = "category_widget_catalog_all_widgets"
+const val KEY_CATEGORY_WIDGET_CATALOG_ROW_PACKAGE = "category_widget_catalog_row_package"
+const val KEY_CATEGORY_WIDGET_CATALOG_ROW_WIDGETS = "category_widget_catalog_row_widgets"
+const val KEY_CATEGORY_WIDGET_CATALOG_PACKAGE_NAME = "category_widget_catalog_package_name"
+const val KEY_CATEGORY_WIDGET_CATALOG_WIDGET_LABEL = "category_widget_catalog_widget_label"
+const val KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_X = "category_widget_catalog_widget_span_x"
+const val KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_Y = "category_widget_catalog_widget_span_y"
+const val KEY_CATEGORY_WIDGET_CATALOG_WIDGET_INFO = "category_widget_catalog_widget_info"
+const val KEY_CATEGORY_WIDGET_CATALOG_WIDGET_CARD = "category_widget_catalog_widget_card"
+const val KEY_CATEGORY_WIDGET_CATALOG_PROVIDER = "category_widget_catalog_provider"
+const val KEY_CATEGORY_ITEM_ORDER_FIELD = "category_item_order_field"
+const val KEY_CATEGORY_SAVE_ORDER = "category_save_order"
+const val KEY_CATEGORY_TOUCH_ON_MOVE = "category_touch_on_move"
+const val KEY_CATEGORY_FOLDER_INFLATE = "category_folder_inflate"
+const val KEY_CATEGORY_FOLDER_BIND = "category_folder_bind"
+const val KEY_CATEGORY_FOLDER_INTERCEPT_TOUCH = "category_folder_intercept_touch"
+const val KEY_CATEGORY_FOLDER_NAME = "category_folder_name"
+const val KEY_CATEGORY_FOLDER_CONTENT_ROOT = "category_folder_content_root"
+const val KEY_CATEGORY_FOLDER_INFO = "category_folder_info"
+const val KEY_CATEGORY_FOLDER_GROUP = "category_folder_group"
+const val KEY_CATEGORY_FOLDER_SET_NAME_PARAM = "category_folder_set_name_param"
+const val KEY_CATEGORY_FOLDER_SET_NAME_PADDING = "category_folder_set_name_padding"
+const val KEY_CATEGORY_FOLDER_ANIMATE_OPEN = "category_folder_animate_open"
+const val KEY_CATEGORY_FOLDER_CLOSE = "category_folder_close"
+const val KEY_CATEGORY_FOLDER_HANDLE_CLOSE = "category_folder_handle_close"
+const val KEY_CATEGORY_FOLDER_CLOSE_COMPLETE = "category_folder_close_complete"
+const val KEY_CATEGORY_FOLDER_IS_OPEN = "category_folder_is_open"
+const val KEY_CATEGORY_FOLDER_IS_ANIMATING_CLOSED = "category_folder_is_animating_closed"
+const val KEY_CATEGORY_FOLDER_GET_OPEN = "category_folder_get_open"
+const val KEY_CATEGORY_FOLDER_GET_ICON = "category_folder_get_icon"
+const val KEY_CATEGORY_FOLDER_UPDATE_INFO = "category_folder_update_info"
+const val KEY_CATEGORY_ICON_BOUND_ENUM = "category_icon_bound_enum"
+const val KEY_CATEGORY_LAYOUT_CLASS = "category_layout_class"
+const val KEY_CATEGORY_LAYOUT_TYPE = "category_layout_type"
+const val KEY_CATEGORY_DIFF_CONTENTS_SAME = "category_diff_contents_same"
+const val KEY_CATEGORY_DIFF_NEW_LIST = "category_diff_new_list"
+const val KEY_CATEGORY_ADAPTER_RV = "category_adapter_rv"
+const val KEY_CATEGORY_TITLE_ID = "category_title_id"
+const val KEY_CATEGORY_FOLDER_CONTENTS = "category_folder_contents"
+const val KEY_CATEGORY_FOLDER_INFO_TITLE = "category_folder_info_title"
+const val KEY_CATEGORY_MOVE_SHORTCUT_ON_CLICK = "category_move_shortcut_on_click"
+const val KEY_CATEGORY_SHORTCUT_TARGET = "category_shortcut_target"
+const val KEY_CATEGORY_SHORTCUT_ITEM_INFO = "category_shortcut_item_info"
+const val KEY_CATEGORY_ALERT_SINGLE_CHOICE = "category_alert_single_choice"
+const val KEY_CATEGORY_MOVE_ADAPTER_CTOR = "category_move_adapter_ctor"
+const val KEY_CATEGORY_MOVE_LISTENER_ON_CLICK = "category_move_listener_on_click"
+const val KEY_CATEGORY_MOVE_LISTENER_IDS = "category_move_listener_ids"
+const val KEY_CATEGORY_SINGLE_CHOICE_LAYOUT = "category_single_choice_layout"
+const val KEY_CATEGORY_MOVE_HELPER_PERFORM = "category_move_helper_perform"
+const val KEY_CATEGORY_MOVE_CONTACTS = "category_move_contacts"
+const val KEY_CATEGORY_INVALIDATE_FINGERPRINT = "category_invalidate_fingerprint"
+const val KEY_CATEGORY_GET_APPS_STORE = "category_get_apps_store"
+const val KEY_CATEGORY_NOTIFY_UPDATE = "category_notify_update"
+const val KEY_CATEGORY_TAB_ID = "category_tab_id"
+const val KEY_CATEGORY_DRAWER_LAYOUT_ID = "category_drawer_layout_id"
+const val KEY_CATEGORY_FORM_BUTTON_ID = "category_form_button_id"
+const val KEY_CATEGORY_REMOVE_BUTTON_ID = "category_remove_button_id"
+const val KEY_CATEGORY_POPUP_THEME_ID = "category_popup_theme_id"
+const val KEY_CATEGORY_COUI_POPUP_WINDOW_CLASS = "category_coui_popup_window_class"
+const val KEY_CATEGORY_COUI_POPUP_SET_ITEMS = "category_coui_popup_set_items"
+const val KEY_CATEGORY_COUI_POPUP_SET_CLICK = "category_coui_popup_set_click"
+const val KEY_CATEGORY_COUI_POPUP_SHOW = "category_coui_popup_show"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_CLASS = "category_coui_popup_item_class"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_CTOR = "category_coui_popup_item_ctor"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_TITLE = "category_coui_popup_item_title"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_CHECKED = "category_coui_popup_item_checked"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_ENABLED = "category_coui_popup_item_enabled"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_TYPE = "category_coui_popup_item_type"
+const val KEY_CATEGORY_COUI_POPUP_ITEM_ICON = "category_coui_popup_item_icon"
+const val KEY_CATEGORY_COUI_POPUP_CONTAINERS = "category_coui_popup_containers"
+const val KEY_CATEGORY_COUI_BLUR_BUILDER_FIELD = "category_coui_blur_builder_field"
+const val KEY_CATEGORY_COUI_BLUR_ENABLE = "category_coui_blur_enable"
+const val KEY_CATEGORY_COUI_ANIM_LEVEL_CLASS = "category_coui_anim_level_class"
+const val KEY_CATEGORY_COUI_ROUND_LAYOUT_CLASS = "category_coui_round_layout_class"
+const val KEY_CATEGORY_GRID_SET_APPS_PER_ROW = "category_grid_set_apps_per_row"
+const val KEY_CATEGORY_GRID_SET_SPAN_COUNT = "category_grid_set_span_count"
+const val KEY_CATEGORY_GRID_ADAPTER_APPS = "category_grid_adapter_apps"
+const val KEY_CATEGORY_ICON_BIND = "category_icon_bind"
+const val KEY_CATEGORY_ICON_GET_COLUMN = "category_icon_get_column"
+const val KEY_CATEGORY_ICON_GET_MAX_CHILD = "category_icon_get_max_child"
+const val KEY_CATEGORY_ICON_ON_MEASURE = "category_icon_on_measure"
+const val KEY_CATEGORY_ICON_ON_LAYOUT = "category_icon_on_layout"
+const val KEY_CATEGORY_ICON_DISPLAY = "category_icon_display"
+const val KEY_CATEGORY_ICON_WIDTH = "category_icon_width"
+const val KEY_CATEGORY_ICON_NEEDS_BLUR = "category_icon_needs_blur"
+const val KEY_CATEGORY_ICON_OLD_ITEM = "category_icon_old_item"
+const val KEY_CATEGORY_ICON_TABLET_LAYOUT = "category_icon_tablet_layout"
+const val KEY_CATEGORY_DIMEN_FOLDER_PADDING = "category_dimen_folder_padding"
+const val KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD = "category_pool_obtain_preview_child"
+const val KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS = "category_stacked_text_view_class"
+
+val CATEGORY_MODE_HOOK_KEYS: List<String> = listOf(
+    KEY_CATEGORY_RECENT_GATE,
+    KEY_CATEGORY_TITLE,
+    KEY_CATEGORY_ORDER,
+    KEY_CATEGORY_ENUM_CLASS,
+    KEY_CATEGORY_SUGGESTION_ALIAS,
+    KEY_CATEGORY_PREDICTION_ALIAS,
+    KEY_CATEGORY_ALIAS_METHOD,
+    KEY_CATEGORY_OTHER_RESOLVER,
+    KEY_CATEGORY_SET_TYPE,
+    KEY_CATEGORY_TARGET_COMPONENT,
+    KEY_CATEGORY_TARGET_USER,
+    KEY_CATEGORY_APP_INFO,
+    KEY_CATEGORY_RESOURCES_GET_STRING,
+    KEY_CATEGORY_TAB_STRING,
+    KEY_CATEGORY_REFILL,
+    KEY_CATEGORY_LAUNCHER_APPS_LIST,
+    KEY_CATEGORY_ITEMS,
+    KEY_CATEGORY_PAGE,
+    KEY_CATEGORY_ITEM_CTOR,
+    KEY_CATEGORY_ITEM_TYPE,
+    KEY_CATEGORY_ITEM_VIEW_TYPE,
+    KEY_CATEGORY_APPS_FIELD,
+    KEY_CATEGORY_ITEM_APPS_FIELD,
+    KEY_CATEGORY_TAB_CLASS,
+    KEY_CATEGORY_TAB_POSITION,
+    KEY_CATEGORY_CONTAINER_CLASS,
+    KEY_CATEGORY_ACTIVE_ADAPTER,
+    KEY_CATEGORY_SELECTED_VIEWS,
+    KEY_CATEGORY_GRID_ADAPTER_CLASS,
+    KEY_CATEGORY_SHOW_SELECTED,
+    KEY_CATEGORY_UPDATE_SELECTION,
+    KEY_CATEGORY_CLEAR_SELECTED,
+    KEY_CATEGORY_ADAPTER_CONTEXT,
+    KEY_CATEGORY_LAUNCHER_CLASS,
+    KEY_CATEGORY_APPS_VIEW,
+    KEY_CATEGORY_DRAWER_BUTTON_CLASS,
+    KEY_CATEGORY_DRAWER_INFLATED,
+    KEY_CATEGORY_MENU_ITEMS,
+    KEY_CATEGORY_MENU_DATA,
+    KEY_CATEGORY_MENU_POPUP,
+    KEY_CATEGORY_PROVIDER_BIND,
+    KEY_CATEGORY_PROVIDER_APPS,
+    KEY_CATEGORY_PROVIDER_APPS_FOR_CATEGORY,
+    KEY_CATEGORY_APPS_LIST_ADAPTER,
+    KEY_CATEGORY_GET_LAYOUT_MANAGER,
+    KEY_CATEGORY_SPAN_LOOKUP_FIELD,
+    KEY_CATEGORY_SPAN_COUNT_METHOD,
+    KEY_CATEGORY_LAUNCHER_RESUME,
+    KEY_CATEGORY_ACTIVITY_CONTEXT,
+    KEY_CATEGORY_WIDGET_CELL_LAYOUT,
+    KEY_CATEGORY_WIDGET_CELL_APPLY,
+    KEY_CATEGORY_WIDGET_CATALOG_SET,
+    KEY_CATEGORY_WIDGET_CATALOG_LAUNCHER_PROVIDER,
+    KEY_CATEGORY_WIDGET_CATALOG_ALL_WIDGETS,
+    KEY_CATEGORY_WIDGET_CATALOG_ROW_PACKAGE,
+    KEY_CATEGORY_WIDGET_CATALOG_ROW_WIDGETS,
+    KEY_CATEGORY_WIDGET_CATALOG_PACKAGE_NAME,
+    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_LABEL,
+    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_X,
+    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_Y,
+    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_INFO,
+    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_CARD,
+    KEY_CATEGORY_WIDGET_CATALOG_PROVIDER,
+    KEY_CATEGORY_ITEM_ORDER_FIELD,
+    KEY_CATEGORY_SAVE_ORDER,
+    KEY_CATEGORY_TOUCH_ON_MOVE,
+    KEY_CATEGORY_FOLDER_INFLATE,
+    KEY_CATEGORY_FOLDER_BIND,
+    KEY_CATEGORY_FOLDER_INTERCEPT_TOUCH,
+    KEY_CATEGORY_FOLDER_NAME,
+    KEY_CATEGORY_FOLDER_CONTENT_ROOT,
+    KEY_CATEGORY_FOLDER_INFO,
+    KEY_CATEGORY_FOLDER_GROUP,
+    KEY_CATEGORY_FOLDER_SET_NAME_PARAM,
+    KEY_CATEGORY_FOLDER_SET_NAME_PADDING,
+    KEY_CATEGORY_FOLDER_ANIMATE_OPEN,
+    KEY_CATEGORY_FOLDER_CLOSE,
+    KEY_CATEGORY_FOLDER_HANDLE_CLOSE,
+    KEY_CATEGORY_FOLDER_CLOSE_COMPLETE,
+    KEY_CATEGORY_FOLDER_IS_OPEN,
+    KEY_CATEGORY_FOLDER_IS_ANIMATING_CLOSED,
+    KEY_CATEGORY_FOLDER_GET_OPEN,
+    KEY_CATEGORY_FOLDER_GET_ICON,
+    KEY_CATEGORY_FOLDER_UPDATE_INFO,
+    KEY_CATEGORY_ICON_BOUND_ENUM,
+    KEY_CATEGORY_LAYOUT_CLASS,
+    KEY_CATEGORY_LAYOUT_TYPE,
+    KEY_CATEGORY_DIFF_CONTENTS_SAME,
+    KEY_CATEGORY_DIFF_NEW_LIST,
+    KEY_CATEGORY_ADAPTER_RV,
+    KEY_CATEGORY_TITLE_ID,
+    KEY_CATEGORY_FOLDER_CONTENTS,
+    KEY_CATEGORY_FOLDER_INFO_TITLE,
+    KEY_CATEGORY_MOVE_SHORTCUT_ON_CLICK,
+    KEY_CATEGORY_SHORTCUT_TARGET,
+    KEY_CATEGORY_SHORTCUT_ITEM_INFO,
+    KEY_CATEGORY_ALERT_SINGLE_CHOICE,
+    KEY_CATEGORY_MOVE_ADAPTER_CTOR,
+    KEY_CATEGORY_MOVE_LISTENER_ON_CLICK,
+    KEY_CATEGORY_MOVE_LISTENER_IDS,
+    KEY_CATEGORY_SINGLE_CHOICE_LAYOUT,
+    KEY_CATEGORY_MOVE_HELPER_PERFORM,
+    KEY_CATEGORY_MOVE_CONTACTS,
+    KEY_CATEGORY_INVALIDATE_FINGERPRINT,
+    KEY_CATEGORY_GET_APPS_STORE,
+    KEY_CATEGORY_NOTIFY_UPDATE,
+    KEY_CATEGORY_TAB_ID,
+    KEY_CATEGORY_DRAWER_LAYOUT_ID,
+    KEY_CATEGORY_FORM_BUTTON_ID,
+    KEY_CATEGORY_REMOVE_BUTTON_ID,
+    KEY_CATEGORY_POPUP_THEME_ID,
+    KEY_CATEGORY_COUI_POPUP_WINDOW_CLASS,
+    KEY_CATEGORY_COUI_POPUP_SET_ITEMS,
+    KEY_CATEGORY_COUI_POPUP_SET_CLICK,
+    KEY_CATEGORY_COUI_POPUP_SHOW,
+    KEY_CATEGORY_COUI_POPUP_ITEM_CLASS,
+    KEY_CATEGORY_COUI_POPUP_ITEM_CTOR,
+    KEY_CATEGORY_COUI_POPUP_ITEM_TITLE,
+    KEY_CATEGORY_COUI_POPUP_ITEM_CHECKED,
+    KEY_CATEGORY_COUI_POPUP_ITEM_ENABLED,
+    KEY_CATEGORY_COUI_POPUP_ITEM_TYPE,
+    KEY_CATEGORY_COUI_POPUP_ITEM_ICON,
+    KEY_CATEGORY_COUI_POPUP_CONTAINERS,
+    KEY_CATEGORY_COUI_BLUR_BUILDER_FIELD,
+    KEY_CATEGORY_COUI_BLUR_ENABLE,
+    KEY_CATEGORY_COUI_ANIM_LEVEL_CLASS,
+    KEY_CATEGORY_COUI_ROUND_LAYOUT_CLASS,
+    KEY_CATEGORY_GRID_SET_APPS_PER_ROW,
+    KEY_CATEGORY_GRID_SET_SPAN_COUNT,
+    KEY_CATEGORY_GRID_ADAPTER_APPS,
+    KEY_CATEGORY_ICON_BIND,
+    KEY_CATEGORY_ICON_GET_COLUMN,
+    KEY_CATEGORY_ICON_GET_MAX_CHILD,
+    KEY_CATEGORY_ICON_ON_MEASURE,
+    KEY_CATEGORY_ICON_ON_LAYOUT,
+    KEY_CATEGORY_ICON_DISPLAY,
+    KEY_CATEGORY_ICON_WIDTH,
+    KEY_CATEGORY_ICON_NEEDS_BLUR,
+    KEY_CATEGORY_ICON_OLD_ITEM,
+    KEY_CATEGORY_ICON_TABLET_LAYOUT,
+    KEY_CATEGORY_DIMEN_FOLDER_PADDING,
+    KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD,
+    KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS,
+)
+
 const val KEY_DOCKER_BG_HOTSEAT = "docker_bg_hotseat"
 const val KEY_DOCKER_BG_ON_MEASURE = "docker_bg_on_measure"
 const val KEY_DOCKER_BG_SET_BACKGROUND = "docker_bg_set_background"
@@ -314,4 +753,5 @@ val DOCKER_BG_HOOK_KEYS: List<String> = listOf(
 
 /** All hook point keys, iterated by log and status summaries */
 val ALL_LAUNCHER_HOOK_KEYS: List<String> =
-    MEMORY_HOOK_KEYS + RECENTS_HOOK_KEYS + COLOR_FILTER_HOOK_KEYS + DOCKER_BG_HOOK_KEYS
+    MEMORY_HOOK_KEYS + RECENTS_HOOK_KEYS + COLOR_FILTER_HOOK_KEYS +
+        CATEGORY_MODE_HOOK_KEYS + DOCKER_BG_HOOK_KEYS

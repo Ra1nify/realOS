@@ -14,8 +14,8 @@ import io.github.ra1nify.realos.service.XposedServiceManager
  * Configuration for the ColorOS launcher (com.android.launcher).
  *
  * Two configuration sources:
- * - Feature install gates (memory / recents extra styles / color filter): written by
- *   the realOS app, pushed to `launcher_config` remote preferences, and read once by
+ * - Feature install gates (memory / recents extra styles / color filter / combination mode):
+ *   written by the realOS app, pushed to `launcher_config` remote preferences, and read once by
  *   `LauncherSpec` when the launcher process starts.
  * - Real memory switch: written by the switch injected into the host settings page,
  *   stored in the host's `realos_launcher_prefs`, read first by the host.
@@ -40,6 +40,8 @@ object LauncherConfig {
     const val KEY_MEMORY_HOOKS_ENABLED = "launcher_memory_hooks_enabled"
     const val KEY_RECENTS_EXTRA_STYLES_ENABLED = "launcher_recents_extra_styles_enabled"
     const val KEY_COLOR_FILTER_ENABLED = "launcher_color_filter_enabled"
+    const val KEY_CATEGORY_MODE_ENABLED = "launcher_category_mode_enabled"
+    const val KEY_CATEGORY_CONFIG = "launcher_category_config"
 
     /** Master switch: draw the docker background behind the hotseat icons. */
     const val KEY_DOCKER_BG_ENABLED = "launcher_docker_bg_enabled"
@@ -114,6 +116,8 @@ object LauncherConfig {
     const val DEFAULT_MEMORY_HOOKS_ENABLED = true
     const val DEFAULT_RECENTS_EXTRA_STYLES_ENABLED = true
     const val DEFAULT_COLOR_FILTER_ENABLED = true
+    const val DEFAULT_CATEGORY_MODE_ENABLED = false
+    const val DEFAULT_CATEGORY_RECENT_INSTALL_ENABLED = true
 
     /** Settings.Secure key of the official "show running memory info" switch */
     const val SECURE_MEMORY_INFO_KEY = "display_memory_information_recent_task"
@@ -198,6 +202,12 @@ object LauncherConfig {
     fun isColorFilterEnabled(): Boolean =
         readRemoteBoolean(KEY_COLOR_FILTER_ENABLED, DEFAULT_COLOR_FILTER_ENABLED)
 
+    fun isCategoryModeEnabled(): Boolean =
+        readRemoteBoolean(KEY_CATEGORY_MODE_ENABLED, DEFAULT_CATEGORY_MODE_ENABLED)
+
+    fun categoryConfig(): LauncherCategoryConfig =
+        LauncherCategoryConfig.fromJson(readRemoteString(KEY_CATEGORY_CONFIG, ""))
+
     /** realOS app-side reads. */
     fun isMemoryHooksEnabledForUi(context: Context): Boolean =
         readModuleBoolean(context, KEY_MEMORY_HOOKS_ENABLED, DEFAULT_MEMORY_HOOKS_ENABLED)
@@ -212,6 +222,12 @@ object LauncherConfig {
     fun isColorFilterEnabledForUi(context: Context): Boolean =
         readModuleBoolean(context, KEY_COLOR_FILTER_ENABLED, DEFAULT_COLOR_FILTER_ENABLED)
 
+    fun isCategoryModeEnabledForUi(context: Context): Boolean =
+        readModuleBoolean(context, KEY_CATEGORY_MODE_ENABLED, DEFAULT_CATEGORY_MODE_ENABLED)
+
+    fun categoryConfigForUi(context: Context): LauncherCategoryConfig =
+        LauncherCategoryConfig.fromJson(readModuleString(context, KEY_CATEGORY_CONFIG, ""))
+
     /**
      * realOS app-side writes. The gate is read once when the launcher process
      * starts, so the value must be visible through remote preferences before
@@ -225,6 +241,15 @@ object LauncherConfig {
 
     fun setColorFilterEnabled(context: Context, enabled: Boolean) =
         writeFeatureSwitch(context, KEY_COLOR_FILTER_ENABLED, enabled)
+
+    fun setCategoryModeEnabled(context: Context, enabled: Boolean) =
+        writeFeatureSwitch(context, KEY_CATEGORY_MODE_ENABLED, enabled)
+
+    fun writeCategoryConfig(context: Context, config: LauncherCategoryConfig) {
+        val json = config.toJson()
+        writeModuleString(context, KEY_CATEGORY_CONFIG, json)
+        pushRemoteString(KEY_CATEGORY_CONFIG, json)
+    }
 
     fun isDockerBgEnabled(): Boolean =
         readRemoteBoolean(KEY_DOCKER_BG_ENABLED, DEFAULT_DOCKER_BG_ENABLED)
@@ -403,6 +428,8 @@ object LauncherConfig {
             isRecentsExtraStylesEnabledForUi(context)
         )
         pushRemoteBoolean(KEY_COLOR_FILTER_ENABLED, isColorFilterEnabledForUi(context))
+        pushRemoteBoolean(KEY_CATEGORY_MODE_ENABLED, isCategoryModeEnabledForUi(context))
+        pushRemoteString(KEY_CATEGORY_CONFIG, categoryConfigForUi(context).toJson())
         pushRemoteBoolean(KEY_DOCKER_BG_ENABLED, isDockerBgEnabledForUi(context))
         pushRemoteBoolean(KEY_DOCKER_BG_BLUR_ENABLED, isDockerBgBlurEnabledForUi(context))
         pushRemoteFloat(KEY_DOCKER_BG_RADIUS, isDockerBgRadiusForUi(context))
@@ -661,6 +688,51 @@ object LauncherConfig {
         if (!XposedServiceManager.writeRemotePreferences(MODULE_PREFS_NAME) { it.putInt(key, value) }) {
             Log.w(TAG, "Remote write failed for $key; the launcher will keep the previous value")
         }
+    }
+
+    /** Host-side persisted live widget bindings (`typeId -> appWidgetId`) keyed by host version. */
+    private const val KEY_WIDGET_BINDINGS = "launcher_live_widget_bindings"
+    private const val KEY_WIDGET_BINDINGS_VERSION = "launcher_live_widget_bindings_host_ver"
+
+    fun readPersistedWidgetBindings(context: Context): Pair<Long, Map<String, Int>> {
+        initHost(context)
+        val hp = hostPrefs ?: return 0L to emptyMap()
+        val version = runCatching { hp.getLong(KEY_WIDGET_BINDINGS_VERSION, 0L) }.getOrDefault(0L)
+        val raw = runCatching { hp.getString(KEY_WIDGET_BINDINGS, null) }.getOrNull()
+        if (raw.isNullOrBlank()) return version to emptyMap()
+        val map = LinkedHashMap<String, Int>()
+        runCatching {
+            val json = org.json.JSONObject(raw)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val id = json.optInt(key, -1)
+                if (key.isNotBlank() && id > 0) {
+                    map[key] = id
+                }
+            }
+        }
+        return version to map
+    }
+
+    fun writePersistedWidgetBindings(
+        context: Context,
+        hostVersionCode: Long,
+        bindings: Map<String, Int>,
+    ) {
+        initHost(context)
+        val hp = hostPrefs ?: return
+        val json = org.json.JSONObject().apply {
+            bindings.forEach { (key, id) ->
+                if (key.isNotBlank() && id > 0) put(key, id)
+            }
+        }
+        runCatching {
+            hp.edit()
+                .putLong(KEY_WIDGET_BINDINGS_VERSION, hostVersionCode)
+                .putString(KEY_WIDGET_BINDINGS, json.toString())
+                .apply()
+        }.onFailure { Log.w(TAG, "Failed to persist widget bindings", it) }
     }
 
     private fun getBoolean(context: Context?, key: String, defaultVal: Boolean): Boolean {

@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,9 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.ra1nify.realos.R
+import io.github.ra1nify.realos.launcher.LauncherConfig
 import io.github.ra1nify.realos.restart.RestartPolicies
 import io.github.ra1nify.realos.ui.components.SpecPageScaffold
-import io.github.ra1nify.realos.launcher.LauncherConfig
 import io.github.ra1nify.realos.xposed.loader.SpecPackages
 import io.github.ra1nify.realos.ui.components.BasicComponentGroup
 import io.github.ra1nify.realos.ui.components.HorizontalDivider
@@ -27,10 +28,11 @@ import io.github.ra1nify.realos.ui.components.preference.SwitchPreference
 /**
  * System launcher detail page.
  *
- * The four switches are install gates: they are read once when the launcher
+ * The feature switches are install gates: they are read once when the launcher
  * process starts, and off means no hooks are installed for that feature.
- * Feature-specific tuning lives in its own page: dock background in the page
- * opened from launcher settings, recents styles in the stock style picker.
+ * Feature-specific tuning lives in the host launcher: combination groups in
+ * the Combination page menu, dock background in launcher settings, and recents
+ * styles in the stock style picker.
  */
 @Composable
 fun LauncherDetailScreen(
@@ -47,6 +49,9 @@ fun LauncherDetailScreen(
     }
     var colorFilterEnabled by remember {
         mutableStateOf(LauncherConfig.isColorFilterEnabledForUi(context))
+    }
+    var categoryModeEnabled by remember {
+        mutableStateOf(LauncherConfig.isCategoryModeEnabledForUi(context))
     }
     var dockerBgEnabled by remember {
         mutableStateOf(LauncherConfig.isDockerBgEnabledForUi(context))
@@ -96,6 +101,17 @@ fun LauncherDetailScreen(
                 onCheckedChange = { enabled ->
                     colorFilterEnabled = enabled
                     LauncherConfig.setColorFilterEnabled(context, enabled)
+                }
+            )
+            HorizontalDivider()
+            SwitchPreference(
+                title = stringResource(R.string.launcher_category_enhanced_title),
+                summary = stringResource(R.string.launcher_category_mode_summary),
+                startAction = { Icon(Icons.Outlined.Widgets, null) },
+                checked = categoryModeEnabled,
+                onCheckedChange = { enabled ->
+                    categoryModeEnabled = enabled
+                    LauncherConfig.setCategoryModeEnabled(context, enabled)
                 }
             )
             HorizontalDivider()
