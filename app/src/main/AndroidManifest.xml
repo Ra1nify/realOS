@@ -44,6 +44,34 @@
             android:excludeFromRecents="true"
             android:label="@string/launcher_dock_page_title" />
 
+        <!-- Launcher combination-mode group manager. -->
+        <activity
+            android:name=".launcher.LauncherCategoryPageActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/launcher_category_page_title" />
+
+        <!-- Launcher combination-mode group rename overlay (translucent so launcher stays visible). -->
+        <activity
+            android:name=".launcher.LauncherCategoryRenameActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/launcher_category_name_dialog_title"
+            android:theme="@style/Theme.RealOS.TransparentOverlay"
+            android:windowSoftInputMode="adjustNothing|stateVisible" />
+
+        <!-- Launcher combination-mode widget selector. -->
+        <activity
+            android:name=".launcher.LauncherWidgetPageActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/launcher_widget_page_title" />
+
+        <provider
+            android:name=".launcher.LauncherWidgetCatalogProvider"
+            android:authorities="${applicationId}.launcherwidgetcatalog"
+            android:exported="true" />
+
     <!-- Selectable app icons: one alias per icon, switched at runtime with
          setComponentEnabledSetting. To add an icon, add an alias here (icon and roundIcon are
          required, enabled=false, no label so the app name is inherited) and one AppIcon enum

@@ -6,11 +6,15 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RemoveCircle
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.ra1nify.realos.ui.theme.AppIcons
 
@@ -40,6 +44,12 @@ object AppIcons {
 
     val Add: ImageVector = Icons.Outlined.Add
 
+    val Edit: ImageVector = Icons.Outlined.Edit
+
+    val Delete: ImageVector = Icons.Outlined.Delete
+
+    val Remove: ImageVector = Icons.Outlined.RemoveCircle
+
     val Info: ImageVector = Icons.Outlined.Info
 
     val Camera: ImageVector = Icons.Outlined.PhotoCamera
@@ -55,4 +65,7 @@ object AppIcons {
 
     /** Hamburger icon used by the spec page menu trigger. */
     val Menu: ImageVector = Icons.Outlined.Menu
+
+    /** ColorOS-style vertical overflow icon. */
+    val MoreVert: ImageVector = Icons.Outlined.MoreVert
 }

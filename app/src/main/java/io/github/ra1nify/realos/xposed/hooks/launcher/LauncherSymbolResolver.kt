@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.xposed.hooks.launcher
 import android.animation.ValueAnimator
 import android.app.Application
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.view.View
 import io.github.ra1nify.realos.util.RealOSLog as Log
@@ -46,7 +47,7 @@ object LauncherSymbolResolver {
      * Any change that affects resolution output (anchors, structure criteria, feature priority)
      * increments this value, so stale caches do not mask new rules.
      */
-    const val RULE_VERSION = 6
+    const val RULE_VERSION = 20
 
     private const val CACHE_PREFS = "realos_launcher_symbols"
     private const val COLOR_CACHE_PREFS = "realos_launcher_color_symbols"
@@ -74,6 +75,80 @@ object LauncherSymbolResolver {
     private const val LAUNCHER_SHARED_PREFS_CLASS = "com.android.common.util.LauncherSharedPrefs"
     private const val UI_ENGINE_CLASS = "com.android.launcher.theme.OplusUIEngine"
     private const val DARK_ICON_FLAG_KEY = "icon_dark_flag"
+
+    // ── Combination mode ──
+    private const val ALL_APPS_UTILS_CLASS = "com.android.launcher3.allapps.AllAppsUtils"
+    private const val APP_CATEGORY_TYPE_CLASS = "com.android.launcher3.allapps.appcategory.AppCategoryType"
+    private const val CATEGORY_TYPE_CLASS = "com.android.launcher3.allapps.appcategory.CategoryType"
+    private const val OPLUS_CATEGORY_TAB_CLASS = "com.android.launcher3.allapps.OplusAllAppCategoryTabView"
+    private const val OPLUS_LAUNCHER_CONTAINER_CLASS =
+        "com.android.launcher3.allapps.OplusLauncherAllAppsContainerView"
+    private const val LAUNCHER_GRID_ADAPTER_CLASS = "com.android.launcher3.allapps.LauncherAllAppsGridAdapter"
+    private const val LAUNCHER_CLASS = "com.android.launcher3.Launcher"
+    private const val PAGE_DRAWER_BUTTON_CLASS = "com.android.launcher3.allapps.PageDrawerButtonContainer"
+    private const val POPUP_DATA_PROVIDER_CLASS = "com.android.launcher3.popup.PopupDataProvider"
+    private const val WIDGET_ROW_ENTRY_CLASS =
+        "com.android.launcher3.widget.picker.OplusWidgetListRowEntry"
+    private const val PACKAGE_ITEM_INFO_CLASS = "com.android.launcher3.model.data.PackageItemInfo"
+    private const val WIDGET_ITEM_CLASS = "com.android.launcher3.model.WidgetItem"
+    private const val APP_WIDGET_PROVIDER_INFO_CLASS = "android.appwidget.AppWidgetProviderInfo"
+    private const val CATEGORY_ADAPTER_PROVIDER_CLASS =
+        "com.android.launcher3.allapps.CategoryAdapterProvider"
+    private const val WIDGET_CELL_CLASS = "com.android.launcher3.widget.WidgetCell"
+    private const val WIDGET_CELL_LAYOUT_NAME = "widget_cell_oplus"
+    private const val CATEGORY_FOLDER_CLASS =
+        "com.android.launcher3.allapps.categoryfolder.CategoryFolder"
+    private const val CATEGORY_ICON_CONTAINER_CLASS =
+        "com.android.launcher3.allapps.OplusCategoryIconContainer"
+    private const val CATEGORY_LAYOUT_CLASS =
+        "com.android.launcher3.allapps.OplusCategoryLayout"
+    private const val CATEGORY_DIFF_CALLBACK_CLASS =
+        "com.android.launcher3.allapps.AlphabeticalAppsList\$CategoryDiffCallback"
+    private const val FOLDER_INFO_CLASS = "com.android.launcher3.model.data.FolderInfo"
+    private const val CATEGORY_TITLE_ID_NAME = "category_title"
+    private const val ACTIVITY_CONTEXT_CLASS = "com.android.launcher3.views.ActivityContext"
+    private const val CATEGORY_TOUCH_CALLBACK_CLASS =
+        "com.android.launcher3.allapps.OplusCategoryItemTouchHelperCallback"
+    private const val ALPHABETICAL_APPS_LIST_CLASS = "com.android.launcher3.allapps.AlphabeticalAppsList"
+    private const val OPLUS_ALPHABETICAL_APPS_LIST_CLASS =
+        "com.android.launcher3.allapps.OplusAlphabeticalAppsList"
+    private const val LAUNCHER_ALPHABETICAL_APPS_LIST_CLASS =
+        "com.android.launcher3.allapps.LauncherAlphabeticalAppsList"
+    private const val OPLUS_ALL_APPS_STORE_CLASS = "com.android.launcher3.allapps.OplusAllAppsStore"
+    private const val BASE_ALL_APPS_ADAPTER_CLASS = "com.android.launcher3.allapps.BaseAllAppsAdapter"
+    private const val OPLUS_ALL_APPS_GRID_ADAPTER_CLASS =
+        "com.android.launcher3.allapps.OplusAllAppsGridAdapter"
+    private const val CATEGORY_ICON_DIMEN_MANAGER_CLASS =
+        "com.android.launcher3.allapps.CategoryIconDimenManager"
+    private const val DRAWER_VIEW_POOL_COORDINATOR_CLASS =
+        "com.android.launcher3.allapps.DrawerViewPoolCoordinator"
+    private const val STACKED_BUBBLE_TEXT_VIEW_CLASS =
+        "com.android.launcher3.allapps.OplusStackedBubbleTextView"
+    private const val BASE_ALL_APPS_CONTAINER_CLASS = "com.android.launcher3.allapps.BaseAllAppsContainerView"
+    private const val CATEGORY_TAB_STRING_NAME = "floating_tab_category"
+    private const val CATEGORY_TAB_ID_NAME = "category_tab"
+    private const val PAGE_DRAWER_LAYOUT_NAME = "page_drawer_button"
+    private const val FORM_BUTTON_ID_NAME = "btn_form_folder"
+    private const val REMOVE_BUTTON_ID_NAME = "btn_remove"
+    private const val MOVE_CATEGORY_SHORTCUT_CLASS =
+        "com.android.launcher3.popup.OplusBaseSystemShortcut\$MoveCategory"
+    private const val SYSTEM_SHORTCUT_CLASS = "com.android.launcher3.popup.SystemShortcut"
+    private const val OPLUS_ALERT_POPUP_CLASS = "com.android.launcher3.popup.OplusAlertPopup"
+    private const val CATEGORY_MOVE_HELPER_CLASS =
+        "com.android.launcher3.allapps.categoryfolder.CategoryMoveHelper"
+    private const val SINGLE_CHOICE_LAYOUT_NAME = "coui_select_dialog_singlechoice"
+    private const val POPUP_LIST_ITEM_CONVERTER_CLASS =
+        "com.android.launcher3.popup.model.PopupListItemConverter"
+    private const val BASE_POPUP_CONTAINER_CLASS =
+        "com.android.launcher3.popup.view.BasePopupListWindowContainer"
+    private const val ROUND_FRAME_LAYOUT_CLASS = "com.coui.appcompat.poplist.RoundFrameLayout"
+    private const val ANIM_LEVEL_CLASS = "com.coui.appcompat.uiutil.AnimLevel"
+    private const val LAUNCHER_THEME_STYLE_NAME = "LauncherActivityTheme"
+    private const val COUI_CACHE_PREFS = "realos_launcher_coui_symbols"
+    private const val COUI_RULE_VERSION = 1
+    private const val CK_COUI_SET_CLICK = "coui_set_click"
+    private const val CK_COUI_ITEM_TYPE = "coui_item_type"
+    private const val CK_COUI_ITEM_ICON = "coui_item_icon"
 
     // ── Hotseat background ──
     private const val HOTSEAT_CLASS = "com.android.launcher3.OplusHotseat"
@@ -112,6 +187,7 @@ object LauncherSymbolResolver {
         memoryEnabled: Boolean,
         recentsExtraEnabled: Boolean,
         colorFilterEnabled: Boolean,
+        categoryModeEnabled: Boolean,
         dockerBgEnabled: Boolean
     ): LauncherSymbols {
         val states = mutableMapOf<String, HookPointState>()
@@ -120,6 +196,7 @@ object LauncherSymbolResolver {
         if (!memoryEnabled) MEMORY_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
         if (!recentsExtraEnabled) RECENTS_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
         if (!colorFilterEnabled) COLOR_FILTER_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
+        if (!categoryModeEnabled) CATEGORY_MODE_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
         if (!dockerBgEnabled) DOCKER_BG_HOOK_KEYS.forEach { states[it] = HookPointState.DISABLED }
 
         val panelClass = if (memoryEnabled) classOrNull(classLoader, PANEL_CLASS) else null
@@ -310,6 +387,10 @@ object LauncherSymbolResolver {
             resolveColorFilter(module, app, classLoader, states)
         } else null
 
+        val categoryMode = if (categoryModeEnabled) {
+            resolveCategoryMode(module, app, classLoader, states)
+        } else null
+
         val dockerBg = if (dockerBgEnabled) {
             resolveDockerBg(classLoader, states)
         } else null
@@ -340,6 +421,7 @@ object LauncherSymbolResolver {
             recentStyleReader = structural.recentStyleReader,
             recentsCurrentDelegate = currentDelegate?.let { MethodDescriptor.of(it) },
             colorFilter = colorFilter,
+            categoryMode = categoryMode,
             dockerBg = dockerBg,
             statusMap = states.toMap()
         )
@@ -347,7 +429,6 @@ object LauncherSymbolResolver {
 
     /** Expected memory gate method count (show allowed / detail needed) */
     private const val GATE_COUNT = 2
-
 
     // ── Structural symbols (DexKit required) ───────────────────────────────────────────
 
@@ -599,6 +680,7 @@ object LauncherSymbolResolver {
             lockSettingFragment = lockSetting
         )
     }
+
     /** Locates the memory manager display-allowed field: the only non-static final boolean. */
     private fun resolveMemoryAllowField(
         module: XposedModule,
@@ -1037,6 +1119,1240 @@ object LauncherSymbolResolver {
     private const val CK_COLOR_CONFIG_COPY = "color_config_copy"
     private const val CK_COLOR_CONFIG_CHANGED = "color_config_changed"
 
+    // ── Combination mode ─────────────────────────────────────────────────────────────────
+
+    private fun resolveCategoryMode(
+        module: XposedModule,
+        app: Application,
+        classLoader: ClassLoader,
+        states: MutableMap<String, HookPointState>
+    ): CategoryModeSymbols {
+        fun <T : Any> mark(key: String, value: T?): T? {
+            states[key] = if (value != null) HookPointState.FOUND else HookPointState.MISSING
+            return value
+        }
+        fun clazz(key: String, name: String): Class<*>? = mark(key, classOrNull(classLoader, name))
+        fun method(
+            key: String,
+            owner: Class<*>?,
+            name: String,
+            vararg params: Class<*>
+        ): java.lang.reflect.Method? = mark(key, owner.methodOrNull(name, *params))
+        fun inheritedMethod(
+            key: String,
+            owner: Class<*>?,
+            name: String,
+            vararg params: Class<*>
+        ): java.lang.reflect.Method? {
+            var current = owner
+            while (current != null && current != Any::class.java) {
+                val value = runCatching {
+                    current.getDeclaredMethod(name, *params).apply { isAccessible = true }
+                }.getOrNull()
+                if (value != null) {
+                    states[key] = HookPointState.FOUND
+                    return value
+                }
+                current = current.superclass
+            }
+            states[key] = if (owner == null) HookPointState.MISSING else HookPointState.ERROR
+            return null
+        }
+        fun field(key: String, owner: Class<*>?, name: String): java.lang.reflect.Field? =
+            mark(key, findFieldHierarchy(owner, name, null))
+        fun resource(key: String, name: String, type: String): Int = mark(
+            key,
+            app.resources.getIdentifier(name, type, app.packageName).takeIf { it != 0 }
+        ) ?: 0
+
+        val allAppsUtils = clazz(KEY_CATEGORY_RECENT_GATE, ALL_APPS_UTILS_CLASS)
+        val categoryType = clazz(KEY_CATEGORY_TITLE, APP_CATEGORY_TYPE_CLASS)
+        val itemInfo = classOrNull(classLoader, ITEM_INFO_CLASS)
+        val appInfo = clazz(KEY_CATEGORY_APP_INFO, APP_INFO_CLASS)
+        val resourcesGetString = mark(
+            KEY_CATEGORY_RESOURCES_GET_STRING,
+            runCatching {
+                Resources::class.java.getMethod("getString", Integer.TYPE)
+            }.getOrNull()
+        )
+        val categoryTabStringId = resource(
+            KEY_CATEGORY_TAB_STRING,
+            CATEGORY_TAB_STRING_NAME,
+            "string"
+        )
+
+        val recentGate = method(
+            KEY_CATEGORY_RECENT_GATE,
+            allAppsUtils,
+            "isNeedRefillRecentAppsWhenCategoryPage",
+            java.lang.Boolean.TYPE
+        )
+        val categoryTitle = method(
+            KEY_CATEGORY_TITLE,
+            categoryType,
+            "getCategoryTitle",
+            Context::class.java,
+            String::class.java
+        )
+        val categoryOrder = method(
+            KEY_CATEGORY_ORDER,
+            categoryType,
+            "getCategoryFolderOrder",
+            String::class.java
+        )
+        val categoryEnumClass = clazz(KEY_CATEGORY_ENUM_CLASS, CATEGORY_TYPE_CLASS)
+        val suggestionAliasField = field(
+            KEY_CATEGORY_SUGGESTION_ALIAS,
+            categoryEnumClass,
+            "TYPE_SUGGESTION"
+        )
+        val predictionAliasField = field(
+            KEY_CATEGORY_PREDICTION_ALIAS,
+            categoryEnumClass,
+            "TYPE_PREDICTION"
+        )
+        val categoryAliasMethod = method(
+            KEY_CATEGORY_ALIAS_METHOD,
+            categoryEnumClass,
+            "getAliasName"
+        )
+        val otherCategoryMethod = method(
+            KEY_CATEGORY_OTHER_RESOLVER,
+            categoryType,
+            "folderTypeToEnumCategoryType",
+            Integer.TYPE
+        )
+        val setCategoryType = method(
+            KEY_CATEGORY_SET_TYPE,
+            itemInfo,
+            "setCategoryType",
+            String::class.java
+        )
+        val targetComponent = method(KEY_CATEGORY_TARGET_COMPONENT, itemInfo, "getTargetComponent")
+        val targetUser = method(KEY_CATEGORY_TARGET_USER, itemInfo, "getUser")
+
+        val alphabeticalAppsList = classOrNull(classLoader, ALPHABETICAL_APPS_LIST_CLASS)
+        val launcherAlphabeticalAppsList = clazz(
+            KEY_CATEGORY_LAUNCHER_APPS_LIST,
+            LAUNCHER_ALPHABETICAL_APPS_LIST_CLASS
+        )
+        val categoryAdapterItem = classOrNull(
+            classLoader,
+            "$BASE_ALL_APPS_ADAPTER_CLASS\$CategoryAdapterItem"
+        )
+
+        val recentRefill = method(
+            KEY_CATEGORY_REFILL,
+            launcherAlphabeticalAppsList,
+            "refillCategoryAdapterItemsRecentAddApps"
+        )
+        val categoryItemsField = field(
+            KEY_CATEGORY_ITEMS,
+            alphabeticalAppsList,
+            "mCategoryAdapterItems"
+        )
+        val categoryPageField = field(
+            KEY_CATEGORY_PAGE,
+            alphabeticalAppsList,
+            "mIsCategoryPage"
+        )
+        val appsField = field(
+            KEY_CATEGORY_APPS_FIELD,
+            alphabeticalAppsList,
+            "mApps"
+        )
+        val categoryItemConstructor = mark(
+            KEY_CATEGORY_ITEM_CTOR,
+            runCatching {
+                categoryAdapterItem?.getConstructor(Integer.TYPE, String::class.java)
+            }.getOrNull()
+        )
+        val categoryItemTypeField = field(
+            KEY_CATEGORY_ITEM_TYPE,
+            categoryAdapterItem,
+            "enumType"
+        )
+        val categoryItemViewTypeField = field(
+            KEY_CATEGORY_ITEM_VIEW_TYPE,
+            categoryAdapterItem,
+            "viewType"
+        )
+        val categoryItemAppsField = field(
+            KEY_CATEGORY_ITEM_APPS_FIELD,
+            categoryAdapterItem,
+            "itemInfoList"
+        )
+
+        val categoryTab = clazz(KEY_CATEGORY_TAB_CLASS, OPLUS_CATEGORY_TAB_CLASS)
+        val launcherContainer = clazz(
+            KEY_CATEGORY_CONTAINER_CLASS,
+            OPLUS_LAUNCHER_CONTAINER_CLASS
+        )
+        val gridAdapter = clazz(KEY_CATEGORY_GRID_ADAPTER_CLASS, LAUNCHER_GRID_ADAPTER_CLASS)
+        val launcher = clazz(KEY_CATEGORY_LAUNCHER_CLASS, LAUNCHER_CLASS)
+        val pageDrawerButton = clazz(
+            KEY_CATEGORY_DRAWER_BUTTON_CLASS,
+            PAGE_DRAWER_BUTTON_CLASS
+        )
+        val categoryTabPositionMethod = inheritedMethod(
+            KEY_CATEGORY_TAB_POSITION,
+            categoryTab,
+            "getSelectedSegmentPosition"
+        )
+        val activeAdapterMethod = method(
+            KEY_CATEGORY_ACTIVE_ADAPTER,
+            launcherContainer,
+            "getActiveAdapter"
+        )
+        val selectedViewsMethod = method(
+            KEY_CATEGORY_SELECTED_VIEWS,
+            launcherContainer,
+            "getSelectedViewList"
+        )
+        val showSelectedViewsMethod = method(
+            KEY_CATEGORY_SHOW_SELECTED,
+            gridAdapter,
+            "showSelectedViews",
+            List::class.java
+        )
+        val updateSelectionButtonsMethod = method(
+            KEY_CATEGORY_UPDATE_SELECTION,
+            gridAdapter,
+            "updateEnableUninstallBtn",
+            java.lang.Boolean.TYPE
+        )
+        val clearSelectedViewsMethod = method(
+            KEY_CATEGORY_CLEAR_SELECTED,
+            gridAdapter,
+            "clearSelectedViews"
+        )
+        val adapterContextField = field(
+            KEY_CATEGORY_ADAPTER_CONTEXT,
+            gridAdapter,
+            "mActivityContext"
+        )
+        val appsViewMethod = method(
+            KEY_CATEGORY_APPS_VIEW,
+            launcher,
+            "getAppsView"
+        )
+        val pageDrawerInflatedMethod = method(
+            KEY_CATEGORY_DRAWER_INFLATED,
+            pageDrawerButton,
+            "onButtonLayoutInflateFinished"
+        )
+        val categoryMenuItemsField = field(
+            KEY_CATEGORY_MENU_ITEMS,
+            launcherContainer,
+            "mItemList"
+        )
+        val categoryMenuDataMethod = method(
+            KEY_CATEGORY_MENU_DATA,
+            launcherContainer,
+            "initColorPopListWindowData"
+        )
+        val categoryMenuPopupField = field(
+            KEY_CATEGORY_MENU_POPUP,
+            launcherContainer,
+            "mPopupWindow"
+        )
+        val popupDataProvider = classOrNull(classLoader, POPUP_DATA_PROVIDER_CLASS)
+        val widgetCatalogSetMethod = method(
+            KEY_CATEGORY_WIDGET_CATALOG_SET,
+            popupDataProvider,
+            "setAllWidgets",
+            java.util.ArrayList::class.java
+        )
+        val widgetCatalogLauncherProviderMethod = method(
+            KEY_CATEGORY_WIDGET_CATALOG_LAUNCHER_PROVIDER,
+            launcher,
+            "getPopupDataProvider"
+        )
+        val widgetCatalogAllWidgetsMethod = method(
+            KEY_CATEGORY_WIDGET_CATALOG_ALL_WIDGETS,
+            popupDataProvider,
+            "getAllWidgets"
+        )
+        val launcherResumeMethod = method(
+            KEY_CATEGORY_LAUNCHER_RESUME,
+            launcher,
+            "onResume"
+        )
+        val widgetRowClass = classOrNull(classLoader, WIDGET_ROW_ENTRY_CLASS)
+        val widgetCatalogRowPackageField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_ROW_PACKAGE,
+            widgetRowClass,
+            "mPkgItem"
+        )
+        val widgetCatalogRowWidgetsField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_ROW_WIDGETS,
+            widgetRowClass,
+            "mWidgets"
+        )
+        val packageItemClass = classOrNull(classLoader, PACKAGE_ITEM_INFO_CLASS)
+        val widgetCatalogPackageNameField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_PACKAGE_NAME,
+            packageItemClass,
+            "packageName"
+        )
+        val widgetItemClass = classOrNull(classLoader, WIDGET_ITEM_CLASS)
+        val widgetCatalogWidgetLabelField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_WIDGET_LABEL,
+            widgetItemClass,
+            "label"
+        )
+        val widgetCatalogWidgetSpanXField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_X,
+            widgetItemClass,
+            "spanX"
+        )
+        val widgetCatalogWidgetSpanYField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_Y,
+            widgetItemClass,
+            "spanY"
+        )
+        val widgetCatalogWidgetInfoField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_WIDGET_INFO,
+            widgetItemClass,
+            "widgetInfo"
+        )
+        val widgetCatalogWidgetCardField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_WIDGET_CARD,
+            widgetItemClass,
+            "cardConfigInfo"
+        )
+        val appWidgetProviderInfoClass = classOrNull(classLoader, APP_WIDGET_PROVIDER_INFO_CLASS)
+        val widgetCatalogProviderField = field(
+            KEY_CATEGORY_WIDGET_CATALOG_PROVIDER,
+            appWidgetProviderInfoClass,
+            "provider"
+        )
+        val categoryAdapterProvider = classOrNull(classLoader, CATEGORY_ADAPTER_PROVIDER_CLASS)
+        val categoryViewHolder = classOrNull(
+            classLoader,
+            "$BASE_ALL_APPS_ADAPTER_CLASS\$ViewHolder"
+        )
+        val categoryBindMethod = if (categoryViewHolder != null) {
+            method(
+                KEY_CATEGORY_PROVIDER_BIND,
+                categoryAdapterProvider,
+                "onBindView",
+                categoryViewHolder,
+                Integer.TYPE
+            )
+        } else {
+            states[KEY_CATEGORY_PROVIDER_BIND] = HookPointState.MISSING
+            null
+        }
+        val categoryProviderAppsField = field(
+            KEY_CATEGORY_PROVIDER_APPS,
+            categoryAdapterProvider,
+            "allApps"
+        )
+        val activityAllAppsContainer = classOrNull(classLoader, BASE_ALL_APPS_CONTAINER_CLASS)
+        val categoryProviderAppsForCategoryMethod = method(
+            KEY_CATEGORY_PROVIDER_APPS_FOR_CATEGORY,
+            activityAllAppsContainer,
+            "getAppsForCategory"
+        )
+        val activityContextField = field(
+            KEY_CATEGORY_ACTIVITY_CONTEXT,
+            alphabeticalAppsList,
+            "mActivityContext"
+        )
+        val baseAllAppsAdapter = classOrNull(classLoader, BASE_ALL_APPS_ADAPTER_CLASS)
+        // mAdapter lives on AlphabeticalAppsList; BaseAllAppsAdapter has no such field.
+        val categoryAppsListAdapterField = field(
+            KEY_CATEGORY_APPS_LIST_ADAPTER,
+            alphabeticalAppsList,
+            "mAdapter"
+        )
+        val categoryGetLayoutManagerMethod = method(
+            KEY_CATEGORY_GET_LAYOUT_MANAGER,
+            baseAllAppsAdapter,
+            "getLayoutManager"
+        )
+        val gridLayoutManager = classOrNull(
+            classLoader,
+            "androidx.recyclerview.widget.GridLayoutManager"
+        )
+        val categorySpanLookupField = field(
+            KEY_CATEGORY_SPAN_LOOKUP_FIELD,
+            gridLayoutManager,
+            "mSpanSizeLookup"
+        )
+        val categorySpanCountMethod = method(
+            KEY_CATEGORY_SPAN_COUNT_METHOD,
+            gridLayoutManager,
+            "getSpanCount"
+        )
+        val oplusAllAppsGridAdapter = classOrNull(classLoader, OPLUS_ALL_APPS_GRID_ADAPTER_CLASS)
+        val gridSetAppsPerRowMethod = method(
+            KEY_CATEGORY_GRID_SET_APPS_PER_ROW,
+            oplusAllAppsGridAdapter,
+            "setAppsPerRow",
+            Integer.TYPE
+        )
+        val gridLayoutSetSpanCountMethod = method(
+            KEY_CATEGORY_GRID_SET_SPAN_COUNT,
+            gridLayoutManager,
+            "setSpanCount",
+            Integer.TYPE
+        )
+        val gridAdapterAppsField = field(
+            KEY_CATEGORY_GRID_ADAPTER_APPS,
+            baseAllAppsAdapter,
+            "mApps"
+        )
+        val widgetCell = classOrNull(classLoader, WIDGET_CELL_CLASS)
+        val widgetCellApplyMethod = if (widgetItemClass != null) {
+            method(
+                KEY_CATEGORY_WIDGET_CELL_APPLY,
+                widgetCell,
+                "applyFromCellItem",
+                widgetItemClass,
+                java.util.function.Consumer::class.java
+            )
+        } else {
+            states[KEY_CATEGORY_WIDGET_CELL_APPLY] = HookPointState.MISSING
+            null
+        }
+        val widgetCellLayoutId = resource(
+            KEY_CATEGORY_WIDGET_CELL_LAYOUT,
+            WIDGET_CELL_LAYOUT_NAME,
+            "layout"
+        )
+        val categoryItemOrderField = field(
+            KEY_CATEGORY_ITEM_ORDER_FIELD,
+            categoryAdapterItem,
+            "categoryFolderOrder"
+        )
+        val categorySaveOrderMethod = method(
+            KEY_CATEGORY_SAVE_ORDER,
+            categoryType,
+            "saveItemsOrder",
+            java.util.ArrayList::class.java
+        )
+        val touchCallbackClass = classOrNull(classLoader, CATEGORY_TOUCH_CALLBACK_CLASS)
+        val categoryTouchOnMoveMethod = mark(
+            KEY_CATEGORY_TOUCH_ON_MOVE,
+            touchCallbackClass?.declaredMethods?.singleOrNull { m ->
+                m.name == "onMove" &&
+                    m.parameterCount == 2 &&
+                    m.parameterTypes[0] == m.parameterTypes[1] &&
+                    m.returnType == java.lang.Boolean.TYPE
+            }?.apply { isAccessible = true }
+        )
+
+        val categoryFolder = classOrNull(classLoader, CATEGORY_FOLDER_CLASS)
+        val folderInfoClass = classOrNull(classLoader, FOLDER_INFO_CLASS)
+        val activityContextClass = classOrNull(classLoader, ACTIVITY_CONTEXT_CLASS)
+        val categoryFolderInflateMethod = method(
+            KEY_CATEGORY_FOLDER_INFLATE,
+            categoryFolder,
+            "onFinishInflate"
+        )
+        val categoryFolderBindMethod = mark(
+            KEY_CATEGORY_FOLDER_BIND,
+            folderInfoClass?.let { categoryFolder.methodOrNull("bind", it) }
+        )
+        val categoryFolderInterceptTouchMethod = method(
+            KEY_CATEGORY_FOLDER_INTERCEPT_TOUCH,
+            categoryFolder,
+            "onInterceptTouchEvent",
+            android.view.MotionEvent::class.java
+        )
+        val categoryFolderNameField = field(
+            KEY_CATEGORY_FOLDER_NAME,
+            categoryFolder,
+            "mFolderName"
+        )
+        val categoryFolderContentRootField = field(
+            KEY_CATEGORY_FOLDER_CONTENT_ROOT,
+            categoryFolder,
+            "mFolderContentRoot"
+        )
+        val categoryFolderInfoField = field(KEY_CATEGORY_FOLDER_INFO, categoryFolder, "mInfo")
+        val categoryFolderGroupMethod = method(
+            KEY_CATEGORY_FOLDER_GROUP,
+            itemInfo,
+            "getRealEnumCategoryType"
+        )
+        val categoryFolderSetNameParamMethod = method(
+            KEY_CATEGORY_FOLDER_SET_NAME_PARAM,
+            categoryFolder,
+            "setNameParam"
+        )
+        val categoryFolderSetNamePaddingMethod = method(
+            KEY_CATEGORY_FOLDER_SET_NAME_PADDING,
+            categoryFolder,
+            "setNamePadding",
+            Integer.TYPE
+        )
+        val categoryFolderAnimateOpenMethod = method(
+            KEY_CATEGORY_FOLDER_ANIMATE_OPEN,
+            categoryFolder,
+            "animateOpen"
+        )
+        val categoryFolderCloseMethod = inheritedMethod(
+            KEY_CATEGORY_FOLDER_CLOSE,
+            categoryFolder,
+            "close",
+            java.lang.Boolean.TYPE
+        )
+        val categoryFolderHandleCloseMethod = method(
+            KEY_CATEGORY_FOLDER_HANDLE_CLOSE,
+            categoryFolder,
+            "handleClose",
+            java.lang.Boolean.TYPE,
+            java.lang.Boolean.TYPE
+        )
+        val categoryFolderCloseCompleteMethod = method(
+            KEY_CATEGORY_FOLDER_CLOSE_COMPLETE,
+            categoryFolder,
+            "closeComplete",
+            java.lang.Boolean.TYPE
+        )
+        val categoryFolderIsOpenField = field(
+            KEY_CATEGORY_FOLDER_IS_OPEN,
+            categoryFolder,
+            "mIsOpen"
+        )
+        val categoryFolderIsAnimatingClosedField = field(
+            KEY_CATEGORY_FOLDER_IS_ANIMATING_CLOSED,
+            categoryFolder,
+            "mIsAnimatingClosed"
+        )
+        val categoryFolderGetOpenMethod = mark(
+            KEY_CATEGORY_FOLDER_GET_OPEN,
+            activityContextClass?.let { categoryFolder.methodOrNull("getOpen", it) }
+        )
+        val categoryFolderGetIconMethod = method(
+            KEY_CATEGORY_FOLDER_GET_ICON,
+            categoryFolder,
+            "getCategoryFolderIcon"
+        )
+        val categoryFolderUpdateInfoMethod = method(
+            KEY_CATEGORY_FOLDER_UPDATE_INFO,
+            categoryFolder,
+            "updateFolderInfo",
+            String::class.java,
+            String::class.java
+        )
+        val categoryIconContainer = classOrNull(classLoader, CATEGORY_ICON_CONTAINER_CLASS)
+        val categoryIconBoundEnumMethod = method(
+            KEY_CATEGORY_ICON_BOUND_ENUM,
+            categoryIconContainer,
+            "getBoundEnumType"
+        )
+        val categoryIconBindMethod = if (categoryAdapterItem != null && categoryViewHolder != null && baseAllAppsAdapter != null) {
+            method(
+                KEY_CATEGORY_ICON_BIND,
+                categoryIconContainer,
+                "bind",
+                CharSequence::class.java,
+                categoryAdapterItem,
+                categoryViewHolder,
+                baseAllAppsAdapter
+            )
+        } else {
+            states[KEY_CATEGORY_ICON_BIND] = HookPointState.MISSING
+            null
+        }
+        val categoryIconGetColumnMethod = method(
+            KEY_CATEGORY_ICON_GET_COLUMN,
+            categoryIconContainer,
+            "getColumn"
+        )
+        val categoryIconGetMaxChildMethod = method(
+            KEY_CATEGORY_ICON_GET_MAX_CHILD,
+            categoryIconContainer,
+            "getMaxChildCount"
+        )
+        val categoryIconOnMeasureMethod = method(
+            KEY_CATEGORY_ICON_ON_MEASURE,
+            categoryIconContainer,
+            "onMeasure",
+            Integer.TYPE,
+            Integer.TYPE
+        )
+        val categoryIconOnLayoutMethod = method(
+            KEY_CATEGORY_ICON_ON_LAYOUT,
+            categoryIconContainer,
+            "onLayout",
+            java.lang.Boolean.TYPE,
+            Integer.TYPE,
+            Integer.TYPE,
+            Integer.TYPE,
+            Integer.TYPE
+        )
+        val categoryIconDisplayField = field(
+            KEY_CATEGORY_ICON_DISPLAY,
+            categoryIconContainer,
+            "mDisplay"
+        )
+        val categoryIconWidthField = field(
+            KEY_CATEGORY_ICON_WIDTH,
+            categoryIconContainer,
+            "mIconWidth"
+        )
+        val categoryIconNeedsBlurField = field(
+            KEY_CATEGORY_ICON_NEEDS_BLUR,
+            categoryIconContainer,
+            "mNeedsBlurUpdate"
+        )
+        val categoryIconOldItemField = field(
+            KEY_CATEGORY_ICON_OLD_ITEM,
+            categoryIconContainer,
+            "mOldItem"
+        )
+        val categoryIconTabletLayoutField = field(
+            KEY_CATEGORY_ICON_TABLET_LAYOUT,
+            categoryIconContainer,
+            "mIsSupportNewTabletLayout"
+        )
+        val categoryDimenManager = classOrNull(classLoader, CATEGORY_ICON_DIMEN_MANAGER_CLASS)
+        val categoryDimenFolderPaddingMethod = method(
+            KEY_CATEGORY_DIMEN_FOLDER_PADDING,
+            categoryDimenManager,
+            "getCategoryFolderPaddingStart",
+            Resources::class.java
+        )
+        val drawerViewPoolCoordinator = classOrNull(classLoader, DRAWER_VIEW_POOL_COORDINATOR_CLASS)
+        val drawerPoolObtainPreviewChildMethod = if (categoryIconContainer != null) {
+            method(
+                KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD,
+                drawerViewPoolCoordinator,
+                "obtainPreviewChild",
+                Context::class.java,
+                categoryIconContainer,
+                java.lang.Boolean.TYPE
+            )
+        } else {
+            states[KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD] = HookPointState.MISSING
+            null
+        }
+        val categoryStackedTextViewClass = clazz(
+            KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS,
+            STACKED_BUBBLE_TEXT_VIEW_CLASS
+        )
+        val categoryLayoutClass = clazz(KEY_CATEGORY_LAYOUT_CLASS, CATEGORY_LAYOUT_CLASS)
+        val categoryLayoutTypeField = field(
+            KEY_CATEGORY_LAYOUT_TYPE,
+            categoryLayoutClass,
+            "categoryType"
+        )
+        val categoryDiffClass = classOrNull(classLoader, CATEGORY_DIFF_CALLBACK_CLASS)
+        val categoryDiffContentsSameMethod = method(
+            KEY_CATEGORY_DIFF_CONTENTS_SAME,
+            categoryDiffClass,
+            "areContentsTheSame",
+            Integer.TYPE,
+            Integer.TYPE
+        )
+        val categoryDiffNewListField = field(
+            KEY_CATEGORY_DIFF_NEW_LIST,
+            categoryDiffClass,
+            "mNewList"
+        )
+        val categoryAdapterRecyclerViewField = field(
+            KEY_CATEGORY_ADAPTER_RV,
+            baseAllAppsAdapter,
+            "mRecyclerView"
+        )
+        val categoryTitleId = resource(
+            KEY_CATEGORY_TITLE_ID,
+            CATEGORY_TITLE_ID_NAME,
+            "id"
+        )
+        val folderInfoContentsField = field(
+            KEY_CATEGORY_FOLDER_CONTENTS,
+            folderInfoClass,
+            "contents"
+        )
+        val folderInfoTitleField = field(
+            KEY_CATEGORY_FOLDER_INFO_TITLE,
+            folderInfoClass,
+            "title"
+        )
+
+        val moveCategoryShortcut = classOrNull(classLoader, MOVE_CATEGORY_SHORTCUT_CLASS)
+        val systemShortcut = classOrNull(classLoader, SYSTEM_SHORTCUT_CLASS)
+        val moveCategoryOnClickMethod = method(
+            KEY_CATEGORY_MOVE_SHORTCUT_ON_CLICK,
+            moveCategoryShortcut,
+            "onClick",
+            View::class.java
+        )
+        val shortcutTargetField = field(
+            KEY_CATEGORY_SHORTCUT_TARGET,
+            systemShortcut,
+            "mTarget"
+        )
+        val shortcutItemInfoField = field(
+            KEY_CATEGORY_SHORTCUT_ITEM_INFO,
+            systemShortcut,
+            "mItemInfo"
+        )
+        val alertPopupClass = classOrNull(classLoader, OPLUS_ALERT_POPUP_CLASS)
+        val alertPopupSingleChoiceMethod = mark(
+            KEY_CATEGORY_ALERT_SINGLE_CHOICE,
+            alertPopupClass?.declaredMethods?.singleOrNull { m ->
+                m.name == "createSingleChoiceDialog" &&
+                    m.parameterCount == 4 &&
+                    android.widget.BaseAdapter::class.java.isAssignableFrom(m.parameterTypes[0]) &&
+                    m.parameterTypes[1] == Array<String>::class.java &&
+                    m.parameterTypes[2] == Integer.TYPE &&
+                    android.content.DialogInterface.OnClickListener::class.java.isAssignableFrom(m.parameterTypes[3])
+            }?.apply { isAccessible = true }
+        )
+        val moveAdapterCtor = mark(
+            KEY_CATEGORY_MOVE_ADAPTER_CTOR,
+            alertPopupSingleChoiceMethod?.parameterTypes?.getOrNull(0)?.let { adapterCls ->
+                runCatching {
+                    adapterCls.getConstructor(
+                        Context::class.java,
+                        Integer.TYPE,
+                        Array<CharSequence>::class.java,
+                        Array<CharSequence>::class.java,
+                        BooleanArray::class.java,
+                        java.lang.Boolean.TYPE
+                    ).apply { isAccessible = true }
+                }.getOrNull()
+            }
+        )
+        val moveListenerClass = alertPopupSingleChoiceMethod?.parameterTypes?.getOrNull(3)
+        val moveListenerOnClickMethod = method(
+            KEY_CATEGORY_MOVE_LISTENER_ON_CLICK,
+            moveListenerClass,
+            "onClick",
+            android.content.DialogInterface::class.java,
+            Integer.TYPE
+        )
+        val moveListenerIdsField = mark(
+            KEY_CATEGORY_MOVE_LISTENER_IDS,
+            moveListenerClass?.declaredFields?.singleOrNull { f ->
+                !Modifier.isStatic(f.modifiers) && f.type == Array<String>::class.java
+            }?.apply { isAccessible = true }
+        )
+        val categorySingleChoiceLayoutId = resource(
+            KEY_CATEGORY_SINGLE_CHOICE_LAYOUT,
+            SINGLE_CHOICE_LAYOUT_NAME,
+            "layout"
+        )
+        val categoryMoveHelper = classOrNull(classLoader, CATEGORY_MOVE_HELPER_CLASS)
+        val categoryMoveHelperMethod = mark(
+            KEY_CATEGORY_MOVE_HELPER_PERFORM,
+            if (categoryMoveHelper != null && itemInfo != null) {
+                categoryMoveHelper.declaredMethods.singleOrNull { m ->
+                    Modifier.isStatic(m.modifiers) &&
+                        m.parameterCount == 3 &&
+                        m.parameterTypes[0] == itemInfo &&
+                        m.parameterTypes[1] == Context::class.java &&
+                        m.parameterTypes[2] == String::class.java &&
+                        m.returnType == Void.TYPE
+                }?.apply { isAccessible = true }
+            } else {
+                null
+            }
+        )
+        val categoryMoveResolveContactsMethod = mark(
+            KEY_CATEGORY_MOVE_CONTACTS,
+            itemInfo?.let { infoCls ->
+                categoryMoveHelper.methodOrNull(
+                    "resolveContactsComponentName",
+                    infoCls,
+                    String::class.java
+                )
+            }
+        )
+        val oplusAlphabeticalAppsList = classOrNull(classLoader, OPLUS_ALPHABETICAL_APPS_LIST_CLASS)
+        val invalidateCategoryFingerprintMethod = method(
+            KEY_CATEGORY_INVALIDATE_FINGERPRINT,
+            oplusAlphabeticalAppsList,
+            "invalidateCategoryDataFingerprint"
+        )
+        val getAppsStoreMethod = method(
+            KEY_CATEGORY_GET_APPS_STORE,
+            activityAllAppsContainer,
+            "getAppsStore"
+        )
+        val oplusAllAppsStore = classOrNull(classLoader, OPLUS_ALL_APPS_STORE_CLASS)
+        val appsStoreNotifyUpdateMethod = method(
+            KEY_CATEGORY_NOTIFY_UPDATE,
+            oplusAllAppsStore,
+            "notifyUpdate"
+        )
+
+        val categoryTabId = resource(KEY_CATEGORY_TAB_ID, CATEGORY_TAB_ID_NAME, "id")
+        val pageDrawerLayoutId = resource(
+            KEY_CATEGORY_DRAWER_LAYOUT_ID,
+            PAGE_DRAWER_LAYOUT_NAME,
+            "layout"
+        )
+        val formButtonId = resource(KEY_CATEGORY_FORM_BUTTON_ID, FORM_BUTTON_ID_NAME, "id")
+        val removeButtonId = resource(KEY_CATEGORY_REMOVE_BUTTON_ID, REMOVE_BUTTON_ID_NAME, "id")
+        val categoryPopupThemeId =
+            resource(KEY_CATEGORY_POPUP_THEME_ID, LAUNCHER_THEME_STYLE_NAME, "style")
+
+        val couiPopupWindowClass = mark(
+            KEY_CATEGORY_COUI_POPUP_WINDOW_CLASS,
+            categoryMenuPopupField?.type?.takeIf { cls ->
+                android.widget.PopupWindow::class.java.isAssignableFrom(cls) &&
+                    runCatching { cls.getConstructor(Context::class.java) }.isSuccess
+            }
+        )
+        val couiPopupSetItemListMethod = mark(
+            KEY_CATEGORY_COUI_POPUP_SET_ITEMS,
+            couiPopupWindowClass?.declaredMethods?.singleOrNull { m ->
+                Modifier.isPublic(m.modifiers) &&
+                    m.parameterCount == 1 &&
+                    m.parameterTypes[0] == List::class.java &&
+                    m.returnType == Void.TYPE
+            }?.apply { isAccessible = true }
+        )
+        val couiPopupShowMethod = mark(
+            KEY_CATEGORY_COUI_POPUP_SHOW,
+            couiPopupWindowClass?.declaredMethods?.singleOrNull { m ->
+                Modifier.isPublic(m.modifiers) &&
+                    m.parameterCount == 1 &&
+                    m.parameterTypes[0] == View::class.java &&
+                    m.returnType == Void.TYPE
+            }?.apply { isAccessible = true }
+        )
+        val itemConverterClass = classOrNull(classLoader, POPUP_LIST_ITEM_CONVERTER_CLASS)
+        val convertAppShortcut = itemConverterClass?.declaredMethods?.firstOrNull {
+            it.name == "convertAppShortcut" && Modifier.isStatic(it.modifiers)
+        }
+        val couiPopupItemClass = mark(
+            KEY_CATEGORY_COUI_POPUP_ITEM_CLASS,
+            convertAppShortcut?.returnType?.takeIf { !it.isPrimitive && it != Any::class.java }
+        )
+        val couiPopupItemCtor = mark(
+            KEY_CATEGORY_COUI_POPUP_ITEM_CTOR,
+            runCatching {
+                couiPopupItemClass?.getConstructor(
+                    String::class.java,
+                    java.lang.Boolean.TYPE,
+                    java.lang.Boolean.TYPE
+                )
+            }.getOrNull()
+        )
+        var couiTitleField: java.lang.reflect.Field? = null
+        var couiCheckedField: java.lang.reflect.Field? = null
+        var couiEnabledField: java.lang.reflect.Field? = null
+        if (couiPopupItemClass != null && couiPopupItemCtor != null) {
+            runCatching {
+                val probeTrueFalse = couiPopupItemCtor.newInstance("__REALOS_TITLE_1__", true, false)
+                val probeFalseTrue = couiPopupItemCtor.newInstance("__REALOS_TITLE_2__", false, true)
+                val itemFields = couiPopupItemClass.declaredFields
+                    .filter { !Modifier.isStatic(it.modifiers) }
+                    .onEach { it.isAccessible = true }
+                couiTitleField = itemFields.singleOrNull {
+                    it.type == String::class.java &&
+                        it.get(probeTrueFalse) == "__REALOS_TITLE_1__" &&
+                        it.get(probeFalseTrue) == "__REALOS_TITLE_2__"
+                }
+                couiCheckedField = itemFields.singleOrNull {
+                    it.type == java.lang.Boolean.TYPE &&
+                        it.getBoolean(probeTrueFalse) &&
+                        !it.getBoolean(probeFalseTrue)
+                }
+                couiEnabledField = itemFields.singleOrNull {
+                    it.type == java.lang.Boolean.TYPE &&
+                        !it.getBoolean(probeTrueFalse) &&
+                        it.getBoolean(probeFalseTrue)
+                }
+            }
+        }
+        mark(KEY_CATEGORY_COUI_POPUP_ITEM_TITLE, couiTitleField)
+        mark(KEY_CATEGORY_COUI_POPUP_ITEM_CHECKED, couiCheckedField)
+        mark(KEY_CATEGORY_COUI_POPUP_ITEM_ENABLED, couiEnabledField)
+
+        val couiStructural = resolveCouiPopupStructural(
+            module = module,
+            app = app,
+            classLoader = classLoader,
+            popupClass = couiPopupWindowClass,
+            popupItemClass = couiPopupItemClass,
+        )
+        val couiPopupSetItemClickMethod = mark(
+            KEY_CATEGORY_COUI_POPUP_SET_CLICK,
+            couiStructural.setItemClickMethod
+        )
+        val couiPopupItemTypeField = mark(
+            KEY_CATEGORY_COUI_POPUP_ITEM_TYPE,
+            couiStructural.itemTypeField
+        )
+        val couiPopupItemIconDrawableField = mark(
+            KEY_CATEGORY_COUI_POPUP_ITEM_ICON,
+            couiStructural.itemIconField
+        )
+        val roundLayoutClass = clazz(KEY_CATEGORY_COUI_ROUND_LAYOUT_CLASS, ROUND_FRAME_LAYOUT_CLASS)
+        val couiAnimLevelClass = mark(
+            KEY_CATEGORY_COUI_ANIM_LEVEL_CLASS,
+            classOrNull(classLoader, ANIM_LEVEL_CLASS)?.takeIf { cls ->
+                cls.isEnum && cls.enumConstants?.any { (it as? Enum<*>)?.name == "MID_END" } == true
+            }
+        )
+        val couiPopupContainerFields = mark(
+            KEY_CATEGORY_COUI_POPUP_CONTAINERS,
+            if (couiPopupWindowClass != null && roundLayoutClass != null) {
+                couiPopupWindowClass.declaredFields
+                    .filter { !Modifier.isStatic(it.modifiers) && it.type == roundLayoutClass }
+                    .onEach { it.isAccessible = true }
+                    .takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+        ).orEmpty()
+        val blurBuilderPair = if (roundLayoutClass != null && couiAnimLevelClass != null) {
+            roundLayoutClass.declaredFields
+                .filter { !Modifier.isStatic(it.modifiers) && !it.type.isPrimitive && it.type != Any::class.java }
+                .flatMap { fld ->
+                    fld.type.declaredMethods
+                        .filter { m ->
+                            Modifier.isPublic(m.modifiers) &&
+                                !Modifier.isStatic(m.modifiers) &&
+                                m.parameterCount == 2 &&
+                                m.parameterTypes[0] == java.lang.Boolean.TYPE &&
+                                m.parameterTypes[1] == couiAnimLevelClass &&
+                                m.returnType == Void.TYPE
+                        }
+                        .map { m -> fld to m }
+                }
+                .singleOrNull()
+                ?.let { (fld, m) ->
+                    fld.isAccessible = true
+                    m.isAccessible = true
+                    fld to m
+                }
+        } else {
+            null
+        }
+        val couiRoundLayoutBlurBuilderField = mark(
+            KEY_CATEGORY_COUI_BLUR_BUILDER_FIELD,
+            blurBuilderPair?.first
+        )
+        val couiBlurBuilderEnableMethod = mark(
+            KEY_CATEGORY_COUI_BLUR_ENABLE,
+            blurBuilderPair?.second
+        )
+
+        return CategoryModeSymbols(
+            recentInstallGate = recentGate?.let { MethodDescriptor.of(it) },
+            categoryTitle = categoryTitle?.let { MethodDescriptor.of(it) },
+            categoryOrder = categoryOrder?.let { MethodDescriptor.of(it) },
+            categoryEnumClass = categoryEnumClass?.let { ClassDescriptor(it.name) },
+            suggestionAliasField = suggestionAliasField?.let { FieldDescriptor.of(it) },
+            predictionAliasField = predictionAliasField?.let { FieldDescriptor.of(it) },
+            categoryAliasMethod = categoryAliasMethod?.let { MethodDescriptor.of(it) },
+            otherCategoryMethod = otherCategoryMethod?.let { MethodDescriptor.of(it) },
+            setCategoryType = setCategoryType?.let { MethodDescriptor.of(it) },
+            targetComponent = targetComponent?.let { MethodDescriptor.of(it) },
+            targetUser = targetUser?.let { MethodDescriptor.of(it) },
+            appInfoClass = appInfo?.let { ClassDescriptor(it.name) },
+            resourcesGetString = resourcesGetString?.let { MethodDescriptor.of(it) },
+            categoryTabStringId = categoryTabStringId,
+            recentRefill = recentRefill?.let { MethodDescriptor.of(it) },
+            categoryItemsField = categoryItemsField?.let { FieldDescriptor.of(it) },
+            categoryPageField = categoryPageField?.let { FieldDescriptor.of(it) },
+            categoryItemConstructor = categoryItemConstructor?.let { ConstructorDescriptor.of(it) },
+            categoryItemTypeField = categoryItemTypeField?.let { FieldDescriptor.of(it) },
+            categoryItemViewTypeField = categoryItemViewTypeField?.let { FieldDescriptor.of(it) },
+            appsField = appsField?.let { FieldDescriptor.of(it) },
+            categoryItemAppsField = categoryItemAppsField?.let { FieldDescriptor.of(it) },
+            categoryTabClass = categoryTab?.let { ClassDescriptor(it.name) },
+            categoryTabPositionMethod = categoryTabPositionMethod?.let { MethodDescriptor.of(it) },
+            launcherContainerClass = launcherContainer?.let { ClassDescriptor(it.name) },
+            activeAdapterMethod = activeAdapterMethod?.let { MethodDescriptor.of(it) },
+            selectedViewsMethod = selectedViewsMethod?.let { MethodDescriptor.of(it) },
+            gridAdapterClass = gridAdapter?.let { ClassDescriptor(it.name) },
+            showSelectedViewsMethod = showSelectedViewsMethod?.let { MethodDescriptor.of(it) },
+            updateSelectionButtonsMethod = updateSelectionButtonsMethod?.let { MethodDescriptor.of(it) },
+            clearSelectedViewsMethod = clearSelectedViewsMethod?.let { MethodDescriptor.of(it) },
+            adapterContextField = adapterContextField?.let { FieldDescriptor.of(it) },
+            launcherClass = launcher?.let { ClassDescriptor(it.name) },
+            appsViewMethod = appsViewMethod?.let { MethodDescriptor.of(it) },
+            pageDrawerButtonClass = pageDrawerButton?.let { ClassDescriptor(it.name) },
+            pageDrawerInflatedMethod = pageDrawerInflatedMethod?.let { MethodDescriptor.of(it) },
+            categoryMenuItemsField = categoryMenuItemsField?.let { FieldDescriptor.of(it) },
+            categoryMenuDataMethod = categoryMenuDataMethod?.let { MethodDescriptor.of(it) },
+            categoryMenuPopupField = categoryMenuPopupField?.let { FieldDescriptor.of(it) },
+            widgetCatalogSetMethod = widgetCatalogSetMethod?.let { MethodDescriptor.of(it) },
+            widgetCatalogLauncherProviderMethod = widgetCatalogLauncherProviderMethod?.let { MethodDescriptor.of(it) },
+            widgetCatalogAllWidgetsMethod = widgetCatalogAllWidgetsMethod?.let { MethodDescriptor.of(it) },
+            launcherResumeMethod = launcherResumeMethod?.let { MethodDescriptor.of(it) },
+            widgetCatalogRowPackageField = widgetCatalogRowPackageField?.let { FieldDescriptor.of(it) },
+            widgetCatalogRowWidgetsField = widgetCatalogRowWidgetsField?.let { FieldDescriptor.of(it) },
+            widgetCatalogPackageNameField = widgetCatalogPackageNameField?.let { FieldDescriptor.of(it) },
+            widgetCatalogWidgetLabelField = widgetCatalogWidgetLabelField?.let { FieldDescriptor.of(it) },
+            widgetCatalogWidgetSpanXField = widgetCatalogWidgetSpanXField?.let { FieldDescriptor.of(it) },
+            widgetCatalogWidgetSpanYField = widgetCatalogWidgetSpanYField?.let { FieldDescriptor.of(it) },
+            widgetCatalogWidgetInfoField = widgetCatalogWidgetInfoField?.let { FieldDescriptor.of(it) },
+            widgetCatalogWidgetCardField = widgetCatalogWidgetCardField?.let { FieldDescriptor.of(it) },
+            widgetCatalogProviderField = widgetCatalogProviderField?.let { FieldDescriptor.of(it) },
+            categoryBindMethod = categoryBindMethod?.let { MethodDescriptor.of(it) },
+            categoryProviderAppsField = categoryProviderAppsField?.let { FieldDescriptor.of(it) },
+            categoryProviderAppsForCategoryMethod =
+                categoryProviderAppsForCategoryMethod?.let { MethodDescriptor.of(it) },
+            activityContextField = activityContextField?.let { FieldDescriptor.of(it) },
+            categoryAppsListAdapterField = categoryAppsListAdapterField?.let { FieldDescriptor.of(it) },
+            categoryGetLayoutManagerMethod = categoryGetLayoutManagerMethod?.let { MethodDescriptor.of(it) },
+            categorySpanLookupField = categorySpanLookupField?.let { FieldDescriptor.of(it) },
+            categorySpanCountMethod = categorySpanCountMethod?.let { MethodDescriptor.of(it) },
+            widgetCellLayoutId = widgetCellLayoutId,
+            widgetCellApplyMethod = widgetCellApplyMethod?.let { MethodDescriptor.of(it) },
+            categoryItemOrderField = categoryItemOrderField?.let { FieldDescriptor.of(it) },
+            categorySaveOrderMethod = categorySaveOrderMethod?.let { MethodDescriptor.of(it) },
+            categoryTouchOnMoveMethod = categoryTouchOnMoveMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderInflateMethod = categoryFolderInflateMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderBindMethod = categoryFolderBindMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderInterceptTouchMethod =
+                categoryFolderInterceptTouchMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderNameField = categoryFolderNameField?.let { FieldDescriptor.of(it) },
+            categoryFolderContentRootField =
+                categoryFolderContentRootField?.let { FieldDescriptor.of(it) },
+            categoryFolderInfoField = categoryFolderInfoField?.let { FieldDescriptor.of(it) },
+            categoryFolderGroupMethod = categoryFolderGroupMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderSetNameParamMethod =
+                categoryFolderSetNameParamMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderSetNamePaddingMethod =
+                categoryFolderSetNamePaddingMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderAnimateOpenMethod =
+                categoryFolderAnimateOpenMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderCloseMethod =
+                categoryFolderCloseMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderHandleCloseMethod =
+                categoryFolderHandleCloseMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderCloseCompleteMethod =
+                categoryFolderCloseCompleteMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderIsOpenField =
+                categoryFolderIsOpenField?.let { FieldDescriptor.of(it) },
+            categoryFolderIsAnimatingClosedField =
+                categoryFolderIsAnimatingClosedField?.let { FieldDescriptor.of(it) },
+            categoryFolderGetOpenMethod =
+                categoryFolderGetOpenMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderGetIconMethod =
+                categoryFolderGetIconMethod?.let { MethodDescriptor.of(it) },
+            categoryFolderUpdateInfoMethod =
+                categoryFolderUpdateInfoMethod?.let { MethodDescriptor.of(it) },
+            categoryIconBoundEnumMethod =
+                categoryIconBoundEnumMethod?.let { MethodDescriptor.of(it) },
+            categoryLayoutClass = categoryLayoutClass?.let { ClassDescriptor(it.name) },
+            categoryLayoutTypeField =
+                categoryLayoutTypeField?.let { FieldDescriptor.of(it) },
+            categoryDiffContentsSameMethod =
+                categoryDiffContentsSameMethod?.let { MethodDescriptor.of(it) },
+            categoryDiffNewListField =
+                categoryDiffNewListField?.let { FieldDescriptor.of(it) },
+            categoryAdapterRecyclerViewField =
+                categoryAdapterRecyclerViewField?.let { FieldDescriptor.of(it) },
+            categoryTitleId = categoryTitleId,
+            folderInfoContentsField = folderInfoContentsField?.let { FieldDescriptor.of(it) },
+            folderInfoTitleField = folderInfoTitleField?.let { FieldDescriptor.of(it) },
+            moveCategoryOnClickMethod = moveCategoryOnClickMethod?.let { MethodDescriptor.of(it) },
+            shortcutTargetField = shortcutTargetField?.let { FieldDescriptor.of(it) },
+            shortcutItemInfoField = shortcutItemInfoField?.let { FieldDescriptor.of(it) },
+            alertPopupSingleChoiceMethod =
+                alertPopupSingleChoiceMethod?.let { MethodDescriptor.of(it) },
+            moveAdapterCtor = moveAdapterCtor?.let { ConstructorDescriptor.of(it) },
+            moveListenerOnClickMethod = moveListenerOnClickMethod?.let { MethodDescriptor.of(it) },
+            moveListenerIdsField = moveListenerIdsField?.let { FieldDescriptor.of(it) },
+            categorySingleChoiceLayoutId = categorySingleChoiceLayoutId,
+            categoryMoveHelperMethod = categoryMoveHelperMethod?.let { MethodDescriptor.of(it) },
+            categoryMoveResolveContactsMethod =
+                categoryMoveResolveContactsMethod?.let { MethodDescriptor.of(it) },
+            invalidateCategoryFingerprintMethod =
+                invalidateCategoryFingerprintMethod?.let { MethodDescriptor.of(it) },
+            getAppsStoreMethod = getAppsStoreMethod?.let { MethodDescriptor.of(it) },
+            appsStoreNotifyUpdateMethod = appsStoreNotifyUpdateMethod?.let { MethodDescriptor.of(it) },
+            categoryTabId = categoryTabId,
+            pageDrawerLayoutId = pageDrawerLayoutId,
+            formButtonId = formButtonId,
+            removeButtonId = removeButtonId,
+            categoryPopupThemeId = categoryPopupThemeId,
+            couiPopupWindowClass = couiPopupWindowClass?.let { ClassDescriptor(it.name) },
+            couiPopupSetItemListMethod =
+                couiPopupSetItemListMethod?.let { MethodDescriptor.of(it) },
+            couiPopupSetItemClickMethod =
+                couiPopupSetItemClickMethod?.let { MethodDescriptor.of(it) },
+            couiPopupShowMethod = couiPopupShowMethod?.let { MethodDescriptor.of(it) },
+            couiPopupItemClass = couiPopupItemClass?.let { ClassDescriptor(it.name) },
+            couiPopupItemCtor = couiPopupItemCtor?.let { ConstructorDescriptor.of(it) },
+            couiPopupItemTitleField = couiTitleField?.let { FieldDescriptor.of(it) },
+            couiPopupItemCheckedField = couiCheckedField?.let { FieldDescriptor.of(it) },
+            couiPopupItemEnabledField = couiEnabledField?.let { FieldDescriptor.of(it) },
+            couiPopupItemTypeField = couiPopupItemTypeField?.let { FieldDescriptor.of(it) },
+            couiPopupItemIconDrawableField =
+                couiPopupItemIconDrawableField?.let { FieldDescriptor.of(it) },
+            couiPopupContainerFields =
+                couiPopupContainerFields.map { FieldDescriptor.of(it) },
+            couiRoundLayoutBlurBuilderField =
+                couiRoundLayoutBlurBuilderField?.let { FieldDescriptor.of(it) },
+            couiBlurBuilderEnableMethod =
+                couiBlurBuilderEnableMethod?.let { MethodDescriptor.of(it) },
+            couiAnimLevelClass = couiAnimLevelClass?.let { ClassDescriptor(it.name) },
+            couiRoundLayoutClass = roundLayoutClass?.let { ClassDescriptor(it.name) },
+            gridSetAppsPerRowMethod = gridSetAppsPerRowMethod?.let { MethodDescriptor.of(it) },
+            gridLayoutSetSpanCountMethod =
+                gridLayoutSetSpanCountMethod?.let { MethodDescriptor.of(it) },
+            gridAdapterAppsField = gridAdapterAppsField?.let { FieldDescriptor.of(it) },
+            categoryIconBindMethod = categoryIconBindMethod?.let { MethodDescriptor.of(it) },
+            categoryIconGetColumnMethod =
+                categoryIconGetColumnMethod?.let { MethodDescriptor.of(it) },
+            categoryIconGetMaxChildMethod =
+                categoryIconGetMaxChildMethod?.let { MethodDescriptor.of(it) },
+            categoryIconOnMeasureMethod =
+                categoryIconOnMeasureMethod?.let { MethodDescriptor.of(it) },
+            categoryIconOnLayoutMethod =
+                categoryIconOnLayoutMethod?.let { MethodDescriptor.of(it) },
+            categoryIconDisplayField = categoryIconDisplayField?.let { FieldDescriptor.of(it) },
+            categoryIconWidthField = categoryIconWidthField?.let { FieldDescriptor.of(it) },
+            categoryIconNeedsBlurField = categoryIconNeedsBlurField?.let { FieldDescriptor.of(it) },
+            categoryIconOldItemField = categoryIconOldItemField?.let { FieldDescriptor.of(it) },
+            categoryIconTabletLayoutField =
+                categoryIconTabletLayoutField?.let { FieldDescriptor.of(it) },
+            categoryDimenFolderPaddingMethod =
+                categoryDimenFolderPaddingMethod?.let { MethodDescriptor.of(it) },
+            drawerPoolObtainPreviewChildMethod =
+                drawerPoolObtainPreviewChildMethod?.let { MethodDescriptor.of(it) },
+            categoryStackedTextViewClass =
+                categoryStackedTextViewClass?.let { ClassDescriptor(it.name) },
+        )
+    }
+
+    private data class CouiPopupStructural(
+        val setItemClickMethod: java.lang.reflect.Method? = null,
+        val itemTypeField: java.lang.reflect.Field? = null,
+        val itemIconField: java.lang.reflect.Field? = null,
+    )
+
+    private fun resolveCouiPopupStructural(
+        module: XposedModule,
+        app: Application,
+        classLoader: ClassLoader,
+        popupClass: Class<*>?,
+        popupItemClass: Class<*>?,
+    ): CouiPopupStructural {
+        if (popupClass == null || popupItemClass == null) return CouiPopupStructural()
+        val apkPath = app.applicationInfo?.sourceDir
+        val cache = AntiTearingCache(
+            context = app,
+            prefsName = COUI_CACHE_PREFS,
+            ruleVersion = COUI_RULE_VERSION,
+            tag = TAG,
+        )
+        val fingerprint = fingerprintOf(apkPath)
+
+        cache.read(fingerprint)?.let { payload ->
+            val setClick = (payload.symbols[CK_COUI_SET_CLICK] as? MethodSymbol)?.descriptor
+                ?.restore(classLoader)
+            val typeField = (payload.symbols[CK_COUI_ITEM_TYPE] as? FieldSymbol)?.descriptor
+                ?.restore(classLoader)
+            val iconField = (payload.symbols[CK_COUI_ITEM_ICON] as? FieldSymbol)?.descriptor
+                ?.restore(classLoader)
+            if (setClick != null && typeField != null && iconField != null) {
+                module.log(
+                    Log.INFO, TAG,
+                    "COUI popup symbol cache hit: click=${setClick.name}, type=${typeField.name}, icon=${iconField.name}",
+                )
+                return CouiPopupStructural(setClick, typeField, iconField)
+            }
+            module.log(Log.WARN, TAG, "COUI popup symbol cache restore incomplete; rescanning")
+        }
+
+        if (apkPath.isNullOrBlank()) {
+            module.log(Log.WARN, TAG, "Host APK path is empty; COUI popup structural symbols unavailable")
+            return CouiPopupStructural()
+        }
+
+        val scanned = DexKitRunner.withBridge(module, apkPath) { bridge ->
+            val setClickMethod = bridge.findMethod {
+                matcher {
+                    paramTypes(android.widget.AdapterView.OnItemClickListener::class.java.name)
+                    returnType("void")
+                    addCaller {
+                        declaredClass(BASE_POPUP_CONTAINER_CLASS)
+                        name("reorderAndShow")
+                    }
+                }
+            }.mapNotNull { data ->
+                popupClass.methodOrNull(
+                    data.name,
+                    android.widget.AdapterView.OnItemClickListener::class.java,
+                )
+            }.distinctBy { it.name }.singleOrNull()
+
+            val adapterClassNames = popupClass.declaredFields
+                .filter { !Modifier.isStatic(it.modifiers) && !it.type.isPrimitive }
+                .map { it.type.name }
+                .distinct()
+            val horizontalPred = adapterClassNames.flatMap { clsName ->
+                bridge.findMethod {
+                    matcher {
+                        declaredClass(clsName)
+                        modifiers = Modifier.STATIC
+                        paramTypes(popupItemClass.name)
+                        returnType("boolean")
+                    }
+                }
+            }.singleOrNull()
+            val typeField = horizontalPred?.let { pred ->
+                bridge.findField {
+                    matcher {
+                        declaredClass(popupItemClass.name)
+                        type("int")
+                        addReadMethod(
+                            org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
+                                declaredClass(pred.declaredClassName)
+                                name(pred.name)
+                            }
+                        )
+                    }
+                }.singleOrNull()?.let { fData ->
+                    runCatching {
+                        fData.getFieldInstance(classLoader).apply { isAccessible = true }
+                    }.getOrNull()
+                }
+            }
+
+            val iconField = bridge.findField {
+                matcher {
+                    declaredClass(popupItemClass.name)
+                    type(android.graphics.drawable.Drawable::class.java.name)
+                    addWriteMethod(
+                        org.luckypray.dexkit.query.matchers.MethodMatcher().apply {
+                            declaredClass(BASE_POPUP_CONTAINER_CLASS)
+                            name("applyShortcutInfoCompat")
+                        }
+                    )
+                }
+            }.singleOrNull()?.let { fData ->
+                runCatching {
+                    fData.getFieldInstance(classLoader).apply { isAccessible = true }
+                }.getOrNull()
+            }
+
+            CouiPopupStructural(setClickMethod, typeField, iconField)
+        } ?: CouiPopupStructural()
+
+        val cacheMap = buildMap<String, SymbolDescriptor> {
+            scanned.setItemClickMethod?.let { put(CK_COUI_SET_CLICK, MethodSymbol(MethodDescriptor.of(it))) }
+            scanned.itemTypeField?.let { put(CK_COUI_ITEM_TYPE, FieldSymbol(FieldDescriptor.of(it))) }
+            scanned.itemIconField?.let { put(CK_COUI_ITEM_ICON, FieldSymbol(FieldDescriptor.of(it))) }
+        }
+        if (cacheMap.size == 3) {
+            cache.write(AntiTearingCache.CachePayload(fingerprint, COUI_RULE_VERSION, cacheMap))
+        }
+        module.log(
+            Log.INFO, TAG,
+            "COUI popup structural scan: click=${scanned.setItemClickMethod?.name}, " +
+                "type=${scanned.itemTypeField?.name}, icon=${scanned.itemIconField?.name}",
+        )
+        return scanned
+    }
+
     // ── Structure resolution helpers ─────────────────────────────────────────────────────
 
     /**
@@ -1248,6 +2564,8 @@ object LauncherSymbolResolver {
         append(symbols.recentStyleReader?.methodName ?: "null")
         append(", colorBucket=")
         append(symbols.colorFilter?.bucketMethod?.methodName ?: "disabled")
+        append(", category=")
+        append(if (symbols.categoryMode != null) "enabled" else "disabled")
         append(", states=")
         append(symbols.statusMap.count { it.value == HookPointState.FOUND })
         append("/")

@@ -29,6 +29,152 @@ data class ColorFilterHandles(
     val iconConfigHasChangedMethod: Method? = null
 )
 
+/** Reflection handles for the launcher combination mode. */
+data class CategoryModeHandles(
+    val recentInstallGateMethod: Method? = null,
+    val categoryTitleMethod: Method? = null,
+    val categoryOrderMethod: Method? = null,
+    val categoryEnumClass: Class<*>? = null,
+    val suggestionAliasField: Field? = null,
+    val predictionAliasField: Field? = null,
+    val categoryAliasMethod: Method? = null,
+    val otherCategoryMethod: Method? = null,
+    val setCategoryTypeMethod: Method? = null,
+    val targetComponentMethod: Method? = null,
+    val targetUserMethod: Method? = null,
+    val appInfoClass: Class<*>? = null,
+    val resourcesGetStringMethod: Method? = null,
+    val categoryTabStringId: Int = 0,
+    val recentRefillMethod: Method? = null,
+    val categoryItemsField: Field? = null,
+    val categoryPageField: Field? = null,
+    val categoryItemConstructor: Constructor<*>? = null,
+    val categoryItemTypeField: Field? = null,
+    val categoryItemViewTypeField: Field? = null,
+    val appsField: Field? = null,
+    val categoryItemAppsField: Field? = null,
+    val categoryTabClass: Class<*>? = null,
+    val categoryTabPositionMethod: Method? = null,
+    val launcherContainerClass: Class<*>? = null,
+    val activeAdapterMethod: Method? = null,
+    val selectedViewsMethod: Method? = null,
+    val gridAdapterClass: Class<*>? = null,
+    val showSelectedViewsMethod: Method? = null,
+    val updateSelectionButtonsMethod: Method? = null,
+    val clearSelectedViewsMethod: Method? = null,
+    val adapterContextField: Field? = null,
+    val launcherClass: Class<*>? = null,
+    val appsViewMethod: Method? = null,
+    val pageDrawerButtonClass: Class<*>? = null,
+    val pageDrawerInflatedMethod: Method? = null,
+    val categoryMenuItemsField: Field? = null,
+    val categoryMenuDataMethod: Method? = null,
+    val categoryMenuPopupField: Field? = null,
+    val categoryBindMethod: Method? = null,
+    val categoryProviderAppsField: Field? = null,
+    val categoryProviderAppsForCategoryMethod: Method? = null,
+    val categoryAppsListAdapterField: Field? = null,
+    val categoryGetLayoutManagerMethod: Method? = null,
+    val categorySpanLookupField: Field? = null,
+    val categorySpanCountMethod: Method? = null,
+    val launcherResumeMethod: Method? = null,
+    val activityContextField: Field? = null,
+    val widgetCellLayoutId: Int = 0,
+    val widgetCellApplyMethod: Method? = null,
+    val widgetCatalogSetMethod: Method? = null,
+    val widgetCatalogLauncherProviderMethod: Method? = null,
+    val widgetCatalogAllWidgetsMethod: Method? = null,
+    val widgetCatalogRowPackageField: Field? = null,
+    val widgetCatalogRowWidgetsField: Field? = null,
+    val widgetCatalogPackageNameField: Field? = null,
+    val widgetCatalogWidgetLabelField: Field? = null,
+    val widgetCatalogWidgetSpanXField: Field? = null,
+    val widgetCatalogWidgetSpanYField: Field? = null,
+    val widgetCatalogWidgetInfoField: Field? = null,
+    val widgetCatalogWidgetCardField: Field? = null,
+    val widgetCatalogProviderField: Field? = null,
+    val categoryItemOrderField: Field? = null,
+    val categorySaveOrderMethod: Method? = null,
+    val categoryTouchOnMoveMethod: Method? = null,
+    val categoryFolderInflateMethod: Method? = null,
+    val categoryFolderBindMethod: Method? = null,
+    val categoryFolderInterceptTouchMethod: Method? = null,
+    val categoryFolderNameField: Field? = null,
+    val categoryFolderContentRootField: Field? = null,
+    val categoryFolderInfoField: Field? = null,
+    val categoryFolderGroupMethod: Method? = null,
+    val categoryFolderSetNameParamMethod: Method? = null,
+    val categoryFolderSetNamePaddingMethod: Method? = null,
+    val categoryFolderAnimateOpenMethod: Method? = null,
+    val categoryFolderCloseMethod: Method? = null,
+    val categoryFolderHandleCloseMethod: Method? = null,
+    val categoryFolderCloseCompleteMethod: Method? = null,
+    val categoryFolderIsOpenField: Field? = null,
+    val categoryFolderIsAnimatingClosedField: Field? = null,
+    val categoryFolderGetOpenMethod: Method? = null,
+    val categoryFolderGetIconMethod: Method? = null,
+    val categoryFolderUpdateInfoMethod: Method? = null,
+    val categoryIconBoundEnumMethod: Method? = null,
+    val categoryLayoutClass: Class<*>? = null,
+    val categoryLayoutTypeField: Field? = null,
+    val categoryDiffContentsSameMethod: Method? = null,
+    val categoryDiffNewListField: Field? = null,
+    val categoryAdapterRecyclerViewField: Field? = null,
+    val categoryTitleId: Int = 0,
+    val folderInfoContentsField: Field? = null,
+    val folderInfoTitleField: Field? = null,
+    val moveCategoryOnClickMethod: Method? = null,
+    val shortcutTargetField: Field? = null,
+    val shortcutItemInfoField: Field? = null,
+    val alertPopupSingleChoiceMethod: Method? = null,
+    val moveAdapterCtor: Constructor<*>? = null,
+    val moveListenerOnClickMethod: Method? = null,
+    val moveListenerIdsField: Field? = null,
+    val categorySingleChoiceLayoutId: Int = 0,
+    val categoryMoveHelperMethod: Method? = null,
+    val categoryMoveResolveContactsMethod: Method? = null,
+    val invalidateCategoryFingerprintMethod: Method? = null,
+    val getAppsStoreMethod: Method? = null,
+    val appsStoreNotifyUpdateMethod: Method? = null,
+    val categoryTabId: Int = 0,
+    val pageDrawerLayoutId: Int = 0,
+    val formButtonId: Int = 0,
+    val removeButtonId: Int = 0,
+    val categoryPopupThemeId: Int = 0,
+    val couiPopupWindowClass: Class<*>? = null,
+    val couiPopupSetItemListMethod: Method? = null,
+    val couiPopupSetItemClickMethod: Method? = null,
+    val couiPopupShowMethod: Method? = null,
+    val couiPopupItemClass: Class<*>? = null,
+    val couiPopupItemCtor: Constructor<*>? = null,
+    val couiPopupItemTitleField: Field? = null,
+    val couiPopupItemCheckedField: Field? = null,
+    val couiPopupItemEnabledField: Field? = null,
+    val couiPopupItemTypeField: Field? = null,
+    val couiPopupItemIconDrawableField: Field? = null,
+    val couiPopupContainerFields: List<Field> = emptyList(),
+    val couiRoundLayoutBlurBuilderField: Field? = null,
+    val couiBlurBuilderEnableMethod: Method? = null,
+    val couiAnimLevelMidEnd: Any? = null,
+    val couiRoundLayoutClass: Class<*>? = null,
+    val gridSetAppsPerRowMethod: Method? = null,
+    val gridLayoutSetSpanCountMethod: Method? = null,
+    val gridAdapterAppsField: Field? = null,
+    val categoryIconBindMethod: Method? = null,
+    val categoryIconGetColumnMethod: Method? = null,
+    val categoryIconGetMaxChildMethod: Method? = null,
+    val categoryIconOnMeasureMethod: Method? = null,
+    val categoryIconOnLayoutMethod: Method? = null,
+    val categoryIconDisplayField: Field? = null,
+    val categoryIconWidthField: Field? = null,
+    val categoryIconNeedsBlurField: Field? = null,
+    val categoryIconOldItemField: Field? = null,
+    val categoryIconTabletLayoutField: Field? = null,
+    val categoryDimenFolderPaddingMethod: Method? = null,
+    val drawerPoolObtainPreviewChildMethod: Method? = null,
+    val categoryStackedTextViewClass: Class<*>? = null,
+)
+
 /** Reflection handles for the hotseat background layer. */
 data class DockerBgHandles(
     val hotseatClass: Class<*>? = null,
@@ -102,6 +248,9 @@ data class LauncherHandles(
 
     /** Drawer color filter; null means the feature switch was off at this start. */
     val colorFilter: ColorFilterHandles? = null,
+
+    /** Combination mode; null means the feature switch was off at this start. */
+    val categoryMode: CategoryModeHandles? = null,
 
     /** Hotseat background; null means the master switch was off at this start */
     val dockerBg: DockerBgHandles? = null,
@@ -219,6 +368,7 @@ data class LauncherHandles(
                         it.restore(classLoader)
                     },
                 colorFilter = symbols.colorFilter?.let { restoreColorFilter(it, classLoader, failed) },
+                categoryMode = symbols.categoryMode?.let { restoreCategoryMode(it, classLoader, failed) },
                 dockerBg = symbols.dockerBg?.let { restoreDockerBg(it, classLoader, failed) },
                 failedKeys = failed
             )
@@ -275,6 +425,547 @@ data class LauncherHandles(
                     KEY_COLOR_FILTER_ICON_CONFIG_CHANGED,
                     symbols.iconConfigHasChanged
                 )
+            )
+        }
+
+        /** Restores each combination-mode handle; a missing member only drops its own hook point. */
+        private fun restoreCategoryMode(
+            symbols: CategoryModeSymbols,
+            classLoader: ClassLoader,
+            failed: MutableSet<String>
+        ): CategoryModeHandles {
+            fun <D : Any, T : Any> restore(
+                key: String,
+                descriptor: D?,
+                resolve: (D) -> T?
+            ): T? {
+                if (descriptor == null) return null
+                val value = runCatching { resolve(descriptor) }.getOrNull()
+                if (value == null) failed += key
+                return value
+            }
+            fun method(key: String, descriptor: MethodDescriptor?): Method? =
+                restore(key, descriptor) { it.restore(classLoader) }
+            fun field(key: String, descriptor: FieldDescriptor?): Field? =
+                restore(key, descriptor) { it.restore(classLoader) }
+
+            return CategoryModeHandles(
+                recentInstallGateMethod = method(KEY_CATEGORY_RECENT_GATE, symbols.recentInstallGate),
+                categoryTitleMethod = method(KEY_CATEGORY_TITLE, symbols.categoryTitle),
+                categoryOrderMethod = method(KEY_CATEGORY_ORDER, symbols.categoryOrder),
+                categoryEnumClass = restore(KEY_CATEGORY_ENUM_CLASS, symbols.categoryEnumClass) {
+                    it.restore(classLoader)
+                },
+                suggestionAliasField = field(
+                    KEY_CATEGORY_SUGGESTION_ALIAS,
+                    symbols.suggestionAliasField
+                ),
+                predictionAliasField = field(
+                    KEY_CATEGORY_PREDICTION_ALIAS,
+                    symbols.predictionAliasField
+                ),
+                categoryAliasMethod = method(
+                    KEY_CATEGORY_ALIAS_METHOD,
+                    symbols.categoryAliasMethod
+                ),
+                otherCategoryMethod = method(
+                    KEY_CATEGORY_OTHER_RESOLVER,
+                    symbols.otherCategoryMethod
+                ),
+                setCategoryTypeMethod = method(KEY_CATEGORY_SET_TYPE, symbols.setCategoryType),
+                targetComponentMethod = method(KEY_CATEGORY_TARGET_COMPONENT, symbols.targetComponent),
+                targetUserMethod = method(KEY_CATEGORY_TARGET_USER, symbols.targetUser),
+                appInfoClass = restore(KEY_CATEGORY_APP_INFO, symbols.appInfoClass) {
+                    it.restore(classLoader)
+                },
+                resourcesGetStringMethod = method(
+                    KEY_CATEGORY_RESOURCES_GET_STRING,
+                    symbols.resourcesGetString
+                ),
+                categoryTabStringId = symbols.categoryTabStringId,
+                recentRefillMethod = method(KEY_CATEGORY_REFILL, symbols.recentRefill),
+                categoryItemsField = field(KEY_CATEGORY_ITEMS, symbols.categoryItemsField),
+                categoryPageField = field(KEY_CATEGORY_PAGE, symbols.categoryPageField),
+                categoryItemConstructor = restore(
+                    KEY_CATEGORY_ITEM_CTOR,
+                    symbols.categoryItemConstructor
+                ) { it.restore(classLoader) },
+                categoryItemTypeField = field(KEY_CATEGORY_ITEM_TYPE, symbols.categoryItemTypeField),
+                categoryItemViewTypeField = field(
+                    KEY_CATEGORY_ITEM_VIEW_TYPE,
+                    symbols.categoryItemViewTypeField
+                ),
+                appsField = field(KEY_CATEGORY_APPS_FIELD, symbols.appsField),
+                categoryItemAppsField = field(
+                    KEY_CATEGORY_ITEM_APPS_FIELD,
+                    symbols.categoryItemAppsField
+                ),
+                categoryTabClass = restore(
+                    KEY_CATEGORY_TAB_CLASS,
+                    symbols.categoryTabClass
+                ) { it.restore(classLoader) },
+                categoryTabPositionMethod = method(
+                    KEY_CATEGORY_TAB_POSITION,
+                    symbols.categoryTabPositionMethod
+                ),
+                launcherContainerClass = restore(
+                    KEY_CATEGORY_CONTAINER_CLASS,
+                    symbols.launcherContainerClass
+                ) { it.restore(classLoader) },
+                activeAdapterMethod = method(
+                    KEY_CATEGORY_ACTIVE_ADAPTER,
+                    symbols.activeAdapterMethod
+                ),
+                selectedViewsMethod = method(
+                    KEY_CATEGORY_SELECTED_VIEWS,
+                    symbols.selectedViewsMethod
+                ),
+                gridAdapterClass = restore(
+                    KEY_CATEGORY_GRID_ADAPTER_CLASS,
+                    symbols.gridAdapterClass
+                ) { it.restore(classLoader) },
+                showSelectedViewsMethod = method(
+                    KEY_CATEGORY_SHOW_SELECTED,
+                    symbols.showSelectedViewsMethod
+                ),
+                updateSelectionButtonsMethod = method(
+                    KEY_CATEGORY_UPDATE_SELECTION,
+                    symbols.updateSelectionButtonsMethod
+                ),
+                clearSelectedViewsMethod = method(
+                    KEY_CATEGORY_CLEAR_SELECTED,
+                    symbols.clearSelectedViewsMethod
+                ),
+                adapterContextField = field(
+                    KEY_CATEGORY_ADAPTER_CONTEXT,
+                    symbols.adapterContextField
+                ),
+                launcherClass = restore(
+                    KEY_CATEGORY_LAUNCHER_CLASS,
+                    symbols.launcherClass
+                ) { it.restore(classLoader) },
+                appsViewMethod = method(KEY_CATEGORY_APPS_VIEW, symbols.appsViewMethod),
+                pageDrawerButtonClass = restore(
+                    KEY_CATEGORY_DRAWER_BUTTON_CLASS,
+                    symbols.pageDrawerButtonClass
+                ) { it.restore(classLoader) },
+                pageDrawerInflatedMethod = method(
+                    KEY_CATEGORY_DRAWER_INFLATED,
+                    symbols.pageDrawerInflatedMethod
+                ),
+                categoryMenuItemsField = field(
+                    KEY_CATEGORY_MENU_ITEMS,
+                    symbols.categoryMenuItemsField
+                ),
+                categoryMenuDataMethod = method(
+                    KEY_CATEGORY_MENU_DATA,
+                    symbols.categoryMenuDataMethod
+                ),
+                categoryMenuPopupField = field(
+                    KEY_CATEGORY_MENU_POPUP,
+                    symbols.categoryMenuPopupField
+                ),
+                categoryBindMethod = method(
+                    KEY_CATEGORY_PROVIDER_BIND,
+                    symbols.categoryBindMethod
+                ),
+                categoryProviderAppsField = field(
+                    KEY_CATEGORY_PROVIDER_APPS,
+                    symbols.categoryProviderAppsField
+                ),
+                categoryProviderAppsForCategoryMethod = method(
+                    KEY_CATEGORY_PROVIDER_APPS_FOR_CATEGORY,
+                    symbols.categoryProviderAppsForCategoryMethod
+                ),
+                categoryAppsListAdapterField = field(
+                    KEY_CATEGORY_APPS_LIST_ADAPTER,
+                    symbols.categoryAppsListAdapterField
+                ),
+                categoryGetLayoutManagerMethod = method(
+                    KEY_CATEGORY_GET_LAYOUT_MANAGER,
+                    symbols.categoryGetLayoutManagerMethod
+                ),
+                categorySpanLookupField = field(
+                    KEY_CATEGORY_SPAN_LOOKUP_FIELD,
+                    symbols.categorySpanLookupField
+                ),
+                categorySpanCountMethod = method(
+                    KEY_CATEGORY_SPAN_COUNT_METHOD,
+                    symbols.categorySpanCountMethod
+                ),
+                launcherResumeMethod = method(
+                    KEY_CATEGORY_LAUNCHER_RESUME,
+                    symbols.launcherResumeMethod
+                ),
+                activityContextField = field(
+                    KEY_CATEGORY_ACTIVITY_CONTEXT,
+                    symbols.activityContextField
+                ),
+                widgetCellLayoutId = symbols.widgetCellLayoutId,
+                widgetCellApplyMethod = method(
+                    KEY_CATEGORY_WIDGET_CELL_APPLY,
+                    symbols.widgetCellApplyMethod
+                ),
+                widgetCatalogSetMethod = method(
+                    KEY_CATEGORY_WIDGET_CATALOG_SET,
+                    symbols.widgetCatalogSetMethod
+                ),
+                widgetCatalogLauncherProviderMethod = method(
+                    KEY_CATEGORY_WIDGET_CATALOG_LAUNCHER_PROVIDER,
+                    symbols.widgetCatalogLauncherProviderMethod
+                ),
+                widgetCatalogAllWidgetsMethod = method(
+                    KEY_CATEGORY_WIDGET_CATALOG_ALL_WIDGETS,
+                    symbols.widgetCatalogAllWidgetsMethod
+                ),
+                widgetCatalogRowPackageField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_ROW_PACKAGE,
+                    symbols.widgetCatalogRowPackageField
+                ),
+                widgetCatalogRowWidgetsField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_ROW_WIDGETS,
+                    symbols.widgetCatalogRowWidgetsField
+                ),
+                widgetCatalogPackageNameField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_PACKAGE_NAME,
+                    symbols.widgetCatalogPackageNameField
+                ),
+                widgetCatalogWidgetLabelField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_LABEL,
+                    symbols.widgetCatalogWidgetLabelField
+                ),
+                widgetCatalogWidgetSpanXField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_X,
+                    symbols.widgetCatalogWidgetSpanXField
+                ),
+                widgetCatalogWidgetSpanYField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_SPAN_Y,
+                    symbols.widgetCatalogWidgetSpanYField
+                ),
+                widgetCatalogWidgetInfoField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_INFO,
+                    symbols.widgetCatalogWidgetInfoField
+                ),
+                widgetCatalogWidgetCardField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_WIDGET_CARD,
+                    symbols.widgetCatalogWidgetCardField
+                ),
+                widgetCatalogProviderField = field(
+                    KEY_CATEGORY_WIDGET_CATALOG_PROVIDER,
+                    symbols.widgetCatalogProviderField
+                ),
+                categoryItemOrderField = field(
+                    KEY_CATEGORY_ITEM_ORDER_FIELD,
+                    symbols.categoryItemOrderField
+                ),
+                categorySaveOrderMethod = method(
+                    KEY_CATEGORY_SAVE_ORDER,
+                    symbols.categorySaveOrderMethod
+                ),
+                categoryTouchOnMoveMethod = method(
+                    KEY_CATEGORY_TOUCH_ON_MOVE,
+                    symbols.categoryTouchOnMoveMethod
+                ),
+                categoryFolderInflateMethod = method(
+                    KEY_CATEGORY_FOLDER_INFLATE,
+                    symbols.categoryFolderInflateMethod
+                ),
+                categoryFolderBindMethod = method(
+                    KEY_CATEGORY_FOLDER_BIND,
+                    symbols.categoryFolderBindMethod
+                ),
+                categoryFolderInterceptTouchMethod = method(
+                    KEY_CATEGORY_FOLDER_INTERCEPT_TOUCH,
+                    symbols.categoryFolderInterceptTouchMethod
+                ),
+                categoryFolderNameField = field(
+                    KEY_CATEGORY_FOLDER_NAME,
+                    symbols.categoryFolderNameField
+                ),
+                categoryFolderContentRootField = field(
+                    KEY_CATEGORY_FOLDER_CONTENT_ROOT,
+                    symbols.categoryFolderContentRootField
+                ),
+                categoryFolderInfoField = field(
+                    KEY_CATEGORY_FOLDER_INFO,
+                    symbols.categoryFolderInfoField
+                ),
+                categoryFolderGroupMethod = method(
+                    KEY_CATEGORY_FOLDER_GROUP,
+                    symbols.categoryFolderGroupMethod
+                ),
+                categoryFolderSetNameParamMethod = method(
+                    KEY_CATEGORY_FOLDER_SET_NAME_PARAM,
+                    symbols.categoryFolderSetNameParamMethod
+                ),
+                categoryFolderSetNamePaddingMethod = method(
+                    KEY_CATEGORY_FOLDER_SET_NAME_PADDING,
+                    symbols.categoryFolderSetNamePaddingMethod
+                ),
+                categoryFolderAnimateOpenMethod = method(
+                    KEY_CATEGORY_FOLDER_ANIMATE_OPEN,
+                    symbols.categoryFolderAnimateOpenMethod
+                ),
+                categoryFolderCloseMethod = method(
+                    KEY_CATEGORY_FOLDER_CLOSE,
+                    symbols.categoryFolderCloseMethod
+                ),
+                categoryFolderHandleCloseMethod = method(
+                    KEY_CATEGORY_FOLDER_HANDLE_CLOSE,
+                    symbols.categoryFolderHandleCloseMethod
+                ),
+                categoryFolderCloseCompleteMethod = method(
+                    KEY_CATEGORY_FOLDER_CLOSE_COMPLETE,
+                    symbols.categoryFolderCloseCompleteMethod
+                ),
+                categoryFolderIsOpenField = field(
+                    KEY_CATEGORY_FOLDER_IS_OPEN,
+                    symbols.categoryFolderIsOpenField
+                ),
+                categoryFolderIsAnimatingClosedField = field(
+                    KEY_CATEGORY_FOLDER_IS_ANIMATING_CLOSED,
+                    symbols.categoryFolderIsAnimatingClosedField
+                ),
+                categoryFolderGetOpenMethod = method(
+                    KEY_CATEGORY_FOLDER_GET_OPEN,
+                    symbols.categoryFolderGetOpenMethod
+                ),
+                categoryFolderGetIconMethod = method(
+                    KEY_CATEGORY_FOLDER_GET_ICON,
+                    symbols.categoryFolderGetIconMethod
+                ),
+                categoryFolderUpdateInfoMethod = method(
+                    KEY_CATEGORY_FOLDER_UPDATE_INFO,
+                    symbols.categoryFolderUpdateInfoMethod
+                ),
+                categoryIconBoundEnumMethod = method(
+                    KEY_CATEGORY_ICON_BOUND_ENUM,
+                    symbols.categoryIconBoundEnumMethod
+                ),
+                categoryLayoutClass = restore(
+                    KEY_CATEGORY_LAYOUT_CLASS,
+                    symbols.categoryLayoutClass
+                ) { it.restore(classLoader) },
+                categoryLayoutTypeField = field(
+                    KEY_CATEGORY_LAYOUT_TYPE,
+                    symbols.categoryLayoutTypeField
+                ),
+                categoryDiffContentsSameMethod = method(
+                    KEY_CATEGORY_DIFF_CONTENTS_SAME,
+                    symbols.categoryDiffContentsSameMethod
+                ),
+                categoryDiffNewListField = field(
+                    KEY_CATEGORY_DIFF_NEW_LIST,
+                    symbols.categoryDiffNewListField
+                ),
+                categoryAdapterRecyclerViewField = field(
+                    KEY_CATEGORY_ADAPTER_RV,
+                    symbols.categoryAdapterRecyclerViewField
+                ),
+                categoryTitleId = symbols.categoryTitleId,
+                folderInfoContentsField = field(
+                    KEY_CATEGORY_FOLDER_CONTENTS,
+                    symbols.folderInfoContentsField
+                ),
+                folderInfoTitleField = field(
+                    KEY_CATEGORY_FOLDER_INFO_TITLE,
+                    symbols.folderInfoTitleField
+                ),
+                moveCategoryOnClickMethod = method(
+                    KEY_CATEGORY_MOVE_SHORTCUT_ON_CLICK,
+                    symbols.moveCategoryOnClickMethod
+                ),
+                shortcutTargetField = field(
+                    KEY_CATEGORY_SHORTCUT_TARGET,
+                    symbols.shortcutTargetField
+                ),
+                shortcutItemInfoField = field(
+                    KEY_CATEGORY_SHORTCUT_ITEM_INFO,
+                    symbols.shortcutItemInfoField
+                ),
+                alertPopupSingleChoiceMethod = method(
+                    KEY_CATEGORY_ALERT_SINGLE_CHOICE,
+                    symbols.alertPopupSingleChoiceMethod
+                ),
+                moveAdapterCtor = symbols.moveAdapterCtor?.let {
+                    restore(KEY_CATEGORY_MOVE_ADAPTER_CTOR, it) { ctor ->
+                        ctor.restore(classLoader)
+                    }
+                },
+                moveListenerOnClickMethod = method(
+                    KEY_CATEGORY_MOVE_LISTENER_ON_CLICK,
+                    symbols.moveListenerOnClickMethod
+                ),
+                moveListenerIdsField = field(
+                    KEY_CATEGORY_MOVE_LISTENER_IDS,
+                    symbols.moveListenerIdsField
+                ),
+                categorySingleChoiceLayoutId = symbols.categorySingleChoiceLayoutId,
+                categoryMoveHelperMethod = method(
+                    KEY_CATEGORY_MOVE_HELPER_PERFORM,
+                    symbols.categoryMoveHelperMethod
+                ),
+                categoryMoveResolveContactsMethod = method(
+                    KEY_CATEGORY_MOVE_CONTACTS,
+                    symbols.categoryMoveResolveContactsMethod
+                ),
+                invalidateCategoryFingerprintMethod = method(
+                    KEY_CATEGORY_INVALIDATE_FINGERPRINT,
+                    symbols.invalidateCategoryFingerprintMethod
+                ),
+                getAppsStoreMethod = method(
+                    KEY_CATEGORY_GET_APPS_STORE,
+                    symbols.getAppsStoreMethod
+                ),
+                appsStoreNotifyUpdateMethod = method(
+                    KEY_CATEGORY_NOTIFY_UPDATE,
+                    symbols.appsStoreNotifyUpdateMethod
+                ),
+                categoryTabId = symbols.categoryTabId,
+                pageDrawerLayoutId = symbols.pageDrawerLayoutId,
+                formButtonId = symbols.formButtonId,
+                removeButtonId = symbols.removeButtonId,
+                categoryPopupThemeId = symbols.categoryPopupThemeId,
+                couiPopupWindowClass = restore(
+                    KEY_CATEGORY_COUI_POPUP_WINDOW_CLASS,
+                    symbols.couiPopupWindowClass
+                ) { it.restore(classLoader) },
+                couiPopupSetItemListMethod = method(
+                    KEY_CATEGORY_COUI_POPUP_SET_ITEMS,
+                    symbols.couiPopupSetItemListMethod
+                ),
+                couiPopupSetItemClickMethod = method(
+                    KEY_CATEGORY_COUI_POPUP_SET_CLICK,
+                    symbols.couiPopupSetItemClickMethod
+                ),
+                couiPopupShowMethod = method(
+                    KEY_CATEGORY_COUI_POPUP_SHOW,
+                    symbols.couiPopupShowMethod
+                ),
+                couiPopupItemClass = restore(
+                    KEY_CATEGORY_COUI_POPUP_ITEM_CLASS,
+                    symbols.couiPopupItemClass
+                ) { it.restore(classLoader) },
+                couiPopupItemCtor = symbols.couiPopupItemCtor?.let {
+                    restore(KEY_CATEGORY_COUI_POPUP_ITEM_CTOR, it) { ctor ->
+                        ctor.restore(classLoader)
+                    }
+                },
+                couiPopupItemTitleField = field(
+                    KEY_CATEGORY_COUI_POPUP_ITEM_TITLE,
+                    symbols.couiPopupItemTitleField
+                ),
+                couiPopupItemCheckedField = field(
+                    KEY_CATEGORY_COUI_POPUP_ITEM_CHECKED,
+                    symbols.couiPopupItemCheckedField
+                ),
+                couiPopupItemEnabledField = field(
+                    KEY_CATEGORY_COUI_POPUP_ITEM_ENABLED,
+                    symbols.couiPopupItemEnabledField
+                ),
+                couiPopupItemTypeField = field(
+                    KEY_CATEGORY_COUI_POPUP_ITEM_TYPE,
+                    symbols.couiPopupItemTypeField
+                ),
+                couiPopupItemIconDrawableField = field(
+                    KEY_CATEGORY_COUI_POPUP_ITEM_ICON,
+                    symbols.couiPopupItemIconDrawableField
+                ),
+                couiPopupContainerFields = if (symbols.couiPopupContainerFields.isEmpty()) {
+                    emptyList()
+                } else {
+                    val restored = symbols.couiPopupContainerFields.mapNotNull {
+                        runCatching { it.restore(classLoader) }.getOrNull()
+                    }
+                    if (restored.isEmpty()) {
+                        failed += KEY_CATEGORY_COUI_POPUP_CONTAINERS
+                    }
+                    restored
+                },
+                couiRoundLayoutBlurBuilderField = field(
+                    KEY_CATEGORY_COUI_BLUR_BUILDER_FIELD,
+                    symbols.couiRoundLayoutBlurBuilderField
+                ),
+                couiBlurBuilderEnableMethod = method(
+                    KEY_CATEGORY_COUI_BLUR_ENABLE,
+                    symbols.couiBlurBuilderEnableMethod
+                ),
+                couiAnimLevelMidEnd = restore(
+                    KEY_CATEGORY_COUI_ANIM_LEVEL_CLASS,
+                    symbols.couiAnimLevelClass
+                ) { desc ->
+                    desc.restore(classLoader)?.enumConstants?.firstOrNull {
+                        (it as? Enum<*>)?.name == "MID_END"
+                    }
+                },
+                couiRoundLayoutClass = restore(
+                    KEY_CATEGORY_COUI_ROUND_LAYOUT_CLASS,
+                    symbols.couiRoundLayoutClass
+                ) { it.restore(classLoader) },
+                gridSetAppsPerRowMethod = method(
+                    KEY_CATEGORY_GRID_SET_APPS_PER_ROW,
+                    symbols.gridSetAppsPerRowMethod
+                ),
+                gridLayoutSetSpanCountMethod = method(
+                    KEY_CATEGORY_GRID_SET_SPAN_COUNT,
+                    symbols.gridLayoutSetSpanCountMethod
+                ),
+                gridAdapterAppsField = field(
+                    KEY_CATEGORY_GRID_ADAPTER_APPS,
+                    symbols.gridAdapterAppsField
+                ),
+                categoryIconBindMethod = method(
+                    KEY_CATEGORY_ICON_BIND,
+                    symbols.categoryIconBindMethod
+                ),
+                categoryIconGetColumnMethod = method(
+                    KEY_CATEGORY_ICON_GET_COLUMN,
+                    symbols.categoryIconGetColumnMethod
+                ),
+                categoryIconGetMaxChildMethod = method(
+                    KEY_CATEGORY_ICON_GET_MAX_CHILD,
+                    symbols.categoryIconGetMaxChildMethod
+                ),
+                categoryIconOnMeasureMethod = method(
+                    KEY_CATEGORY_ICON_ON_MEASURE,
+                    symbols.categoryIconOnMeasureMethod
+                ),
+                categoryIconOnLayoutMethod = method(
+                    KEY_CATEGORY_ICON_ON_LAYOUT,
+                    symbols.categoryIconOnLayoutMethod
+                ),
+                categoryIconDisplayField = field(
+                    KEY_CATEGORY_ICON_DISPLAY,
+                    symbols.categoryIconDisplayField
+                ),
+                categoryIconWidthField = field(
+                    KEY_CATEGORY_ICON_WIDTH,
+                    symbols.categoryIconWidthField
+                ),
+                categoryIconNeedsBlurField = field(
+                    KEY_CATEGORY_ICON_NEEDS_BLUR,
+                    symbols.categoryIconNeedsBlurField
+                ),
+                categoryIconOldItemField = field(
+                    KEY_CATEGORY_ICON_OLD_ITEM,
+                    symbols.categoryIconOldItemField
+                ),
+                categoryIconTabletLayoutField = field(
+                    KEY_CATEGORY_ICON_TABLET_LAYOUT,
+                    symbols.categoryIconTabletLayoutField
+                ),
+                categoryDimenFolderPaddingMethod = method(
+                    KEY_CATEGORY_DIMEN_FOLDER_PADDING,
+                    symbols.categoryDimenFolderPaddingMethod
+                ),
+                drawerPoolObtainPreviewChildMethod = method(
+                    KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD,
+                    symbols.drawerPoolObtainPreviewChildMethod
+                ),
+                categoryStackedTextViewClass = restore(
+                    KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS,
+                    symbols.categoryStackedTextViewClass
+                ) { it.restore(classLoader) },
             )
         }
 

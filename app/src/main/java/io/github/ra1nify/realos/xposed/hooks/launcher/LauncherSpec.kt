@@ -70,14 +70,17 @@ object LauncherSpec : SpecLoader {
                 val memoryEnabled = LauncherConfig.isMemoryHooksEnabled()
                 val recentsExtraEnabled = LauncherConfig.isRecentsExtraStylesEnabled()
                 val colorFilterEnabled = LauncherConfig.isColorFilterEnabled()
+                val categoryModeEnabled = LauncherConfig.isCategoryModeEnabled()
                 val dockerBgEnabled = LauncherConfig.isDockerBgEnabled()
                 module.log(
                     Log.INFO, TAG,
                     "feature install gates: memory=$memoryEnabled, " +
                         "recentsExtra=$recentsExtraEnabled, colorFilter=$colorFilterEnabled, " +
-                        "dockerBg=$dockerBgEnabled"
+                        "categoryMode=$categoryModeEnabled, dockerBg=$dockerBgEnabled"
                 )
-                if (!memoryEnabled && !recentsExtraEnabled && !colorFilterEnabled && !dockerBgEnabled) {
+                if (!memoryEnabled && !recentsExtraEnabled && !colorFilterEnabled &&
+                    !categoryModeEnabled && !dockerBgEnabled
+                ) {
                     module.log(Log.INFO, TAG, "all feature gates off; skipping symbol resolution and hook install")
                     return@execute
                 }
@@ -85,7 +88,8 @@ object LauncherSpec : SpecLoader {
                 // Layer 1: resolves descriptors (a cache hit performs reflection restore only)
                 val symbols = LauncherSymbolResolver.resolve(
                     module, app, app.classLoader,
-                    memoryEnabled, recentsExtraEnabled, colorFilterEnabled, dockerBgEnabled
+                    memoryEnabled, recentsExtraEnabled, colorFilterEnabled,
+                    categoryModeEnabled, dockerBgEnabled
                 )
                 module.log(Log.INFO, TAG, "symbols: ${LauncherSymbolResolver.describe(symbols)}")
 
@@ -139,6 +143,13 @@ object LauncherSpec : SpecLoader {
                     module.log(Log.INFO, TAG, "color filter disabled by config; skipping install")
                 }
 
+                if (categoryModeEnabled) {
+                    runCatching { LauncherCategoryModeHook.install(module, handles, app) }
+                        .onFailure { module.log(Log.ERROR, TAG, "category mode install failed", it) }
+                } else {
+                    module.log(Log.INFO, TAG, "category mode disabled by config; skipping install")
+                }
+
                 module.log(Log.INFO, TAG, "launcher hooks install finished")
             } catch (t: Throwable) {
                 module.log(Log.ERROR, TAG, "launcher hook install failed", t)
@@ -155,7 +166,9 @@ object LauncherSpec : SpecLoader {
         RecentsStyleGate.reset()
         RecentsStyleRegistry.clearInstances()
         LauncherMemoryHook.reset()
+        LauncherWidgetCatalogHook.reset()
         ColorFilterCompat.reset()
+        LauncherCategoryModeHook.reset()
         LauncherDockerBgHook.reset()
         LauncherDockSettingsInject.reset()
     }
@@ -165,7 +178,9 @@ object LauncherSpec : SpecLoader {
         RecentsStyleGate.reset()
         RecentsStyleRegistry.clearInstances()
         LauncherMemoryHook.reset()
+        LauncherWidgetCatalogHook.reset()
         ColorFilterCompat.reset()
+        LauncherCategoryModeHook.reset()
         LauncherDockerBgHook.reset()
         LauncherDockSettingsInject.reset()
         onAppStart(module, app)
