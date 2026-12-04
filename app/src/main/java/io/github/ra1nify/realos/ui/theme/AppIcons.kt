@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,6 +50,9 @@ object AppIcons {
     /** Filled keyboard icon. */
     val KeyboardFilled: ImageVector = Icons.Filled.Keyboard
 
-    /** Restart arrow used by the spec page top-bar action. */
+    /** Restart arrow used by the spec page menu. */
     val Refresh: ImageVector = Icons.Outlined.Refresh
+
+    /** Hamburger icon used by the spec page menu trigger. */
+    val Menu: ImageVector = Icons.Outlined.Menu
 }

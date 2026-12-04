@@ -365,4 +365,5 @@
     <string name="games_skin_naruto">火影忍者</string>
     <string name="games_page_tips_title">皮膚清單</string>
     <string name="games_page_tips_message">遊戲助手預設只列出三個皮膚。此開關補上它已內建的其餘皮膚。重新啟動遊戲助手後，在浮層設定中選擇皮膚。</string>
+    <string name="action_spec_actions">頁面功能</string>
 </resources>

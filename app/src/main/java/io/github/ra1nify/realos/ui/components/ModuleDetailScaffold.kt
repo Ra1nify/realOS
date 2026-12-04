@@ -15,9 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.ra1nify.realos.R
 import io.github.ra1nify.realos.ui.components.Icon
 import io.github.ra1nify.realos.ui.components.Scaffold
 import io.github.ra1nify.realos.ui.components.TopAppBar
@@ -35,7 +33,7 @@ import io.github.ra1nify.realos.ui.theme.AppScaffoldDefaults
  * 3. Parent scroll Column with vertical breathing padding only; cards (BasicComponentGroup) keep
  *    their native 16dp and align with the bottom tips (TopTips).
  * 4. Top-bar back button through the coui circular `TopAppBarButton` shell.
- * 5. Optional restart action (`onRestart`) rendered with the same circular shell as the back button.
+ * 5. Caller-provided top-bar actions.
  * 6. Popup host (coui Scaffold) hosting OverlayDialog and other popups.
  *
  * rmuix RmuixTheme/TopAppBar exposes no global blur switch (`blurEnabled`); the library default
@@ -47,8 +45,6 @@ fun ModuleDetailScaffold(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable (RowScope.() -> Unit)? = null,
-    onRestart: (() -> Unit)? = null,
-    restartContentDescription: String? = null,
     tipsTitle: String? = null,
     tipsMessage: String? = null,
     tipsIcon: ImageVector = AppIcons.Info,
@@ -74,13 +70,6 @@ fun ModuleDetailScaffold(
                 },
                 actions = {
                     actions?.invoke(this)
-                    if (onRestart != null) {
-                        RestartActionButton(
-                            onClick = onRestart,
-                            contentDescription =
-                                restartContentDescription ?: stringResource(R.string.action_restart),
-                        )
-                    }
                 }
             )
         }
@@ -97,6 +86,7 @@ fun ModuleDetailScaffold(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(innerPadding)
+                    .padding(top = 8.dp, bottom = 8.dp)
             ) {
                 content()
 
