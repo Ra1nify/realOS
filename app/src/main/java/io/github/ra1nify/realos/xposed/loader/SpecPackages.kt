@@ -48,6 +48,9 @@ object SpecPackages {
     const val OPLUS_GAMES = "com.oplus.games"
     val OPLUS_GAMES_VARIANTS: Set<String> = setOf(OPLUS_GAMES)
 
+    const val MY_DEVICES = "com.heytap.mydevices"
+    val MY_DEVICES_VARIANTS: Set<String> = setOf(MY_DEVICES)
+
     const val LAUNCHER = "com.android.launcher"
     val LAUNCHER_VARIANTS: Set<String> = setOf(LAUNCHER)
 

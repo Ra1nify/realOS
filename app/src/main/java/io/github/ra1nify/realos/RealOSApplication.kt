@@ -2,6 +2,7 @@ package io.github.ra1nify.realos
 
 import android.app.Application
 import io.github.ra1nify.realos.clockfont.ClockFontPublisher
+import io.github.ra1nify.realos.mydevices.MyDevicesSyncManager
 import io.github.ra1nify.realos.service.XposedServiceManager
 import io.github.ra1nify.realos.util.RealOSLog
 
@@ -20,6 +21,9 @@ class RealOSApplication : Application() {
         XposedServiceManager.initialize(this)
         if (BuildConfig.SCOPE_CLOCKFONT) {
             ClockFontPublisher.start(this)
+        }
+        if (BuildConfig.SCOPE_MY_DEVICES) {
+            MyDevicesSyncManager.startIfEnabled(this)
         }
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Navigation
@@ -88,7 +89,8 @@ private enum class DetailSubPage {
     MEDIA_PROVIDER,
     SETTINGS,
     CLOCK_FONT,
-    GAMES
+    GAMES,
+    MY_DEVICES
 }
 
 /**
@@ -138,6 +140,7 @@ fun DetailScreen(
                 onNavigateToSettings = { currentPage = DetailSubPage.SETTINGS },
                 onNavigateToClockFont = { currentPage = DetailSubPage.CLOCK_FONT },
                 onNavigateToGames = { currentPage = DetailSubPage.GAMES },
+                onNavigateToMyDevices = { currentPage = DetailSubPage.MY_DEVICES },
                 modifier = modifier
             )
             DetailSubPage.KEYBOARD -> if (BuildConfig.SCOPE_OPLUS_KEYBOARD) {
@@ -205,6 +208,12 @@ fun DetailScreen(
                     modifier = modifier
                 )
             }
+            DetailSubPage.MY_DEVICES -> if (BuildConfig.SCOPE_MY_DEVICES) {
+                MyDevicesDetailScreen(
+                    onNavigateBack = { currentPage = DetailSubPage.LIST },
+                    modifier = modifier
+                )
+            }
         }
     }
 }
@@ -222,6 +231,7 @@ private fun ModuleListContent(
     onNavigateToSettings: () -> Unit,
     onNavigateToClockFont: () -> Unit,
     onNavigateToGames: () -> Unit,
+    onNavigateToMyDevices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -290,6 +300,12 @@ private fun ModuleListContent(
                 onClick = onNavigateToGames,
                 fallbackName = context.getString(R.string.games_app_name),
                 fallbackIcon = Icons.Outlined.Widgets
+            ),
+            AppEntry(
+                packageName = SpecPackages.MY_DEVICES,
+                onClick = onNavigateToMyDevices,
+                fallbackName = context.getString(R.string.mydevices_app_name),
+                fallbackIcon = Icons.Outlined.Devices
             )
         )
     }.filter { entry ->
@@ -305,6 +321,7 @@ private fun ModuleListContent(
             SpecPackages.SETTINGS ->
                 BuildConfig.SCOPE_FEATURESWITCH || BuildConfig.SCOPE_FONT || BuildConfig.SCOPE_CLOCKSECONDS
             SpecPackages.OPLUS_GAMES -> BuildConfig.SCOPE_GAMES
+            SpecPackages.MY_DEVICES -> BuildConfig.SCOPE_MY_DEVICES
             else -> true
         }
     }

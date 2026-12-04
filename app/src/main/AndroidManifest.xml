@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
     <queries>
@@ -10,6 +12,7 @@
         <package android:name="com.android.systemui" />
         <package android:name="com.android.settings" />
         <package android:name="com.oplus.games" />
+        <package android:name="com.heytap.mydevices" />
     </queries>
 
     <application
@@ -17,6 +20,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/stencil"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/stencil_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.RealOS">
@@ -70,6 +74,49 @@
         <provider
             android:name=".launcher.LauncherWidgetCatalogProvider"
             android:authorities="${applicationId}.launcherwidgetcatalog"
+            android:exported="true" />
+
+        <!-- Device Space (com.heytap.mydevices) Home Assistant bridge and control panel. -->
+        <activity
+            android:name=".mydevices.HaControlPanelActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:label="@string/mydevices_app_name"
+            android:theme="@style/Theme.RealOS.OverlayPanel">
+            <intent-filter>
+                <action android:name="io.github.ra1nify.realos.mydevices.ACTION_HA_CONTROL_PANEL" />
+                <action android:name="com.oplus.mydevices.ACTION_DEVICE_DETAILED_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".mydevices.HaConfigActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/mydevices_ha_config_title"
+            android:theme="@style/Theme.RealOS">
+            <intent-filter>
+                <action android:name="io.github.ra1nify.realos.mydevices.ACTION_HA_CONFIG" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".mydevices.ControlsPickerActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.RealOS">
+            <intent-filter>
+                <action android:name="io.github.ra1nify.realos.mydevices.ACTION_CONTROLS_PICKER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".mydevices.MyDevicesBridgeProvider"
+            android:authorities="${applicationId}.mydevices"
             android:exported="true" />
 
     <!-- Selectable app icons: one alias per icon, switched at runtime with

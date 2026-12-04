@@ -47,6 +47,7 @@ val SCOPE_KEEP_CLASSES: Map<String, List<String>> = mapOf(
     "clockfont" to listOf("io.github.ra1nify.realos.xposed.hooks.clockfont.ClockFontSpec"),
     "clockseconds" to listOf("io.github.ra1nify.realos.xposed.hooks.clockseconds.ClockSecondsSpec"),
     "games" to listOf("io.github.ra1nify.realos.xposed.hooks.games.GamesSpec"),
+    "mydevices" to listOf("io.github.ra1nify.realos.xposed.hooks.mydevices.MyDevicesSpec"),
 )
 
 /** Supported scope keys, taken from [SCOPE_KEEP_CLASSES] so the two lists cannot drift. */
@@ -290,11 +291,12 @@ val scopeIntentRoute = isScopeIncluded("intentroute")
 val scopeClockFont = isScopeIncluded("clockfont")
 val scopeClockSeconds = isScopeIncluded("clockseconds")
 val scopeGames = isScopeIncluded("games")
+val scopeMyDevices = isScopeIncluded("mydevices")
 
 println(
     "[realOS Scope] opluskeyboard=$scopeOplusKeyboard, navigation=$scopeNavigation, font=$scopeFont, featureswitch=$scopeFeatureSwitch, " +
         "camera=$scopeCamera, launcher=$scopeLauncher, wallet=$scopeWallet, mediaprovider=$scopeMediaProvider, fido=$scopeFido, intentroute=$scopeIntentRoute, " +
-        "clockfont=$scopeClockFont, clockseconds=$scopeClockSeconds, games=$scopeGames"
+        "clockfont=$scopeClockFont, clockseconds=$scopeClockSeconds, games=$scopeGames, mydevices=$scopeMyDevices"
 )
 
 // =================================================================
@@ -478,7 +480,8 @@ val BASE_SCOPE_PACKAGES: Map<String, List<String>> = mapOf(
         "com.oplus.aod"
     ),
     "clockseconds" to listOf("com.android.settings"),
-    "games" to listOf("com.oplus.games")
+    "games" to listOf("com.oplus.games"),
+    "mydevices" to listOf("com.heytap.mydevices", "system")
 )
 
 fun generateScopeList(): String {
@@ -570,7 +573,7 @@ println("[realOS Version] release=$releaseVersionName($releaseVersionCode) | deb
 android {
     namespace = "io.github.ra1nify.realos"
     compileSdk = 37
-    compileSdkMinor = 1
+    compileSdkMinor = 2
 
     defaultConfig {
         // A lite package carries one host category; the applicationId suffix lets several lite packages coexist.
@@ -600,6 +603,7 @@ android {
         buildConfigField("boolean", "SCOPE_CLOCKFONT", scopeClockFont.toString())
         buildConfigField("boolean", "SCOPE_CLOCKSECONDS", scopeClockSeconds.toString())
         buildConfigField("boolean", "SCOPE_GAMES", scopeGames.toString())
+        buildConfigField("boolean", "SCOPE_MY_DEVICES", scopeMyDevices.toString())
         // Lite marker: the runtime uses it to enable the three-attempt lock logic (see LiteHookGate).
         buildConfigField("boolean", "MODE_LITE", isLiteBuild.toString())
         buildConfigField("String", "LITE_TARGET", "\"${liteTarget ?: ""}\"")
@@ -685,6 +689,7 @@ val SCOPE_MANIFEST_PREFIXES: Map<String, List<String>> = mapOf(
     "clockfont" to listOf(".clockfont."),
     "clockseconds" to emptyList(),
     "games" to emptyList(),
+    "mydevices" to listOf(".mydevices."),
 )
 
 if (isLiteBuild) {
