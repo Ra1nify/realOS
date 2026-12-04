@@ -32,7 +32,13 @@
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.RealOS.LauncherStencil"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- Lets LSPosed Manager open this module even when all launcher aliases are disabled. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
 
         <!-- Settings -> Personalization -> Fonts -> realOS font entry. -->
         <activity
