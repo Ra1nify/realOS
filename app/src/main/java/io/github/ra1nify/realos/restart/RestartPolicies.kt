@@ -76,6 +76,11 @@ object RestartPolicies {
         successMessageRes = R.string.restart_success_games
     )
 
+    val myDevices = RestartPolicy(
+        packages = listOf(SpecPackages.MY_DEVICES),
+        successMessageRes = R.string.restart_success_my_devices
+    )
+
     /** The keyboard host package is resolved at runtime; the fallback is the standard package. */
     fun keyboard(context: Context): RestartPolicy =
         keyboard(OplusKeyboardManager.getInstalledKeyboardPackage(context))

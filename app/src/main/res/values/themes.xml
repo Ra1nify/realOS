@@ -26,6 +26,15 @@
         <item name="android:windowSplashScreenBackground">@color/dotmatrix_background</item>
     </style>
 
+    <style name="Theme.RealOS.OverlayPanel" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.38</item>
+    </style>
+
     <style name="Theme.RealOS.TransparentOverlay" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

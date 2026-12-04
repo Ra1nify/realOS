@@ -1,0 +1,85 @@
+package io.github.ra1nify.realos.mydevices
+
+import android.net.Uri
+import io.github.ra1nify.realos.BuildConfig
+import io.github.ra1nify.realos.xposed.loader.SpecPackages
+
+/**
+ * Constants shared between app-side Home Assistant components and the com.heytap.mydevices hook layer.
+ */
+object MyDevicesContract {
+
+    const val MY_DEVICES_PACKAGE = SpecPackages.MY_DEVICES
+    const val PROCESS_CORE = MY_DEVICES_PACKAGE
+    const val PROCESS_CARDS = "$MY_DEVICES_PACKAGE:cards"
+
+    const val AUTHORITY_SUFFIX = "mydevices"
+    val PROVIDER_AUTHORITY: String = "${BuildConfig.APPLICATION_ID}.$AUTHORITY_SUFFIX"
+
+    const val PATH_SNAPSHOT = "snapshot"
+    const val PATH_ICON = "icon"
+    val SNAPSHOT_URI: Uri = Uri.parse("content://$PROVIDER_AUTHORITY/$PATH_SNAPSHOT")
+
+    fun buildIconUriString(domainWire: String, active: Boolean, online: Boolean): String {
+        val stateSegment = when {
+            !online -> "offline"
+            active -> "on"
+            else -> "off"
+        }
+        return "content://$PROVIDER_AUTHORITY/$PATH_ICON/${domainWire.lowercase()}/$stateSegment"
+    }
+
+    /** Remote preferences group storing non-sensitive master enable switches. */
+    const val REMOTE_PREFS = "mydevices_config"
+    const val KEY_ENABLED = "mydevices_ha_enabled"
+    const val KEY_SYSTEM_CONTROLS_ENABLED = "mydevices_system_controls_enabled"
+
+    /** Module-private preferences holding URL, access token, LAN cleartext toggle, and cached states. */
+    const val LOCAL_PREFS = "mydevices_ha_local"
+    const val KEY_ALLOW_LAN_CLEARTEXT = "allow_lan_cleartext"
+    const val KEY_BASE_URL = "ha_base_url"
+    const val KEY_TOKEN = "ha_token"
+    const val KEY_SELECTED_IDS = "selected_entity_ids"
+    const val KEY_SELECTED_CONTROLS_JSON = "selected_controls_json"
+    const val KEY_CACHED_SNAPSHOT_JSON = "cached_snapshot_json"
+    const val KEY_AVAILABLE_ENTITIES_JSON = "available_entities_json"
+
+    const val METHOD_GET_SNAPSHOT = "get_snapshot"
+    const val METHOD_EXECUTE_ACTION = "execute_action"
+    const val METHOD_UNSELECT_DEVICE = "unselect_device"
+
+    const val EXTRA_ENABLED = "enabled"
+    const val EXTRA_SNAPSHOT_JSON = "snapshot_json"
+    const val EXTRA_UPDATED_AT_MS = "updated_at_ms"
+    const val EXTRA_OK = "ok"
+    const val EXTRA_ERROR = "error"
+    const val EXTRA_ENTITY_ID = "entity_id"
+    const val EXTRA_ACTION = "action"
+    const val EXTRA_VALUE = "value"
+    const val EXTRA_MODE = "mode"
+    const val EXTRA_CALLER_SOURCE = "source"
+
+    const val VIRTUAL_ID_PREFIX = "ha:"
+    const val CONTROL_ID_PREFIX = "ctrl:"
+    val VIRTUAL_APP_PACKAGE: String = BuildConfig.APPLICATION_ID
+    const val VIRTUAL_APP_LABEL = "Home Assistant"
+
+    const val ACTION_CONTROL_PANEL = "io.github.ra1nify.realos.mydevices.ACTION_HA_CONTROL_PANEL"
+    const val ACTION_HA_CONFIG = "io.github.ra1nify.realos.mydevices.ACTION_HA_CONFIG"
+    const val ACTION_CONTROLS_PICKER = "io.github.ra1nify.realos.mydevices.ACTION_CONTROLS_PICKER"
+    const val EXTRA_PROVIDER_PACKAGE = "provider_package"
+    const val EXTRA_PROVIDER_LABEL = "provider_label"
+    const val ACTION_HOST_DETAIL_PANEL = "com.oplus.mydevices.ACTION_DEVICE_DETAILED_PANEL"
+    const val EXTRA_HOST_DEVICE_ID = "device_id"
+    const val EXTRA_DEVICE_JSON = "device_json"
+
+    const val HA_DISCOVER_PRIORITY = 9001
+    const val HA_DISCOVER_STATS_TYPE = "home_assistant"
+    const val CONTROLS_DISCOVER_STATS_PREFIX = "controls_provider:"
+
+    const val MAX_SELECTED_ENTITIES = 64
+    const val MAX_AVAILABLE_ENTITIES = 256
+    const val MAX_JSON_LENGTH = 512 * 1024
+
+    val TRUSTED_CALLER_PACKAGES: Set<String> = SpecPackages.MY_DEVICES_VARIANTS
+}
