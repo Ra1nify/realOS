@@ -512,7 +512,7 @@
     <string name="action_spec_actions">页面功能</string>
     <string name="action_restart">重启</string>
     <string name="restart_success_camera">已重启系统相机</string>
-    <string name="restart_success_systemui">已重启系统界面</string>
+    <string name="restart_success_systemui">已重启系统界面与系统设置</string>
     <string name="restart_success_launcher">已重启系统桌面</string>
     <string name="restart_success_media_provider">已重启媒体存储</string>
     <string name="restart_success_games">已重启游戏助手</string>
@@ -661,6 +661,16 @@
     <string name="detail_section_ready">已就绪</string>
     <string name="detail_section_unsupported">尚不支持</string>
     <string name="detail_open_details">进入详情</string>
+    <string name="detail_segment_solo">独立</string>
+    <string name="detail_segment_unity">联合</string>
+    <string name="detail_missing_scope">未勾选作用域: %1$s</string>
+    <string name="detail_scope_inactive">LSPosed 服务未连接</string>
+    <string name="unity_navigation_name">系统导航</string>
+    <string name="unity_navigation_summary">系统界面 · 设置</string>
+    <string name="unity_featureswitch_name">特性开关</string>
+    <string name="unity_featureswitch_summary">设置 · 壁纸与锁屏</string>
+    <string name="unity_mydevices_name">设备空间联动</string>
+    <string name="unity_mydevices_summary">设备空间 · 系统框架</string>
 
     <string name="module_state_active">已激活</string>
     <string name="module_state_stale">待重载</string>

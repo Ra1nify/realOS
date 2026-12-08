@@ -513,7 +513,7 @@
     <string name="action_spec_actions">Page actions</string>
     <string name="action_restart">Restart</string>
     <string name="restart_success_camera">Camera restarted</string>
-    <string name="restart_success_systemui">System UI restarted</string>
+    <string name="restart_success_systemui">System UI and Settings restarted</string>
     <string name="restart_success_launcher">Launcher restarted</string>
     <string name="restart_success_media_provider">Media Provider restarted</string>
     <string name="restart_failed_need_root">Restart failed (root permission required)</string>
@@ -662,6 +662,16 @@
     <string name="detail_section_ready">Ready</string>
     <string name="detail_section_unsupported">Not supported yet</string>
     <string name="detail_open_details">Open details</string>
+    <string name="detail_segment_solo">Solo</string>
+    <string name="detail_segment_unity">Unity</string>
+    <string name="detail_missing_scope">Missing scope: %1$s</string>
+    <string name="detail_scope_inactive">LSPosed service not connected</string>
+    <string name="unity_navigation_name">System Navigation</string>
+    <string name="unity_navigation_summary">SystemUI · Settings</string>
+    <string name="unity_featureswitch_name">Feature Switches</string>
+    <string name="unity_featureswitch_summary">Settings · Wallpapers</string>
+    <string name="unity_mydevices_name">Device Space Bridge</string>
+    <string name="unity_mydevices_summary">Device Space · System</string>
 
     <string name="module_state_active">Active</string>
     <string name="module_state_stale">Reload needed</string>

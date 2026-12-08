@@ -95,7 +95,7 @@ fun ClockFontDetailScreen(
     }
 
     SpecPageScaffold(
-        title = stringResource(R.string.clock_font_title),
+        title = stringResource(R.string.clock_font_app_name),
         onNavigateBack = onNavigateBack,
         restartPolicy = RestartPolicies.clockFont,
         modifier = modifier,

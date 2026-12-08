@@ -21,7 +21,6 @@ import io.github.ra1nify.realos.ui.components.HorizontalDivider
 import io.github.ra1nify.realos.ui.components.Icon
 import io.github.ra1nify.realos.ui.components.SpecPageScaffold
 import io.github.ra1nify.realos.ui.components.preference.SwitchPreference
-import io.github.ra1nify.realos.xposed.loader.SpecPackages
 
 @Composable
 fun MyDevicesDetailScreen(
@@ -33,15 +32,19 @@ fun MyDevicesDetailScreen(
         mutableStateOf(MyDevicesConfig.isSystemControlsEnabled(context))
     }
     var deviceSpaceEnabled by remember { mutableStateOf(MyDevicesConfig.isEnabled(context)) }
+    var systemHansBypassEnabled by remember {
+        mutableStateOf(MyDevicesConfig.isSystemHansBypassEnabled(context))
+    }
 
     LaunchedEffect(Unit) {
         MyDevicesConfig.syncSystemControlsToRemote(context)
         MyDevicesConfig.syncEnabledToRemote(context)
+        MyDevicesConfig.syncSystemHansBypassToRemote(context)
         MyDevicesSyncManager.startIfEnabled(context)
     }
 
     SpecPageScaffold(
-        title = rememberHostAppName(SpecPackages.MY_DEVICES, stringResource(R.string.mydevices_app_name)),
+        title = stringResource(R.string.unity_mydevices_name),
         onNavigateBack = onNavigateBack,
         restartPolicy = RestartPolicies.myDevices,
         modifier = modifier,
@@ -74,6 +77,20 @@ fun MyDevicesDetailScreen(
                     } else {
                         MyDevicesSyncManager.stop(context)
                     }
+                },
+            )
+        }
+
+        BasicComponentGroup(
+            title = stringResource(R.string.system_framework_app_name),
+        ) {
+            SwitchPreference(
+                title = stringResource(R.string.system_framework_mydevices_hans_bypass_title),
+                summary = stringResource(R.string.system_framework_mydevices_hans_bypass_summary),
+                checked = systemHansBypassEnabled,
+                onCheckedChange = { checked ->
+                    systemHansBypassEnabled = checked
+                    MyDevicesConfig.setSystemHansBypassEnabled(context, checked)
                 },
             )
         }

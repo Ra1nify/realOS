@@ -17,6 +17,7 @@ import io.github.ra1nify.realos.ui.components.BasicComponentGroup
 import io.github.ra1nify.realos.ui.components.HorizontalDivider
 import io.github.ra1nify.realos.ui.components.SpecPageScaffold
 import io.github.ra1nify.realos.ui.components.preference.SwitchPreference
+import io.github.ra1nify.realos.xposed.loader.SpecPackages
 
 /**
  * Settings-host font switches. They live in the realOS Settings spec page,
@@ -66,7 +67,7 @@ fun SystemFontConfigScreen(
     modifier: Modifier = Modifier
 ) {
     SpecPageScaffold(
-        title = stringResource(R.string.settings_detail_title),
+        title = rememberHostAppName(SpecPackages.SETTINGS, stringResource(R.string.settings_feature_switch_app_name)),
         onNavigateBack = onBack,
         restartPolicy = RestartPolicies.settingsFont,
         modifier = modifier,

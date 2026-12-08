@@ -42,8 +42,9 @@ object RestartPolicies {
         successMessageRes = R.string.restart_success_settings
     )
 
+    /** Navigation unity page: restarts Settings and SystemUI (SystemUI uses pkill). */
     val systemUi = RestartPolicy(
-        packages = listOf(SpecPackages.SYSTEMUI),
+        packages = listOf(SpecPackages.SETTINGS, SpecPackages.SYSTEMUI),
         successMessageRes = R.string.restart_success_systemui
     )
 
