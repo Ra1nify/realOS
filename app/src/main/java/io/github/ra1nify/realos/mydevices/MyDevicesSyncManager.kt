@@ -1,10 +1,11 @@
 package io.github.ra1nify.realos.mydevices
 
+import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
 import io.github.ra1nify.realos.BuildConfig
 import io.github.ra1nify.realos.util.RealOSLog as Log
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,43 +14,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Coordinates the app-side Home Assistant connection, entity snapshot cache, and host change notifications.
+ * Coordinates ControlsProviderService snapshot projection, state refresh, action dispatch,
+ * and host change notifications for ColorOS Device Space.
  */
 object MyDevicesSyncManager {
 
     private const val TAG = "RealOS-MyDevicesSync"
-    private const val INITIAL_BACKOFF_MS = 2_000L
-    private const val MAX_BACKOFF_MS = 60_000L
     private const val NOTIFY_COALESCE_MS = 120L
-    private const val ACTION_WAIT_MS = 2_500L
+    private const val CONTROLS_REFRESH_COOLDOWN_MS = 10_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client = HaRestWsClient()
     private val stateLock = Any()
-
-    private val _connectionStatus = MutableStateFlow(HaConnectionStatus())
-    val connectionStatus: StateFlow<HaConnectionStatus> = _connectionStatus.asStateFlow()
-
-    private val _availableEntities = MutableStateFlow<List<SmartDevice>>(emptyList())
-    val availableEntities: StateFlow<List<SmartDevice>> = _availableEntities.asStateFlow()
+    private val controlsRefreshing = AtomicBoolean(false)
 
     private val _projectedSnapshot = MutableStateFlow<List<SmartDevice>>(emptyList())
     val projectedSnapshot: StateFlow<List<SmartDevice>> = _projectedSnapshot.asStateFlow()
-
-    @Volatile
-    private var appContext: Context? = null
-
-    @Volatile
-    private var syncJob: Job? = null
-
-    @Volatile
-    private var activeSession: HaRestWsClient.ActiveWebSocketSession? = null
 
     @Volatile
     private var notifyJob: Job? = null
@@ -57,132 +39,83 @@ object MyDevicesSyncManager {
     @Volatile
     private var lastNotifyElapsedMs: Long = 0L
 
+    @Volatile
+    private var lastControlsRefreshElapsedMs: Long = 0L
+
     fun startIfEnabled(context: Context) {
         if (!BuildConfig.SCOPE_MY_DEVICES) return
         val app = context.applicationContext
-        appContext = app
         if (!MyDevicesConfig.isEnabled(app)) {
             stop(app)
             return
         }
-        loadCachedIntoFlows(app)
-        if (syncJob?.isActive == true) return
-        launchSyncLoop(app)
-    }
-
-    fun ensureRunning(context: Context) {
-        if (!BuildConfig.SCOPE_MY_DEVICES) return
-        val app = context.applicationContext
-        appContext = app
-        if (!MyDevicesConfig.isEnabled(app)) return
-        if (_availableEntities.value.isEmpty() && _projectedSnapshot.value.isEmpty()) {
-            loadCachedIntoFlows(app)
-        }
-        if (syncJob?.isActive != true) {
-            launchSyncLoop(app)
-        }
-    }
-
-    fun restart(context: Context) {
-        val app = context.applicationContext
-        appContext = app
-        stopInternal(app, notifyHost = false)
-        startIfEnabled(app)
-        notifySnapshotChanged(app)
+        refreshLocalProjection(app)
+        refreshControlsAsync(app)
     }
 
     fun stop(context: Context) {
-        stopInternal(context.applicationContext, notifyHost = true)
-    }
-
-    private fun stopInternal(app: Context, notifyHost: Boolean) {
-        syncJob?.cancel()
-        syncJob = null
-        activeSession?.close()
-        activeSession = null
-        _connectionStatus.value = HaConnectionStatus(stage = HaConnectionStage.IDLE)
-        if (notifyHost) {
-            synchronized(stateLock) {
-                _projectedSnapshot.value = emptyList()
-            }
-            notifySnapshotChanged(app)
+        val app = context.applicationContext
+        synchronized(stateLock) {
+            _projectedSnapshot.value = emptyList()
         }
+        notifySnapshotChanged(app)
     }
 
     fun refreshLocalProjection(context: Context) {
         val app = context.applicationContext
-        appContext = app
-        val selectedIds = MyDevicesConfig.getSelectedEntityIds(app)
         val controls = MyDevicesConfig.getSelectedControls(app)
-        val projected = synchronized(stateLock) {
-            val current = _availableEntities.value
-            val haFiltered = current.filter { it.entityId in selectedIds }
-            val merged = (haFiltered + controls).distinctBy { it.entityId }
-            _projectedSnapshot.value = merged
-            merged
+        synchronized(stateLock) {
+            _projectedSnapshot.value = controls
         }
-        MyDevicesConfig.saveCachedSnapshot(app, projected)
+        MyDevicesConfig.saveCachedSnapshot(app, controls)
         notifySnapshotChanged(app)
+    }
+
+    suspend fun saveAndRefreshControls(
+        context: Context,
+        providerPackage: String,
+        selectedForProvider: List<SmartDevice>,
+    ) {
+        val app = context.applicationContext
+        MyDevicesConfig.setSelectedControlsForProvider(app, providerPackage, selectedForProvider)
+        if (selectedForProvider.isNotEmpty() && MyDevicesConfig.isSystemControlsEnabled(app)) {
+            val byComponent = LinkedHashMap<ComponentName, LinkedHashSet<String>>()
+            for (device in selectedForProvider) {
+                ControlsProviderClient.parseControlId(device.entityId)?.let { (comp, rawId) ->
+                    byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
+                }
+                for (rel in device.relatedEntities) {
+                    ControlsProviderClient.parseControlId(rel.entityId)?.let { (comp, rawId) ->
+                        byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
+                    }
+                }
+            }
+            val primaryUpdates = LinkedHashMap<String, SmartDevice>()
+            val relatedUpdates = LinkedHashMap<String, SmartRelatedEntity>()
+            for ((comp, ids) in byComponent) {
+                val (devMap, relMap) = ControlsProviderClient.subscribeControlsOnce(
+                    app,
+                    comp,
+                    ids.toList(),
+                    timeoutMs = 2_500L,
+                )
+                primaryUpdates.putAll(devMap)
+                relatedUpdates.putAll(relMap)
+            }
+            if (primaryUpdates.isNotEmpty() || relatedUpdates.isNotEmpty()) {
+                MyDevicesConfig.updateSelectedControlDevices(app, primaryUpdates, relatedUpdates)
+            }
+        }
+        refreshLocalProjection(app)
     }
 
     fun unselectEntityFromHost(context: Context, entityId: String): Boolean {
         val app = context.applicationContext
-        val ok = if (entityId.startsWith(MyDevicesContract.CONTROL_ID_PREFIX)) {
-            MyDevicesConfig.removeSelectedControl(app, entityId)
-        } else {
-            MyDevicesConfig.toggleEntitySelected(app, entityId, selected = false)
-        }
+        val ok = MyDevicesConfig.removeSelectedControl(app, entityId)
         if (ok) {
             refreshLocalProjection(app)
         }
         return ok
-    }
-
-    suspend fun testAndRefresh(context: Context): HaResult<HaServerInfo> {
-        val app = context.applicationContext
-        appContext = app
-        val rawUrl = MyDevicesConfig.getBaseUrl(app)
-        val token = MyDevicesConfig.getToken(app)
-        val allowLan = MyDevicesConfig.isAllowLanCleartext(app)
-
-        _connectionStatus.value = HaConnectionStatus(stage = HaConnectionStage.CONNECTING)
-        Log.i(TAG, "testAndRefresh url=${MyDevicesConfig.normalizeInputUrl(rawUrl)} allowLan=$allowLan hasToken=${token.isNotBlank()}")
-        val configRes = client.fetchConfig(rawUrl, token, allowLan)
-        if (configRes is HaResult.Failure) {
-            Log.w(TAG, "testAndRefresh config failed: stage=${configRes.stage} msg=${configRes.message}")
-            _connectionStatus.value = HaConnectionStatus(
-                stage = configRes.stage,
-                message = configRes.message,
-                updatedAtMs = System.currentTimeMillis(),
-            )
-            return configRes
-        }
-        val serverInfo = (configRes as HaResult.Success).data
-        val statesRes = client.fetchStates(rawUrl, token, allowLan)
-        if (statesRes is HaResult.Failure) {
-            _connectionStatus.value = HaConnectionStatus(
-                stage = statesRes.stage,
-                haVersion = serverInfo.version,
-                locationName = serverInfo.locationName,
-                message = statesRes.message,
-                updatedAtMs = System.currentTimeMillis(),
-            )
-            return statesRes
-        }
-
-        val devices = (statesRes as HaResult.Success).data
-        Log.i(TAG, "testAndRefresh connected: version=${serverInfo.version} entities=${devices.size}")
-        applyFullStates(app, devices)
-        _connectionStatus.value = HaConnectionStatus(
-            stage = HaConnectionStage.CONNECTED,
-            haVersion = serverInfo.version,
-            locationName = serverInfo.locationName,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-        if (MyDevicesConfig.isEnabled(app) && syncJob?.isActive != true) {
-            launchSyncLoop(app)
-        }
-        return configRes
     }
 
     fun getCurrentSnapshotForHost(context: Context): Pair<Boolean, List<SmartDevice>> {
@@ -190,41 +123,51 @@ object MyDevicesSyncManager {
         if (!BuildConfig.SCOPE_MY_DEVICES || !MyDevicesConfig.isEnabled(app)) {
             return false to emptyList()
         }
-        ensureRunning(app)
         refreshControlsAsync(app)
-        val selected = MyDevicesConfig.getSelectedEntityIds(app)
         val controls = MyDevicesConfig.getSelectedControls(app)
-        val list = synchronized(stateLock) {
-            val snapshot = _projectedSnapshot.value
-            val haList = if (snapshot.isNotEmpty()) {
-                snapshot.filter { it.entityId in selected }
-            } else {
-                MyDevicesConfig.getCachedSnapshot(app).filter { it.entityId in selected }
-            }
-            (haList + controls).distinctBy { it.entityId }
+        synchronized(stateLock) {
+            _projectedSnapshot.value = controls
         }
-        return true to list
+        return true to controls
     }
 
-    fun refreshControlsAsync(context: Context) {
+    fun refreshControlsAsync(context: Context, force: Boolean = false) {
         val app = context.applicationContext
         if (!MyDevicesConfig.isEnabled(app) || !MyDevicesConfig.isSystemControlsEnabled(app)) return
         val controls = MyDevicesConfig.getSelectedControls(app)
         if (controls.isEmpty()) return
 
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastControlsRefreshElapsedMs < CONTROLS_REFRESH_COOLDOWN_MS) return
+        if (!controlsRefreshing.compareAndSet(false, true)) return
+        lastControlsRefreshElapsedMs = now
+
         scope.launch {
-            val byComponent = LinkedHashMap<android.content.ComponentName, MutableList<String>>()
-            for (device in controls) {
-                val (comp, rawId) = ControlsProviderClient.parseControlId(device.entityId) ?: continue
-                byComponent.getOrPut(comp) { mutableListOf() }.add(rawId)
-            }
-            val updated = LinkedHashMap<String, SmartDevice>()
-            for ((comp, ids) in byComponent) {
-                updated.putAll(ControlsProviderClient.subscribeOnce(app, comp, ids))
-            }
-            if (updated.isNotEmpty()) {
-                MyDevicesConfig.updateSelectedControlDevices(app, updated)
-                refreshLocalProjection(app)
+            try {
+                val byComponent = LinkedHashMap<ComponentName, LinkedHashSet<String>>()
+                for (device in controls) {
+                    ControlsProviderClient.parseControlId(device.entityId)?.let { (comp, rawId) ->
+                        byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
+                    }
+                    for (rel in device.relatedEntities) {
+                        ControlsProviderClient.parseControlId(rel.entityId)?.let { (comp, rawId) ->
+                            byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
+                        }
+                    }
+                }
+                val primaryUpdates = LinkedHashMap<String, SmartDevice>()
+                val relatedUpdates = LinkedHashMap<String, SmartRelatedEntity>()
+                for ((comp, ids) in byComponent) {
+                    val (devMap, relMap) = ControlsProviderClient.subscribeControlsOnce(app, comp, ids.toList())
+                    primaryUpdates.putAll(devMap)
+                    relatedUpdates.putAll(relMap)
+                }
+                if (primaryUpdates.isNotEmpty() || relatedUpdates.isNotEmpty()) {
+                    MyDevicesConfig.updateSelectedControlDevices(app, primaryUpdates, relatedUpdates)
+                    refreshLocalProjection(app)
+                }
+            } finally {
+                controlsRefreshing.set(false)
             }
         }
     }
@@ -240,62 +183,39 @@ object MyDevicesSyncManager {
         if (!BuildConfig.SCOPE_MY_DEVICES || !MyDevicesConfig.isEnabled(app)) {
             return false to "Feature disabled"
         }
-        if (entityId.startsWith(MyDevicesContract.CONTROL_ID_PREFIX)) {
-            return executeControlProviderAction(app, entityId, action, value, mode)
-        }
-        val selected = MyDevicesConfig.getSelectedEntityIds(app)
-        if (entityId !in selected) {
-            return false to "Entity not selected"
-        }
-        val current = synchronized(stateLock) {
-            _projectedSnapshot.value.firstOrNull { it.entityId == entityId }
-                ?: _availableEntities.value.firstOrNull { it.entityId == entityId }
-        } ?: return false to "Entity not found"
-
-        val optimistic = current.withOptimisticAction(action, value, mode)
-        applySingleState(app, optimistic)
-
-        val result = runBlocking {
-            withTimeoutOrNull(ACTION_WAIT_MS) {
-                client.callService(
-                    rawUrl = MyDevicesConfig.getBaseUrl(app),
-                    token = MyDevicesConfig.getToken(app),
-                    allowLanCleartext = MyDevicesConfig.isAllowLanCleartext(app),
-                    device = current,
-                    action = action,
-                    value = value,
-                    mode = mode,
-                    activeWs = activeSession,
-                )
-            }
-        }
-        return when (result) {
-            null -> true to "Dispatched"
-            is HaResult.Success -> true to ""
-            is HaResult.Failure -> {
-                Log.w(TAG, "Service call failed for $entityId/${action.wireName}: ${result.message}")
-                applySingleState(app, current)
-                false to result.message
-            }
-        }
-    }
-
-    private fun executeControlProviderAction(
-        app: Context,
-        entityId: String,
-        action: SmartActionType,
-        value: String?,
-        mode: String?,
-    ): Pair<Boolean, String> {
         if (!MyDevicesConfig.isSystemControlsEnabled(app)) {
             return false to "System Controls API disabled"
         }
         val (comp, rawId) = ControlsProviderClient.parseControlId(entityId)
             ?: return false to "Invalid control ID"
-        val current = MyDevicesConfig.getSelectedControls(app)
-            .firstOrNull { it.entityId == entityId }
-            ?: return false to "Control not selected"
 
+        val selected = MyDevicesConfig.getSelectedControls(app)
+        val primary = selected.firstOrNull { it.entityId == entityId }
+        if (primary != null) {
+            return executePrimaryControlAction(app, comp, rawId, primary, action, value, mode)
+        }
+        val related = selected.firstNotNullOfOrNull { dev ->
+            dev.relatedEntities.firstOrNull { it.entityId == entityId }
+        } ?: return false to "Control not selected"
+
+        return executeRelatedControlAction(app, comp, rawId, related, action, value)
+    }
+
+    fun openSourceApp(context: Context, entityId: String): Boolean {
+        val app = context.applicationContext
+        if (!BuildConfig.SCOPE_MY_DEVICES || !MyDevicesConfig.isEnabled(app)) return false
+        return ControlsProviderClient.openControlApp(app, entityId)
+    }
+
+    private fun executePrimaryControlAction(
+        app: Context,
+        comp: ComponentName,
+        rawId: String,
+        current: SmartDevice,
+        action: SmartActionType,
+        value: String?,
+        mode: String?,
+    ): Pair<Boolean, String> {
         val controlAction = ControlsProviderClient.toControlAction(
             device = current,
             action = action,
@@ -304,194 +224,62 @@ object MyDevicesSyncManager {
         ) ?: return false to "Unsupported control action"
 
         val optimistic = current.withOptimisticAction(action, value, mode)
-        MyDevicesConfig.updateSelectedControlDevices(app, mapOf(entityId to optimistic))
+        MyDevicesConfig.updateSelectedControlDevices(app, mapOf(current.entityId to optimistic))
         refreshLocalProjection(app)
 
         val ok = ControlsProviderClient.performAction(app, comp, rawId, controlAction)
         if (!ok) {
-            MyDevicesConfig.updateSelectedControlDevices(app, mapOf(entityId to current))
+            MyDevicesConfig.updateSelectedControlDevices(app, mapOf(current.entityId to current))
             refreshLocalProjection(app)
             return false to "Provider rejected action"
         }
-        scope.launch {
-            val refreshed = ControlsProviderClient.subscribeOnce(app, comp, listOf(rawId))
-            if (refreshed.isNotEmpty()) {
-                MyDevicesConfig.updateSelectedControlDevices(app, refreshed)
-                refreshLocalProjection(app)
-            }
-        }
+        refreshSingleControlLater(app, comp, rawId)
         return true to ""
     }
 
-    private fun loadCachedIntoFlows(app: Context) {
-        val cachedAvail = MyDevicesConfig.getCachedAvailableEntities(app)
-        val selected = MyDevicesConfig.getSelectedEntityIds(app)
-        val controls = MyDevicesConfig.getSelectedControls(app)
-        val haSnap = if (cachedAvail.isNotEmpty()) {
-            cachedAvail.filter { it.entityId in selected }
-        } else {
-            MyDevicesConfig.getCachedSnapshot(app).filter { it.entityId in selected }
+    private fun executeRelatedControlAction(
+        app: Context,
+        comp: ComponentName,
+        rawId: String,
+        current: SmartRelatedEntity,
+        action: SmartActionType,
+        value: String?,
+    ): Pair<Boolean, String> {
+        val controlAction = ControlsProviderClient.toControlActionForRelated(
+            related = current,
+            action = action,
+            value = value?.toDoubleOrNull(),
+        ) ?: return false to "Unsupported related control action"
+
+        val optimistic = current.withOptimisticAction(action, value, null)
+        MyDevicesConfig.updateSelectedControlDevices(
+            app,
+            emptyMap(),
+            mapOf(current.entityId to optimistic),
+        )
+        refreshLocalProjection(app)
+
+        val ok = ControlsProviderClient.performAction(app, comp, rawId, controlAction)
+        if (!ok) {
+            MyDevicesConfig.updateSelectedControlDevices(
+                app,
+                emptyMap(),
+                mapOf(current.entityId to current),
+            )
+            refreshLocalProjection(app)
+            return false to "Provider rejected action"
         }
-        val cachedSnap = (haSnap + controls).distinctBy { it.entityId }
-        synchronized(stateLock) {
-            if (_availableEntities.value.isEmpty() && cachedAvail.isNotEmpty()) {
-                _availableEntities.value = cachedAvail
-            }
-            if (_projectedSnapshot.value.isEmpty() && cachedSnap.isNotEmpty()) {
-                _projectedSnapshot.value = cachedSnap
-            }
-        }
+        refreshSingleControlLater(app, comp, rawId)
+        return true to ""
     }
 
-    private fun launchSyncLoop(app: Context) {
-        syncJob = scope.launch {
-            var backoffMs = INITIAL_BACKOFF_MS
-            while (isActive && MyDevicesConfig.isEnabled(app)) {
-                val rawUrl = MyDevicesConfig.getBaseUrl(app)
-                val token = MyDevicesConfig.getToken(app)
-                val allowLan = MyDevicesConfig.isAllowLanCleartext(app)
-
-                when (val urlCheck = MyDevicesConfig.validateServerUrl(rawUrl, allowLan)) {
-                    is UrlCheckResult.Invalid -> {
-                        Log.w(TAG, "syncLoop blocked by URL validation: ${urlCheck.error}")
-                        val stage = when (urlCheck.error) {
-                            UrlValidationError.CLEARTEXT_DISABLED,
-                            UrlValidationError.CLEARTEXT_PUBLIC_BLOCKED -> HaConnectionStage.CLEARTEXT_BLOCKED
-                            UrlValidationError.EMPTY -> HaConnectionStage.IDLE
-                            UrlValidationError.INVALID_URL,
-                            UrlValidationError.UNSUPPORTED_SCHEME -> HaConnectionStage.NETWORK_ERROR
-                        }
-                        _connectionStatus.value = HaConnectionStatus(
-                            stage = stage,
-                            message = urlCheck.error.name,
-                            updatedAtMs = System.currentTimeMillis(),
-                        )
-                        return@launch
-                    }
-                    is UrlCheckResult.Valid -> Unit
-                }
-
-                if (token.isBlank()) {
-                    Log.w(TAG, "syncLoop stopped: access token is empty")
-                    _connectionStatus.value = HaConnectionStatus(
-                        stage = HaConnectionStage.AUTH_ERROR,
-                        message = "Access token is empty",
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
-                    return@launch
-                }
-
-                _connectionStatus.value = _connectionStatus.value.copy(stage = HaConnectionStage.CONNECTING)
-
-                var authFailed = false
-                val res = try {
-                    client.openWebSocketBlocking(
-                        rawUrl = rawUrl,
-                        token = token,
-                        allowLanCleartext = allowLan,
-                        listener = object : HaRestWsClient.WebSocketListener {
-                            override fun onAuthenticated(session: HaRestWsClient.ActiveWebSocketSession) {
-                                activeSession = session
-                                backoffMs = INITIAL_BACKOFF_MS
-                                _connectionStatus.value = _connectionStatus.value.copy(
-                                    stage = HaConnectionStage.CONNECTED,
-                                    message = "",
-                                    updatedAtMs = System.currentTimeMillis(),
-                                )
-                            }
-
-                            override fun onFullStates(devices: List<SmartDevice>) {
-                                applyFullStates(app, devices)
-                            }
-
-                            override fun onStateChanged(device: SmartDevice) {
-                                applySingleState(app, device)
-                            }
-
-                            override fun onAuthFailed(message: String) {
-                                authFailed = true
-                                _connectionStatus.value = HaConnectionStatus(
-                                    stage = HaConnectionStage.AUTH_ERROR,
-                                    message = message,
-                                    updatedAtMs = System.currentTimeMillis(),
-                                )
-                            }
-                        },
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } finally {
-                    activeSession = null
-                }
-
-                if (!isActive || !MyDevicesConfig.isEnabled(app) || authFailed) {
-                    break
-                }
-                if (res is HaResult.Failure) {
-                    if (res.stage == HaConnectionStage.AUTH_ERROR || res.stage == HaConnectionStage.CLEARTEXT_BLOCKED) {
-                        _connectionStatus.value = HaConnectionStatus(
-                            stage = res.stage,
-                            message = res.message,
-                            updatedAtMs = System.currentTimeMillis(),
-                        )
-                        break
-                    }
-                    _connectionStatus.value = HaConnectionStatus(
-                        stage = HaConnectionStage.NETWORK_ERROR,
-                        message = res.message,
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
-                }
-                delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
+    private fun refreshSingleControlLater(app: Context, comp: ComponentName, rawId: String) {
+        scope.launch {
+            val (devMap, relMap) = ControlsProviderClient.subscribeControlsOnce(app, comp, listOf(rawId))
+            if (devMap.isNotEmpty() || relMap.isNotEmpty()) {
+                MyDevicesConfig.updateSelectedControlDevices(app, devMap, relMap)
+                refreshLocalProjection(app)
             }
-        }
-    }
-
-    private fun applyFullStates(app: Context, devices: List<SmartDevice>) {
-        val sorted = devices.sortedWith(compareBy<SmartDevice> { it.domain.ordinal }.thenBy { it.name })
-        val selectedIds = MyDevicesConfig.getSelectedEntityIds(app)
-        val projected = sorted.filter { it.entityId in selectedIds }
-        synchronized(stateLock) {
-            _availableEntities.value = sorted
-            _projectedSnapshot.value = projected
-        }
-        MyDevicesConfig.saveCachedAvailableEntities(app, sorted)
-        MyDevicesConfig.saveCachedSnapshot(app, projected)
-        notifySnapshotChanged(app)
-    }
-
-    private fun applySingleState(app: Context, device: SmartDevice) {
-        val selectedIds = MyDevicesConfig.getSelectedEntityIds(app)
-        var snapshotUpdated = false
-        val projected = synchronized(stateLock) {
-            val currentAvail = _availableEntities.value.toMutableList()
-            val availIdx = currentAvail.indexOfFirst { it.entityId == device.entityId }
-            if (availIdx >= 0) {
-                currentAvail[availIdx] = device
-            } else if (currentAvail.size < MyDevicesContract.MAX_AVAILABLE_ENTITIES) {
-                currentAvail.add(device)
-            }
-            _availableEntities.value = currentAvail
-
-            if (device.entityId in selectedIds) {
-                val currentProj = _projectedSnapshot.value.toMutableList()
-                val projIdx = currentProj.indexOfFirst { it.entityId == device.entityId }
-                if (projIdx >= 0) {
-                    currentProj[projIdx] = device
-                } else if (currentProj.size < MyDevicesContract.MAX_SELECTED_ENTITIES) {
-                    currentProj.add(device)
-                }
-                _projectedSnapshot.value = currentProj
-                snapshotUpdated = true
-                currentProj
-            } else {
-                _projectedSnapshot.value
-            }
-        }
-        if (snapshotUpdated) {
-            MyDevicesConfig.saveCachedSnapshot(app, projected)
-            notifySnapshotChanged(app)
         }
     }
 

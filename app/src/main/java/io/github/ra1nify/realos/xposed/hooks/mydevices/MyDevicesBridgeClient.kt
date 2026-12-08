@@ -25,6 +25,7 @@ internal object MyDevicesBridgeClient {
     private const val METHOD_GET_SNAPSHOT = MyDevicesContract.METHOD_GET_SNAPSHOT
     private const val METHOD_EXECUTE_ACTION = MyDevicesContract.METHOD_EXECUTE_ACTION
     private const val METHOD_UNSELECT_DEVICE = MyDevicesContract.METHOD_UNSELECT_DEVICE
+    private const val METHOD_OPEN_SOURCE_APP = MyDevicesContract.METHOD_OPEN_SOURCE_APP
     private const val EXTRA_ENABLED = MyDevicesContract.EXTRA_ENABLED
     private const val EXTRA_SNAPSHOT_JSON = MyDevicesContract.EXTRA_SNAPSHOT_JSON
     private const val EXTRA_ENTITY_ID = MyDevicesContract.EXTRA_ENTITY_ID
@@ -57,8 +58,12 @@ internal object MyDevicesBridgeClient {
     @Volatile
     var onSnapshotUpdated: (() -> Unit)? = null
 
+    @Volatile
+    var onDetailPanelSnapshotUpdated: (() -> Unit)? = null
+
     private val isObserving = AtomicBoolean(false)
     private val isRefreshing = AtomicBoolean(false)
+    private val pendingRefresh = AtomicBoolean(false)
 
     @Synchronized
     fun attach(context: Context) {
@@ -89,7 +94,9 @@ internal object MyDevicesBridgeClient {
             runCatching { exec.shutdownNow() }
         }
         isRefreshing.set(false)
+        pendingRefresh.set(false)
         onSnapshotUpdated = null
+        onDetailPanelSnapshotUpdated = null
         snapshot = emptyList()
         byEntityId = emptyMap()
         bridgeEnabled = false
@@ -117,13 +124,22 @@ internal object MyDevicesBridgeClient {
         val ctx = context ?: return
         val exec = executor ?: return
         if (exec.isShutdown) return
-        if (!isRefreshing.compareAndSet(false, true)) return
+        if (!isRefreshing.compareAndSet(false, true)) {
+            pendingRefresh.set(true)
+            return
+        }
         runCatching {
             exec.execute {
                 try {
-                    fetchSnapshot(ctx)
+                    do {
+                        pendingRefresh.set(false)
+                        fetchSnapshot(ctx)
+                    } while (pendingRefresh.get())
                 } finally {
                     isRefreshing.set(false)
+                    if (pendingRefresh.getAndSet(false)) {
+                        refreshAsync(ctx)
+                    }
                 }
             }
         }.onFailure {
@@ -141,7 +157,7 @@ internal object MyDevicesBridgeClient {
         val ctx = appContext ?: return
         val exec = executor ?: return
         if (exec.isShutdown) return
-        applyOptimisticLocal(entityId, action)
+        applyOptimisticLocal(entityId, action, value, mode)
         runCatching {
             exec.execute {
                 val args = Bundle().apply {
@@ -175,6 +191,7 @@ internal object MyDevicesBridgeClient {
         snapshot = filtered
         byEntityId = filtered.associateBy { it.entityId }
         onSnapshotUpdated?.invoke()
+        onDetailPanelSnapshotUpdated?.invoke()
 
         runCatching {
             exec.execute {
@@ -190,6 +207,29 @@ internal object MyDevicesBridgeClient {
                     )
                 }
                 fetchSnapshot(ctx)
+            }
+        }
+    }
+
+    fun openSourceAppAsync(entityId: String) {
+        val ctx = appContext ?: return
+        val exec = executor ?: return
+        if (exec.isShutdown) return
+        runCatching {
+            exec.execute {
+                val args = Bundle().apply {
+                    putString(EXTRA_ENTITY_ID, entityId)
+                }
+                runCatching {
+                    ctx.contentResolver.call(
+                        MyDevicesContract.SNAPSHOT_URI,
+                        METHOD_OPEN_SOURCE_APP,
+                        null,
+                        args,
+                    )
+                }.onFailure {
+                    Log.w(TAG, "open_source_app binder call failed: ${it.message}")
+                }
             }
         }
     }
@@ -252,16 +292,49 @@ internal object MyDevicesBridgeClient {
         if (changed) {
             Log.d(TAG, "snapshot updated: enabled=$enabled count=${newList.size}")
             onSnapshotUpdated?.invoke()
+            onDetailPanelSnapshotUpdated?.invoke()
         }
     }
 
-    private fun applyOptimisticLocal(entityId: String, action: SmartActionType) {
-        val current = byEntityId[entityId] ?: return
-        val updated = current.withOptimisticAction(action, null, null)
-        if (updated == current) return
-        val nextList = snapshot.map { if (it.entityId == entityId) updated else it }
-        snapshot = nextList
-        byEntityId = nextList.associateBy { it.entityId }
-        onSnapshotUpdated?.invoke()
+    private fun applyOptimisticLocal(
+        entityId: String,
+        action: SmartActionType,
+        value: String?,
+        mode: String?,
+    ) {
+        val current = byEntityId[entityId]
+        if (current != null) {
+            val updated = current.withOptimisticAction(action, value, mode)
+            if (updated == current) return
+            val nextList = snapshot.map { if (it.entityId == entityId) updated else it }
+            snapshot = nextList
+            byEntityId = nextList.associateBy { it.entityId }
+            onSnapshotUpdated?.invoke()
+            onDetailPanelSnapshotUpdated?.invoke()
+            return
+        }
+
+        var changed = false
+        val nextList = snapshot.map { device ->
+            if (device.relatedEntities.none { it.entityId == entityId }) {
+                device
+            } else {
+                val updatedRelated = device.relatedEntities.map { rel ->
+                    if (rel.entityId == entityId) {
+                        val nextRel = rel.withOptimisticAction(action, value, mode)
+                        if (nextRel != rel) changed = true
+                        nextRel
+                    } else {
+                        rel
+                    }
+                }
+                device.copy(relatedEntities = updatedRelated)
+            }
+        }
+        if (changed) {
+            snapshot = nextList
+            byEntityId = nextList.associateBy { it.entityId }
+            onDetailPanelSnapshotUpdated?.invoke()
+        }
     }
 }

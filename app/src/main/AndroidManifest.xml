@@ -82,32 +82,7 @@
             android:authorities="${applicationId}.launcherwidgetcatalog"
             android:exported="true" />
 
-        <!-- Device Space (com.heytap.mydevices) Home Assistant bridge and control panel. -->
-        <activity
-            android:name=".mydevices.HaControlPanelActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTop"
-            android:label="@string/mydevices_app_name"
-            android:theme="@style/Theme.RealOS.OverlayPanel">
-            <intent-filter>
-                <action android:name="io.github.ra1nify.realos.mydevices.ACTION_HA_CONTROL_PANEL" />
-                <action android:name="com.oplus.mydevices.ACTION_DEVICE_DETAILED_PANEL" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".mydevices.HaConfigActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:label="@string/mydevices_ha_config_title"
-            android:theme="@style/Theme.RealOS">
-            <intent-filter>
-                <action android:name="io.github.ra1nify.realos.mydevices.ACTION_HA_CONFIG" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+        <!-- Device Space (com.heytap.mydevices) ControlsProviderService picker and bridge. -->
 
         <activity
             android:name=".mydevices.ControlsPickerActivity"

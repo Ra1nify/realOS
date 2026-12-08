@@ -88,6 +88,7 @@ object MyDevicesSpec : SpecLoader {
         MyDevicesBridgeClient.attach(app)
         MyDevicesRegistryHook.install(module, app, handles)
         MyDevicesPluginHook.install(module, app, handles)
+        MyDevicesDetailPanelHook.install(module, app, handles, isCore)
 
         Log.i(TAG, "HookPoint[mydevices_spec] state=FOUND process=$processName core=$isCore")
     }
@@ -95,6 +96,7 @@ object MyDevicesSpec : SpecLoader {
     override fun onHotReloadCleanup() {
         unregisterPrefListener()
         MyDevicesSystemServerHook.reset()
+        MyDevicesDetailPanelHook.reset()
         MyDevicesPluginHook.reset()
         MyDevicesRegistryHook.reset()
         MyDevicesBridgeClient.reset()
@@ -116,6 +118,7 @@ object MyDevicesSpec : SpecLoader {
                 val nowEnabled = runCatching { shared.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
                 MyDevicesRegistryHook.setRuntimeActive(nowEnabled)
                 MyDevicesPluginHook.setRuntimeActive(nowEnabled)
+                MyDevicesDetailPanelHook.setRuntimeActive(nowEnabled)
                 if (nowEnabled) {
                     MyDevicesBridgeClient.refreshAsync()
                 } else {

@@ -17,6 +17,7 @@ import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
 import io.github.ra1nify.realos.opluskeyboard.OplusWorkshopUiText
 import io.github.ra1nify.realos.fido.FidoRedirectConfig
 import io.github.ra1nify.realos.intentroute.IntentRouteConfig
+import io.github.ra1nify.realos.mydevices.MyDevicesConfig
 import io.github.ra1nify.realos.ui.components.BasicComponentGroup
 import io.github.ra1nify.realos.ui.components.preference.SwitchPreference
 import io.github.ra1nify.realos.xposed.loader.SpecPackages
@@ -40,9 +41,14 @@ fun SystemFrameworkDetailScreen(
         mutableStateOf(IntentRouteConfig.isAlignLinksEnabled(context))
     }
 
+    var myDevicesHansBypassEnabled by remember {
+        mutableStateOf(MyDevicesConfig.isSystemHansBypassEnabled(context))
+    }
+
     LaunchedEffect(Unit) {
         FidoRedirectConfig.syncToRemote(context)
         IntentRouteConfig.syncToRemote(context)
+        MyDevicesConfig.syncSystemHansBypassToRemote(context)
     }
 
     SpecPageScaffold(
@@ -92,6 +98,22 @@ fun SystemFrameworkDetailScreen(
                     onCheckedChange = { checked ->
                         intentRouteAlignEnabled = checked
                         IntentRouteConfig.setAlignLinksEnabled(context, checked)
+                    }
+                )
+            }
+        }
+
+        if (BuildConfig.SCOPE_MY_DEVICES) {
+            BasicComponentGroup(
+                title = stringResource(R.string.system_framework_mydevices_section)
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.system_framework_mydevices_hans_bypass_title),
+                    summary = stringResource(R.string.system_framework_mydevices_hans_bypass_summary),
+                    checked = myDevicesHansBypassEnabled,
+                    onCheckedChange = { checked ->
+                        myDevicesHansBypassEnabled = checked
+                        MyDevicesConfig.setSystemHansBypassEnabled(context, checked)
                     }
                 )
             }

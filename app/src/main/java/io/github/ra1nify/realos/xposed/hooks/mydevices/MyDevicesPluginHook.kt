@@ -41,6 +41,7 @@ internal object MyDevicesPluginHook {
     private val installed = AtomicBoolean(false)
     private val installedKeys = ConcurrentHashMap.newKeySet<String>()
     private val providerMetaCache = ConcurrentHashMap<String, Pair<String, Drawable?>>()
+    private val normalizedIconCache = ConcurrentHashMap<String, Drawable>()
 
     @Volatile
     private var active = false
@@ -102,6 +103,7 @@ internal object MyDevicesPluginHook {
         installed.set(false)
         installedKeys.clear()
         providerMetaCache.clear()
+        normalizedIconCache.clear()
         proxiesByApiName = emptyMap()
         handles = null
         appContext = null
@@ -209,9 +211,9 @@ internal object MyDevicesPluginHook {
                 val ctx = appContext
                 if (entityId != null && ctx != null) {
                     val device = MyDevicesBridgeClient.getDeviceById(entityId)
-                    val intent = MyDevicesModelMapper.buildControlPanelIntent(entityId, device)
+                    val intent = MyDevicesModelMapper.buildHostDetailPanelIntent(h, entityId, device)
                     runCatching { ctx.startActivity(intent) }
-                        .onFailure { Log.w(TAG, "failed to launch HaControlPanelActivity: ${it.message}") }
+                        .onFailure { Log.w(TAG, "failed to launch PluginPanelHostActivity: ${it.message}") }
                 }
                 null
             }
@@ -348,7 +350,11 @@ internal object MyDevicesPluginHook {
                 imageViews.firstOrNull()?.let { iv ->
                     val targetPx = resolveIconSizePx(ctx, iv)
                     iv.scaleType = ImageView.ScaleType.FIT_CENTER
-                    iv.setImageDrawable(normalizeIconDrawable(ctx, appIcon, targetPx))
+                    val cacheKey = "$pkg:$targetPx"
+                    val cachedIcon = normalizedIconCache.getOrPut(cacheKey) {
+                        normalizeIconDrawable(ctx, appIcon, targetPx)
+                    }
+                    iv.setImageDrawable(cachedIcon)
                 }
             }
 

@@ -1,7 +1,13 @@
 package io.github.ra1nify.realos.xposed.hooks.mydevices
 
 import android.content.Context
+import android.content.DialogInterface
 import android.os.Bundle
+import android.util.AttributeSet
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.mydevices.MyDevicesContract
 import io.github.ra1nify.realos.util.RealOSLog as Log
@@ -11,8 +17,11 @@ import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
 import io.github.ra1nify.realos.xposed.symbol.HookPointState
 import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
 import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.enums.StringMatchType
+import org.luckypray.dexkit.result.FieldUsingType
 import java.io.File
 import java.lang.reflect.Constructor
+import java.lang.reflect.Field
 import java.lang.reflect.Method
 
 /**
@@ -55,6 +64,24 @@ internal object MyDevicesSymbolResolver {
         "com.oplus.mydevices.domain.entities.plugin.DiscoverClickResult\$Handled"
     private const val CLS_DISCOVER_PANEL_HOST =
         "com.oplus.mydevices.domain.ports.plugin.host.IDiscoverPanelHost"
+    private const val CLS_PLUGIN_PANEL_HOST = "com.oplus.mydevices.bluetooth.PluginPanelHostActivity"
+    private const val CLS_PLUGIN_BASE_FRAGMENT = "com.heytap.mydevices.sdk.panel.host.ui.PluginBaseFragment"
+    private const val CLS_QUICK_CARD_CONVERTER =
+        "com.oplus.mydevices.quickapp.data.QuickCardDeviceDataConverter"
+    private const val CLS_PREF = "androidx.preference.Preference"
+    private const val CLS_PREF_GROUP = "androidx.preference.PreferenceGroup"
+    private const val CLS_PREF_SCREEN = "androidx.preference.PreferenceScreen"
+    private const val CLS_TWO_STATE_PREF = "androidx.preference.TwoStatePreference"
+    private const val CLS_COUI_PREF_CATEGORY = "com.coui.appcompat.preference.COUIPreferenceCategory"
+    private const val CLS_COUI_SWITCH_PREF = "com.coui.appcompat.preference.COUISwitchPreference"
+    private const val CLS_COUI_JUMP_PREF = "com.coui.appcompat.preference.COUIJumpPreference"
+    private const val CLS_COUI_MARK_PREF = "com.coui.appcompat.preference.COUIMarkPreference"
+    private const val CLS_COUI_PREF = "com.coui.appcompat.preference.COUIPreference"
+    private const val CLS_CLICK_EVENT_PRODUCER = "com.oplus.mydevices.domain.ports.controlcenter.IClickEventProducer"
+    private const val CLS_CLICK_EVENT = "com.oplus.mydevices.domain.entities.plugin.ClickEvent"
+    private const val CLS_CLICK_PARAM = "com.oplus.mydevices.domain.entities.plugin.ClickParam"
+    private const val CLS_PARAM_FORMAT = "com.oplus.mydevices.domain.entities.plugin.ParamFormat"
+    private const val PKG_COUI_DIALOG = "com.coui.appcompat.dialog"
 
     const val API_CARD_CAPABILITY = "com.oplus.mydevices.domain.ports.plugin.ICardCapabilityProvider"
     const val API_PANEL_STATUS = "com.oplus.mydevices.domain.ports.plugin.IPanelDeviceStatusProducer"
@@ -282,22 +309,29 @@ internal object MyDevicesSymbolResolver {
         var pluginGet4: MethodDescriptor? = null
         var pluginGetAll: MethodDescriptor? = null
         var kClassQualifiedName: MethodDescriptor? = null
+        var detailScan = DetailPanelScanResult()
 
         if (apkPath.isNullOrBlank()) {
             states[MyDevicesSymbols.KEY_PLUGIN_GET3] = HookPointState.ERROR
+            states[MyDevicesSymbols.KEY_DETAIL_PANEL_HOST] = HookPointState.ERROR
             errors += "dexkit: host APK path empty"
         } else {
-            val scanResult = DexKitRunner.withBridge(module, apkPath) { bridge ->
-                scanPluginManager(bridge, classLoader, states, errors)
+            val combined = DexKitRunner.withBridge(module, apkPath) { bridge ->
+                val pm = scanPluginManager(bridge, classLoader, states, errors)
+                val dp = scanDetailPanel(bridge, classLoader, states, errors)
+                pm to dp
             }
-            if (scanResult == null) {
+            if (combined == null) {
                 states[MyDevicesSymbols.KEY_PLUGIN_GET3] = HookPointState.ERROR
+                states[MyDevicesSymbols.KEY_DETAIL_PANEL_HOST] = HookPointState.ERROR
                 errors += "dexkit: bridge initialization failed"
             } else {
-                pluginGet3 = scanResult.get3
-                pluginGet4 = scanResult.get4
-                pluginGetAll = scanResult.getAll
-                kClassQualifiedName = scanResult.kClassQualifiedName
+                val (pm, dp) = combined
+                pluginGet3 = pm.get3
+                pluginGet4 = pm.get4
+                pluginGetAll = pm.getAll
+                kClassQualifiedName = pm.kClassQualifiedName
+                detailScan = dp
             }
         }
 
@@ -330,10 +364,53 @@ internal object MyDevicesSymbolResolver {
             discoverAdapterOnBind = discoverBind,
             discoverAdapterGetItem = discoverGetItem,
             discoverUiItemStatsField = discoverStatsField,
+            panelResolveProvider = detailScan.panelResolveProvider,
+            panelCheckBtPerms = detailScan.panelCheckBtPerms,
+            panelProviderCreateFragment = detailScan.panelProviderCreateFragment,
+            quickCardBuildDetailUri = detailScan.quickCardBuildDetailUri,
+            clickEventBuildDetailPanel = detailScan.clickEventBuildDetailPanel,
+            prefOnCreatePrefs = detailScan.prefOnCreatePrefs,
+            prefGetPreferenceManager = detailScan.prefGetPreferenceManager,
+            prefSetPreferenceScreen = detailScan.prefSetPreferenceScreen,
+            prefAttachToHierarchy = detailScan.prefAttachToHierarchy,
+            prefGroupAdd = detailScan.prefGroupAdd,
+            prefSetKey = detailScan.prefSetKey,
+            prefGetKey = detailScan.prefGetKey,
+            prefSetTitle = detailScan.prefSetTitle,
+            prefSetSummary = detailScan.prefSetSummary,
+            prefSetEnabled = detailScan.prefSetEnabled,
+            prefSetOnChangeListener = detailScan.prefSetOnChangeListener,
+            prefSetOnClickListener = detailScan.prefSetOnClickListener,
+            twoStateSetChecked = detailScan.twoStateSetChecked,
+            couiPrefOnBindViewHolder = detailScan.couiPrefOnBindViewHolder,
+            couiDialogSetMessage = detailScan.couiDialogSetMessage,
             statusMap = states,
             scanErrors = errors,
         )
     }
+
+    private data class DetailPanelScanResult(
+        val panelResolveProvider: MethodDescriptor? = null,
+        val panelCheckBtPerms: MethodDescriptor? = null,
+        val panelProviderCreateFragment: MethodDescriptor? = null,
+        val quickCardBuildDetailUri: MethodDescriptor? = null,
+        val clickEventBuildDetailPanel: MethodDescriptor? = null,
+        val prefOnCreatePrefs: MethodDescriptor? = null,
+        val prefGetPreferenceManager: MethodDescriptor? = null,
+        val prefSetPreferenceScreen: MethodDescriptor? = null,
+        val prefAttachToHierarchy: MethodDescriptor? = null,
+        val prefGroupAdd: MethodDescriptor? = null,
+        val prefSetKey: MethodDescriptor? = null,
+        val prefGetKey: MethodDescriptor? = null,
+        val prefSetTitle: MethodDescriptor? = null,
+        val prefSetSummary: MethodDescriptor? = null,
+        val prefSetEnabled: MethodDescriptor? = null,
+        val prefSetOnChangeListener: MethodDescriptor? = null,
+        val prefSetOnClickListener: MethodDescriptor? = null,
+        val twoStateSetChecked: MethodDescriptor? = null,
+        val couiPrefOnBindViewHolder: MethodDescriptor? = null,
+        val couiDialogSetMessage: MethodDescriptor? = null,
+    )
 
     private data class PluginScanResult(
         val get3: MethodDescriptor?,
@@ -516,6 +593,289 @@ internal object MyDevicesSymbolResolver {
             }.getOrDefault(false)
         }
         return if (matched.size == 1) MethodDescriptor.of(matched.first()) else null
+    }
+
+    private fun scanDetailPanel(
+        bridge: DexKitBridge,
+        classLoader: ClassLoader,
+        states: MutableMap<String, HookPointState>,
+        errors: MutableList<String>,
+    ): DetailPanelScanResult {
+        val pluginBaseFragCls = loadOrNull(classLoader, CLS_PLUGIN_BASE_FRAGMENT)
+        val prefCls = loadOrNull(classLoader, CLS_PREF)
+        val prefGroupCls = loadOrNull(classLoader, CLS_PREF_GROUP)
+        val prefScreenCls = loadOrNull(classLoader, CLS_PREF_SCREEN)
+
+        val panelResolveProvider = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(CLS_PLUGIN_PANEL_HOST)
+                    usingStrings("resolvePanelProvider: PluginManager missing")
+                    paramTypes()
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.onFailure {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_PANEL_HOST}: resolveProvider scan failed (${it.message})"
+        }.getOrNull()
+
+        val panelCheckBtPerms = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(CLS_PLUGIN_PANEL_HOST)
+                    paramTypes()
+                    returnType("boolean")
+                    addInvoke {
+                        usingStrings("android.permission.BLUETOOTH_CONNECT")
+                        paramTypes()
+                        returnType("boolean")
+                    }
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.onFailure {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_PANEL_HOST}: btPerm scan failed (${it.message})"
+        }.getOrNull()
+
+        val panelProviderCreateFrag = if (panelResolveProvider != null && pluginBaseFragCls != null &&
+            panelResolveProvider.returnType.isInterface
+        ) {
+            panelResolveProvider.returnType.declaredMethods.singleOrNull { m ->
+                m.parameterCount == 0 && m.returnType == pluginBaseFragCls
+            }
+        } else {
+            null
+        }
+
+        if (panelResolveProvider != null && panelCheckBtPerms != null && panelProviderCreateFrag != null) {
+            states[MyDevicesSymbols.KEY_DETAIL_PANEL_HOST] = HookPointState.FOUND
+        } else {
+            states[MyDevicesSymbols.KEY_DETAIL_PANEL_HOST] = HookPointState.MISSING
+            errors += "${MyDevicesSymbols.KEY_DETAIL_PANEL_HOST}: panel host methods unresolved"
+        }
+
+        val quickCardUriMethod = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(CLS_QUICK_CARD_CONVERTER)
+                    usingStrings(MyDevicesContract.ACTION_HOST_DETAIL_PANEL)
+                    paramTypes(CLS_IDEVICE)
+                    returnType("java.lang.String")
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.onFailure {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_QUICK_CARD}: quick card scan failed (${it.message})"
+        }.getOrNull()
+        states[MyDevicesSymbols.KEY_DETAIL_QUICK_CARD] =
+            if (quickCardUriMethod != null) HookPointState.FOUND else HookPointState.MISSING
+
+        val clickEventBuildDetailPanel = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass {
+                        addInterface(CLS_CLICK_EVENT_PRODUCER)
+                    }
+                    name("buildDetailPanelClickEvent")
+                    paramTypes(CLS_IDEVICE)
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.onFailure {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_CLICK_EVENT}: click event scan failed (${it.message})"
+        }.getOrNull()
+        states[MyDevicesSymbols.KEY_DETAIL_CLICK_EVENT] =
+            if (clickEventBuildDetailPanel != null) HookPointState.FOUND else HookPointState.MISSING
+
+        val couiPrefFragCls = runCatching {
+            bridge.findClass {
+                matcher {
+                    usingStrings("androidx.preference.PreferenceFragment.DIALOG")
+                    methods {
+                        add {
+                            name("setEnableCOUIPreferenceDivider")
+                            paramTypes("boolean")
+                        }
+                    }
+                }
+            }.mapNotNull { loadOrNull(classLoader, it.name) }.singleOrNull()
+        }.onFailure {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_PREFERENCES}: couiPrefFragment scan failed (${it.message})"
+        }.getOrNull()
+
+        val prefOnCreatePrefs = couiPrefFragCls?.findMethodExact(
+            "onCreatePreferences",
+            null,
+            Bundle::class.java,
+            String::class.java,
+        )
+        val prefGetPrefManager = couiPrefFragCls?.superclass?.declaredMethods?.singleOrNull { m ->
+            m.name == "getPreferenceManager" && m.parameterCount == 0
+        }
+        val prefSetPrefScreen = prefScreenCls?.let { screenCls ->
+            couiPrefFragCls?.findMethodExact("setPreferenceScreen", null, screenCls)
+                ?: couiPrefFragCls?.superclass?.findMethodExact("setPreferenceScreen", null, screenCls)
+        }
+        val prefMgrCls = prefGetPrefManager?.returnType
+        val prefAttachToHierarchy = if (prefCls != null && prefMgrCls != null) {
+            prefCls.declaredMethods.singleOrNull { m ->
+                m.returnType == Void.TYPE && m.parameterCount == 1 && m.parameterTypes[0] == prefMgrCls
+            }
+        } else {
+            null
+        }
+        val prefGroupAdd = if (prefGroupCls != null && prefCls != null) {
+            prefGroupCls.declaredMethods.singleOrNull { m ->
+                m.returnType == Void.TYPE && m.parameterCount == 1 && m.parameterTypes[0] == prefCls
+            }
+        } else {
+            null
+        }
+        val prefSetKey = prefCls?.declaredMethods?.singleOrNull { m ->
+            m.returnType == Void.TYPE && m.parameterCount == 1 && m.parameterTypes[0] == String::class.java
+        }
+        val prefSetSummary = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(CLS_PREF)
+                    usingStrings("Preference already has a SummaryProvider set.")
+                    paramTypes("java.lang.CharSequence")
+                    returnType("void")
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.getOrNull()
+        val prefSetTitle = prefCls?.declaredMethods?.singleOrNull { m ->
+            m.returnType == Void.TYPE &&
+                m.parameterCount == 1 &&
+                m.parameterTypes[0] == CharSequence::class.java &&
+                m != prefSetSummary
+        }
+        val prefSetEnabled = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(CLS_PREF)
+                    paramTypes("boolean")
+                    returnType("void")
+                    addInvoke {
+                        declaredClass(CLS_PREF)
+                        paramTypes()
+                        returnType("boolean")
+                    }
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.getOrNull()
+        val prefSetOnChange = prefCls?.declaredMethods?.singleOrNull { m ->
+            val sam = if (m.returnType == Void.TYPE && m.parameterCount == 1 && m.parameterTypes[0].isInterface) {
+                m.parameterTypes[0].declaredMethods.singleOrNull()
+            } else {
+                null
+            }
+            sam != null &&
+                sam.returnType == java.lang.Boolean.TYPE &&
+                sam.parameterCount == 2 &&
+                sam.parameterTypes[0] == prefCls
+        }
+        val prefSetOnClick = prefCls?.declaredMethods?.singleOrNull { m ->
+            val sam = if (m.returnType == Void.TYPE && m.parameterCount == 1 && m.parameterTypes[0].isInterface) {
+                m.parameterTypes[0].declaredMethods.singleOrNull()
+            } else {
+                null
+            }
+            sam != null &&
+                sam.returnType == java.lang.Boolean.TYPE &&
+                sam.parameterCount == 1 &&
+                sam.parameterTypes[0] == prefCls
+        }
+        val twoStateSetChecked = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass(CLS_TWO_STATE_PREF)
+                    paramTypes("boolean")
+                    returnType("void")
+                    addInvoke {
+                        declaredClass(CLS_PREF)
+                    }
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }.singleOrNull()
+        }.getOrNull()
+
+        val couiPrefCls = loadOrNull(classLoader, CLS_COUI_PREF)
+        val couiPrefOnBindViewHolder = couiPrefCls?.declaredMethods?.singleOrNull { m ->
+            m.returnType == Void.TYPE &&
+                m.parameterCount == 1 &&
+                findFieldInHierarchy(m.parameterTypes[0], "itemView")?.type == View::class.java
+        }
+
+        val couiDialogSetMessage = runCatching {
+            bridge.findMethod {
+                matcher {
+                    declaredClass {
+                        className(PKG_COUI_DIALOG, StringMatchType.StartsWith)
+                    }
+                    name("setMessage")
+                    paramTypes("java.lang.CharSequence")
+                }
+            }.mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }
+                .filter { m ->
+                    val cls = m.declaringClass
+                    findConstructorWithParams(cls, Context::class.java) != null &&
+                        cls.findMethodInHierarchy("setTitle", CharSequence::class.java) != null &&
+                        cls.findMethodInHierarchy(
+                            "setPositiveButton",
+                            CharSequence::class.java,
+                            DialogInterface.OnClickListener::class.java,
+                        ) != null &&
+                        cls.findMethodInHierarchy(
+                            "setNegativeButton",
+                            CharSequence::class.java,
+                            DialogInterface.OnClickListener::class.java,
+                        ) != null &&
+                        cls.findMethodInHierarchy("show") != null
+                }
+                .singleOrNull()
+        }.onFailure {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_PREFERENCES}: coui dialog scan failed (${it.message})"
+        }.getOrNull()
+
+        val allPrefReady = prefOnCreatePrefs != null &&
+            prefGetPrefManager != null &&
+            prefSetPrefScreen != null &&
+            prefAttachToHierarchy != null &&
+            prefGroupAdd != null &&
+            prefSetKey != null &&
+            prefSetTitle != null &&
+            prefSetSummary != null &&
+            prefSetEnabled != null &&
+            prefSetOnChange != null &&
+            prefSetOnClick != null &&
+            twoStateSetChecked != null &&
+            couiPrefOnBindViewHolder != null &&
+            couiDialogSetMessage != null
+
+        states[MyDevicesSymbols.KEY_DETAIL_PREFERENCES] =
+            if (allPrefReady) HookPointState.FOUND else HookPointState.MISSING
+        if (!allPrefReady) {
+            errors += "${MyDevicesSymbols.KEY_DETAIL_PREFERENCES}: preference/dialog handles incomplete"
+        }
+
+        return DetailPanelScanResult(
+            panelResolveProvider = panelResolveProvider?.let { MethodDescriptor.of(it) },
+            panelCheckBtPerms = panelCheckBtPerms?.let { MethodDescriptor.of(it) },
+            panelProviderCreateFragment = panelProviderCreateFrag?.let { MethodDescriptor.of(it) },
+            quickCardBuildDetailUri = quickCardUriMethod?.let { MethodDescriptor.of(it) },
+            clickEventBuildDetailPanel = clickEventBuildDetailPanel?.let { MethodDescriptor.of(it) },
+            prefOnCreatePrefs = prefOnCreatePrefs?.let { MethodDescriptor.of(it) },
+            prefGetPreferenceManager = prefGetPrefManager?.let { MethodDescriptor.of(it) },
+            prefSetPreferenceScreen = prefSetPrefScreen?.let { MethodDescriptor.of(it) },
+            prefAttachToHierarchy = prefAttachToHierarchy?.let { MethodDescriptor.of(it) },
+            prefGroupAdd = prefGroupAdd?.let { MethodDescriptor.of(it) },
+            prefSetKey = prefSetKey?.let { MethodDescriptor.of(it) },
+            prefGetKey = null,
+            prefSetTitle = prefSetTitle?.let { MethodDescriptor.of(it) },
+            prefSetSummary = prefSetSummary?.let { MethodDescriptor.of(it) },
+            prefSetEnabled = prefSetEnabled?.let { MethodDescriptor.of(it) },
+            prefSetOnChangeListener = prefSetOnChange?.let { MethodDescriptor.of(it) },
+            prefSetOnClickListener = prefSetOnClick?.let { MethodDescriptor.of(it) },
+            twoStateSetChecked = twoStateSetChecked?.let { MethodDescriptor.of(it) },
+            couiPrefOnBindViewHolder = couiPrefOnBindViewHolder?.let { MethodDescriptor.of(it) },
+            couiDialogSetMessage = couiDialogSetMessage?.let { MethodDescriptor.of(it) },
+        )
     }
 
     private fun restoreAndBuildHandles(
@@ -741,6 +1101,226 @@ internal object MyDevicesSymbolResolver {
             deviceSecondaryTypeGetter = deviceSecondaryTypeGetter,
             pluginInterfaces = pluginInterfaces,
             drawables = drawables,
+            detailPanelHandles = restoreDetailPanelHandles(classLoader, symbols),
+        )
+    }
+
+    private fun restoreDetailPanelHandles(
+        classLoader: ClassLoader,
+        symbols: MyDevicesSymbols,
+    ): DetailPanelHandles? {
+        if (!symbols.canDetailPanelHook) return null
+
+        val panelResolveProvider = symbols.panelResolveProvider?.restore(classLoader) ?: return null
+        val panelCheckBtPerms = symbols.panelCheckBtPerms?.restore(classLoader) ?: return null
+        val panelProviderCreateFragment = symbols.panelProviderCreateFragment?.restore(classLoader) ?: return null
+        val panelProviderInterface = panelResolveProvider.returnType
+        if (!panelProviderInterface.isInterface) return null
+
+        val quickCardBuildDetailUri = symbols.quickCardBuildDetailUri?.restore(classLoader)
+        val clickEventBuildDetailPanel = symbols.clickEventBuildDetailPanel?.restore(classLoader)
+        val paramFormatCls = loadOrNull(classLoader, CLS_PARAM_FORMAT)
+        val paramFormatString = paramFormatCls?.let { enumConstant(it, "STRING") }
+        val clickParamCtor = if (paramFormatCls != null) {
+            loadOrNull(classLoader, CLS_CLICK_PARAM)?.let {
+                findConstructorWithParams(it, String::class.java, String::class.java, paramFormatCls)
+            }
+        } else {
+            null
+        }
+        val clickEventCtor = loadOrNull(classLoader, CLS_CLICK_EVENT)?.let {
+            findConstructorWithParams(
+                it,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Integer.TYPE,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                List::class.java,
+            )
+        }
+
+        val pluginBaseFragCls = loadOrNull(classLoader, CLS_PLUGIN_BASE_FRAGMENT) ?: return null
+        val pluginBaseFragCtor = findConstructorWithParams(pluginBaseFragCls) ?: return null
+        val pluginFragInitView = pluginBaseFragCls.findMethodExact("initView", null, View::class.java) ?: return null
+        val pluginFragCreateLinksPref =
+            pluginBaseFragCls.findMethodExact("createLinksPreferenceFragment", null) ?: return null
+        val pluginFragOnRemoveClick = pluginBaseFragCls.findMethodExact("onToolbarRemoveClick", null) ?: return null
+        val pluginFragOnDestroyView = pluginBaseFragCls.findMethodExact("onDestroyView", null) ?: return null
+        val pluginFragGetStateContainer =
+            pluginBaseFragCls.findMethodExact("getDeviceStateContainer", FrameLayout::class.java) ?: return null
+        val pluginFragGetIconView =
+            pluginBaseFragCls.findMethodExact("getDeviceIconView", android.widget.ImageView::class.java)
+                ?: return null
+        val pluginFragGetLinksContainer =
+            pluginBaseFragCls.findMethodExact("getLinksPreferenceContainer", null) ?: return null
+        val pluginFragGetConnectStripLayout =
+            pluginBaseFragCls.findMethodExact("getConnectStripLayout", FrameLayout::class.java) ?: return null
+        val pluginFragSetConnectStripVisible = pluginBaseFragCls.findMethodExact(
+            "setConnectStripVisible",
+            null,
+            java.lang.Boolean.TYPE,
+        ) ?: return null
+        val pluginFragDismissPanel = pluginBaseFragCls.findMethodExact("dismissPanel", null) ?: return null
+
+        val fragCls = loadOrNull(classLoader, "androidx.fragment.app.Fragment") ?: return null
+        val fragGetArguments = fragCls.findMethodExact("getArguments", Bundle::class.java) ?: return null
+        val fragSetArguments = fragCls.findMethodExact("setArguments", null, Bundle::class.java) ?: return null
+        val fragGetParentFragment = fragCls.findMethodExact("getParentFragment", fragCls) ?: return null
+        val fragRequireContext = fragCls.findMethodExact("requireContext", Context::class.java) ?: return null
+        val fragRequireActivity = fragCls.findMethodExact("requireActivity", null) ?: return null
+
+        val prefOnCreatePrefs = symbols.prefOnCreatePrefs?.restore(classLoader) ?: return null
+        val couiPrefFragmentCls = prefOnCreatePrefs.declaringClass
+        val couiPrefFragmentCtor = findConstructorWithParams(couiPrefFragmentCls) ?: return null
+        val prefOnCreateView = couiPrefFragmentCls.findMethodExact(
+            "onCreateView",
+            View::class.java,
+            LayoutInflater::class.java,
+            ViewGroup::class.java,
+            Bundle::class.java,
+        ) ?: return null
+        val prefGetListView = couiPrefFragmentCls.superclass?.findMethodExact("getListView", null) ?: return null
+        val couiPanelLinearLayoutMgrCtor = loadOrNull(
+            classLoader,
+            "androidx.recyclerview.widget.COUIPanelPreferenceLinearLayoutManager",
+        )?.let { findConstructorWithParams(it, Context::class.java) }
+        val rvCls = loadOrNull(classLoader, "androidx.recyclerview.widget.RecyclerView")
+        val rvSetLayoutManager = rvCls?.declaredMethods?.singleOrNull {
+            it.name == "setLayoutManager" && it.parameterCount == 1
+        }?.apply { isAccessible = true }
+        val rvSetItemAnimator = rvCls?.declaredMethods?.singleOrNull {
+            it.name == "setItemAnimator" && it.parameterCount == 1
+        }?.apply { isAccessible = true }
+        val prefGetPreferenceManager = symbols.prefGetPreferenceManager?.restore(classLoader) ?: return null
+        val prefSetPreferenceScreen = symbols.prefSetPreferenceScreen?.restore(classLoader) ?: return null
+
+        val prefScreenCls = loadOrNull(classLoader, CLS_PREF_SCREEN) ?: return null
+        val prefScreenCtor = findConstructorWithParams(prefScreenCls, Context::class.java, AttributeSet::class.java)
+            ?: return null
+        val prefAttachToHierarchy = symbols.prefAttachToHierarchy?.restore(classLoader) ?: return null
+        val prefGroupAdd = symbols.prefGroupAdd?.restore(classLoader) ?: return null
+        val prefSetKey = symbols.prefSetKey?.restore(classLoader) ?: return null
+        val prefGetKey = symbols.prefGetKey?.restore(classLoader)
+        val prefSetTitle = symbols.prefSetTitle?.restore(classLoader) ?: return null
+        val prefSetSummary = symbols.prefSetSummary?.restore(classLoader) ?: return null
+        val prefSetEnabled = symbols.prefSetEnabled?.restore(classLoader) ?: return null
+        val prefSetOnChange = symbols.prefSetOnChangeListener?.restore(classLoader) ?: return null
+        val prefChangeListenerIface = prefSetOnChange.parameterTypes.firstOrNull()?.takeIf { it.isInterface }
+            ?: return null
+        val prefChangeMethodName = prefChangeListenerIface.declaredMethods.singleOrNull()?.name ?: return null
+
+        val prefSetOnClick = symbols.prefSetOnClickListener?.restore(classLoader) ?: return null
+        val prefClickListenerIface = prefSetOnClick.parameterTypes.firstOrNull()?.takeIf { it.isInterface }
+            ?: return null
+        val prefClickMethodName = prefClickListenerIface.declaredMethods.singleOrNull()?.name ?: return null
+
+        val twoStateSetChecked = symbols.twoStateSetChecked?.restore(classLoader) ?: return null
+
+        val couiPrefCatCtor = loadOrNull(classLoader, CLS_COUI_PREF_CATEGORY)
+            ?.let { findConstructorWithParams(it, Context::class.java, AttributeSet::class.java) }
+            ?: return null
+        val couiSwitchPrefCtor = loadOrNull(classLoader, CLS_COUI_SWITCH_PREF)
+            ?.let { findConstructorWithParams(it, Context::class.java) }
+            ?: return null
+        val couiJumpPrefCtor = loadOrNull(classLoader, CLS_COUI_JUMP_PREF)
+            ?.let { findConstructorWithParams(it, Context::class.java) }
+            ?: return null
+        val couiMarkPrefCtor = loadOrNull(classLoader, CLS_COUI_MARK_PREF)
+            ?.let { findConstructorWithParams(it, Context::class.java) }
+            ?: return null
+        val couiPrefCtor = loadOrNull(classLoader, CLS_COUI_PREF)
+            ?.let { findConstructorWithParams(it, Context::class.java) }
+            ?: return null
+        val couiPrefOnBindViewHolder = symbols.couiPrefOnBindViewHolder?.restore(classLoader) ?: return null
+        val rvHolderItemViewField = couiPrefOnBindViewHolder.parameterTypes.firstOrNull()
+            ?.let { findFieldInHierarchy(it, "itemView") }
+            ?: return null
+
+        val couiDialogSetMessage = symbols.couiDialogSetMessage?.restore(classLoader) ?: return null
+        val couiDialogCls = couiDialogSetMessage.declaringClass
+        val couiDialogBuilderCtor = findConstructorWithParams(couiDialogCls, Context::class.java) ?: return null
+        val couiDialogSetTitle = couiDialogCls.findMethodInHierarchy("setTitle", CharSequence::class.java)
+            ?: return null
+        val couiDialogSetPositiveButton = couiDialogCls.findMethodInHierarchy(
+            "setPositiveButton",
+            CharSequence::class.java,
+            DialogInterface.OnClickListener::class.java,
+        ) ?: return null
+        val couiDialogSetNegativeButton = couiDialogCls.findMethodInHierarchy(
+            "setNegativeButton",
+            CharSequence::class.java,
+            DialogInterface.OnClickListener::class.java,
+        ) ?: return null
+        val couiDialogShow = couiDialogCls.findMethodInHierarchy("show") ?: return null
+
+        return DetailPanelHandles(
+            panelResolveProvider = panelResolveProvider,
+            panelCheckBtPerms = panelCheckBtPerms,
+            panelProviderInterface = panelProviderInterface,
+            panelProviderCreateFragment = panelProviderCreateFragment,
+            quickCardBuildDetailUri = quickCardBuildDetailUri,
+            clickEventBuildDetailPanel = clickEventBuildDetailPanel,
+            clickEventCtor = clickEventCtor,
+            clickParamCtor = clickParamCtor,
+            paramFormatString = paramFormatString,
+            pluginBaseFragmentClass = pluginBaseFragCls,
+            pluginBaseFragmentCtor = pluginBaseFragCtor,
+            pluginFragInitView = pluginFragInitView,
+            pluginFragCreateLinksPref = pluginFragCreateLinksPref,
+            pluginFragOnRemoveClick = pluginFragOnRemoveClick,
+            pluginFragOnDestroyView = pluginFragOnDestroyView,
+            pluginFragGetStateContainer = pluginFragGetStateContainer,
+            pluginFragGetIconView = pluginFragGetIconView,
+            pluginFragGetLinksContainer = pluginFragGetLinksContainer,
+            pluginFragGetConnectStripLayout = pluginFragGetConnectStripLayout,
+            pluginFragSetConnectStripVisible = pluginFragSetConnectStripVisible,
+            pluginFragDismissPanel = pluginFragDismissPanel,
+            fragGetArguments = fragGetArguments,
+            fragSetArguments = fragSetArguments,
+            fragGetParentFragment = fragGetParentFragment,
+            fragRequireContext = fragRequireContext,
+            fragRequireActivity = fragRequireActivity,
+            couiPrefFragmentClass = couiPrefFragmentCls,
+            couiPrefFragmentCtor = couiPrefFragmentCtor,
+            prefOnCreatePrefs = prefOnCreatePrefs,
+            prefOnCreateView = prefOnCreateView,
+            prefGetListView = prefGetListView,
+            couiPanelLinearLayoutMgrCtor = couiPanelLinearLayoutMgrCtor,
+            rvSetLayoutManager = rvSetLayoutManager,
+            rvSetItemAnimator = rvSetItemAnimator,
+            prefGetPreferenceManager = prefGetPreferenceManager,
+            prefSetPreferenceScreen = prefSetPreferenceScreen,
+            prefScreenCtor = prefScreenCtor,
+            prefAttachToHierarchy = prefAttachToHierarchy,
+            prefGroupAdd = prefGroupAdd,
+            prefSetKey = prefSetKey,
+            prefGetKey = prefGetKey,
+            prefSetTitle = prefSetTitle,
+            prefSetSummary = prefSetSummary,
+            prefSetEnabled = prefSetEnabled,
+            prefSetOnChangeListener = prefSetOnChange,
+            prefChangeListenerInterface = prefChangeListenerIface,
+            prefChangeListenerMethodName = prefChangeMethodName,
+            prefSetOnClickListener = prefSetOnClick,
+            prefClickListenerInterface = prefClickListenerIface,
+            prefClickListenerMethodName = prefClickMethodName,
+            twoStateSetChecked = twoStateSetChecked,
+            couiPrefCatCtor = couiPrefCatCtor,
+            couiSwitchPrefCtor = couiSwitchPrefCtor,
+            couiJumpPrefCtor = couiJumpPrefCtor,
+            couiMarkPrefCtor = couiMarkPrefCtor,
+            couiPrefCtor = couiPrefCtor,
+            couiPrefOnBindViewHolder = couiPrefOnBindViewHolder,
+            rvHolderItemViewField = rvHolderItemViewField,
+            couiDialogBuilderCtor = couiDialogBuilderCtor,
+            couiDialogSetTitle = couiDialogSetTitle,
+            couiDialogSetMessage = couiDialogSetMessage,
+            couiDialogSetPositiveButton = couiDialogSetPositiveButton,
+            couiDialogSetNegativeButton = couiDialogSetNegativeButton,
+            couiDialogShow = couiDialogShow,
         )
     }
 
@@ -771,6 +1351,33 @@ internal object MyDevicesSymbolResolver {
                 p[10] == java.lang.Boolean.TYPE &&
                 p[28] == List::class.java
         }?.apply { isAccessible = true }
+
+    private fun findFieldInHierarchy(clazz: Class<*>, name: String): Field? {
+        var cur: Class<*>? = clazz
+        while (cur != null && cur != Any::class.java) {
+            runCatching { cur.getDeclaredField(name) }.getOrNull()?.let { f ->
+                f.isAccessible = true
+                return f
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun Class<*>.findMethodInHierarchy(
+        name: String,
+        vararg params: Class<*>,
+    ): Method? {
+        var cur: Class<*>? = this
+        while (cur != null && cur != Any::class.java) {
+            runCatching { cur.getDeclaredMethod(name, *params) }.getOrNull()?.let { m ->
+                m.isAccessible = true
+                return m
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
 
     private fun Class<*>.findMethodExact(
         name: String,

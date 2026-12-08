@@ -701,6 +701,9 @@
     <string name="system_framework_intent_section">Intent 解析</string>
     <string name="system_framework_intent_align_title">链接解析对齐（扫一扫/流体云）</string>
     <string name="system_framework_intent_align_summary">仅对 OPPO 扫一扫和流体云生效：忽略其硬编码目标，按默认应用、声明支持的应用、默认浏览器的顺序重新解析</string>
+    <string name="system_framework_mydevices_section">设备空间</string>
+    <string name="system_framework_mydevices_hans_bypass_title">放行后台设备控制服务绑定</string>
+    <string name="system_framework_mydevices_hans_bypass_summary">允许 realOS 与设备空间在后台绑定 ControlsProviderService，绕过 Hans 墓碑服务代理拦截</string>
 
     <!-- SystemUI navigation detail page -->
     <string name="system_nav_section_title">系统导航方式</string>
@@ -853,27 +856,9 @@
     <string name="mydevices_app_name">设备空间</string>
     <string name="mydevices_restart_action">重启设备空间</string>
     <string name="restart_success_my_devices">已重启设备空间</string>
-    <string name="mydevices_section_master">接入与网络</string>
-    <string name="mydevices_master_footer">仅投影勾选的实体。</string>
-    <string name="mydevices_lan_cleartext_title">允许局域网 HTTP / WS（临时）</string>
-    <string name="mydevices_lan_cleartext_summary">仅对局域网地址放行明文 http:// 与 ws://</string>
-    <string name="mydevices_section_server">Home Assistant 服务器</string>
-    <string name="mydevices_server_url_title">服务器地址</string>
-    <string name="mydevices_server_url_placeholder">http://192.168.1.100:8123</string>
-    <string name="mydevices_token_title">长期访问令牌</string>
-    <string name="mydevices_token_placeholder">粘贴 Home Assistant Access Token</string>
-    <string name="mydevices_not_configured">未配置</string>
-    <string name="mydevices_test_connect_title">测试连接并刷新实体</string>
-    <string name="mydevices_status_idle">未连接</string>
-    <string name="mydevices_status_connecting">连接中…</string>
-    <string name="mydevices_status_connected">已连接</string>
-    <string name="mydevices_status_connected_ver">已连接 (%1$s)</string>
-    <string name="mydevices_status_auth_error">令牌鉴权失败</string>
-    <string name="mydevices_status_cleartext_blocked">HTTP/WS 已拦截（请开启局域网开关或改用 HTTPS）</string>
-    <string name="mydevices_status_network_error">连接失败</string>
-    <string name="mydevices_section_entities">投影设备实体</string>
-    <string name="mydevices_entities_count">已选 %1$d / %2$d</string>
-    <string name="mydevices_entities_empty">请先测试连接以加载实体</string>
+    <string name="mydevices_section_master">设备控制接入</string>
+    <string name="mydevices_master_footer">仅投影勾选的设备至设备空间。</string>
+    <string name="mydevices_device_related_count">含 %1$d 项附属控制</string>
     <string name="mydevices_filter_all">全部</string>
     <string name="mydevices_domain_light">灯光</string>
     <string name="mydevices_domain_switch">开关</string>
@@ -906,6 +891,13 @@
     <string name="mydevices_panel_unlock_confirm_msg">请确认解锁该门锁。</string>
     <string name="mydevices_panel_readonly">只读传感器实体</string>
     <string name="mydevices_panel_device_unavailable">设备不可用</string>
+    <string name="mydevices_panel_device_info">设备信息</string>
+    <string name="mydevices_panel_remove_confirm_msg">是否从设备空间移除 %1$s？</string>
+    <string name="mydevices_panel_remove_action">移除设备</string>
+    <string name="mydevices_panel_action_failed">控制指令发送失败</string>
+    <string name="mydevices_panel_more_controls">更多控制</string>
+    <string name="mydevices_panel_device_status">设备状态</string>
+    <string name="mydevices_panel_open_in_app">在 %1$s 中打开</string>
     <string name="mydevices_mode_cool">制冷</string>
     <string name="mydevices_mode_heat">制热</string>
     <string name="mydevices_mode_auto">自动</string>
@@ -913,14 +905,12 @@
     <string name="mydevices_mode_dry">除湿</string>
     <string name="mydevices_mode_off">关闭</string>
     <string name="mydevices_system_controls_title">开放系统设备控制接口</string>
-    <string name="mydevices_device_space_controls_title">注入 Home Assistant 提供方</string>
+    <string name="mydevices_device_space_controls_title">注入第三方设备控制提供方</string>
     <string name="mydevices_device_space_controls_summary">在选择设备类型页列出</string>
     <string name="mydevices_controls_picker_loading">正在加载设备控件…</string>
     <string name="mydevices_controls_picker_empty">该提供方未返回可用设备</string>
     <string name="mydevices_controls_picker_save">保存选择</string>
     <string name="mydevices_controls_picker_selected_count">已选 %1$d 项</string>
-    <string name="mydevices_ha_config_title">Home Assistant</string>
-    <string name="mydevices_lan_scan_title">扫描局域网实例</string>
-    <string name="mydevices_lan_scan_scanning">正在扫描局域网…</string>
-    <string name="mydevices_lan_scan_empty">点击扫描</string>
+    <string name="mydevices_controls_expand_sub">显示全部子控制</string>
+    <string name="mydevices_controls_expand_sub_summary">展开已归并到主设备下的附属控制</string>
 </resources>

@@ -46,6 +46,7 @@ class MyDevicesBridgeProvider : ContentProvider() {
             MyDevicesContract.METHOD_GET_SNAPSHOT -> handleGetSnapshot(appContext)
             MyDevicesContract.METHOD_EXECUTE_ACTION -> handleExecuteAction(appContext, extras)
             MyDevicesContract.METHOD_UNSELECT_DEVICE -> handleUnselectDevice(appContext, extras)
+            MyDevicesContract.METHOD_OPEN_SOURCE_APP -> handleOpenSourceApp(appContext, extras)
             else -> Bundle.EMPTY
         }
     }
@@ -85,6 +86,14 @@ class MyDevicesBridgeProvider : ContentProvider() {
     private fun handleUnselectDevice(context: Context, extras: Bundle?): Bundle {
         val entityId = extras?.getString(MyDevicesContract.EXTRA_ENTITY_ID)?.trim().orEmpty()
         val ok = entityId.isNotEmpty() && MyDevicesSyncManager.unselectEntityFromHost(context, entityId)
+        return Bundle().apply {
+            putBoolean(MyDevicesContract.EXTRA_OK, ok)
+        }
+    }
+
+    private fun handleOpenSourceApp(context: Context, extras: Bundle?): Bundle {
+        val entityId = extras?.getString(MyDevicesContract.EXTRA_ENTITY_ID)?.trim().orEmpty()
+        val ok = entityId.isNotEmpty() && MyDevicesSyncManager.openSourceApp(context, entityId)
         return Bundle().apply {
             putBoolean(MyDevicesContract.EXTRA_OK, ok)
         }

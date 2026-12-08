@@ -38,6 +38,26 @@ internal data class MyDevicesSymbols(
     val discoverAdapterOnBind: MethodDescriptor? = null,
     val discoverAdapterGetItem: MethodDescriptor? = null,
     val discoverUiItemStatsField: FieldDescriptor? = null,
+    val panelResolveProvider: MethodDescriptor? = null,
+    val panelCheckBtPerms: MethodDescriptor? = null,
+    val panelProviderCreateFragment: MethodDescriptor? = null,
+    val quickCardBuildDetailUri: MethodDescriptor? = null,
+    val clickEventBuildDetailPanel: MethodDescriptor? = null,
+    val prefOnCreatePrefs: MethodDescriptor? = null,
+    val prefGetPreferenceManager: MethodDescriptor? = null,
+    val prefSetPreferenceScreen: MethodDescriptor? = null,
+    val prefAttachToHierarchy: MethodDescriptor? = null,
+    val prefGroupAdd: MethodDescriptor? = null,
+    val prefSetKey: MethodDescriptor? = null,
+    val prefGetKey: MethodDescriptor? = null,
+    val prefSetTitle: MethodDescriptor? = null,
+    val prefSetSummary: MethodDescriptor? = null,
+    val prefSetEnabled: MethodDescriptor? = null,
+    val prefSetOnChangeListener: MethodDescriptor? = null,
+    val prefSetOnClickListener: MethodDescriptor? = null,
+    val twoStateSetChecked: MethodDescriptor? = null,
+    val couiPrefOnBindViewHolder: MethodDescriptor? = null,
+    val couiDialogSetMessage: MethodDescriptor? = null,
     val statusMap: Map<String, HookPointState> = emptyMap(),
     val scanErrors: List<String> = emptyList(),
 ) {
@@ -52,6 +72,25 @@ internal data class MyDevicesSymbols(
 
     val canPluginHook: Boolean
         get() = pluginGet3 != null && kClassQualifiedName != null
+
+    val canDetailPanelHook: Boolean
+        get() = panelResolveProvider != null &&
+            panelCheckBtPerms != null &&
+            panelProviderCreateFragment != null &&
+            prefOnCreatePrefs != null &&
+            prefGetPreferenceManager != null &&
+            prefSetPreferenceScreen != null &&
+            prefAttachToHierarchy != null &&
+            prefGroupAdd != null &&
+            prefSetKey != null &&
+            prefSetTitle != null &&
+            prefSetSummary != null &&
+            prefSetEnabled != null &&
+            prefSetOnChangeListener != null &&
+            prefSetOnClickListener != null &&
+            twoStateSetChecked != null &&
+            couiPrefOnBindViewHolder != null &&
+            couiDialogSetMessage != null
 
     fun toCachePayload(fingerprint: String): AntiTearingCache.CachePayload =
         AntiTearingCache.CachePayload(
@@ -80,11 +119,31 @@ internal data class MyDevicesSymbols(
                 discoverAdapterOnBind?.let { put(CK_DISCOVER_ADAPTER_BIND, MethodSymbol(it)) }
                 discoverAdapterGetItem?.let { put(CK_DISCOVER_ADAPTER_GET_ITEM, MethodSymbol(it)) }
                 discoverUiItemStatsField?.let { put(CK_DISCOVER_UI_STATS_FIELD, FieldSymbol(it)) }
+                panelResolveProvider?.let { put(CK_PANEL_RESOLVE_PROVIDER, MethodSymbol(it)) }
+                panelCheckBtPerms?.let { put(CK_PANEL_CHECK_BT_PERMS, MethodSymbol(it)) }
+                panelProviderCreateFragment?.let { put(CK_PANEL_PROVIDER_CREATE_FRAG, MethodSymbol(it)) }
+                quickCardBuildDetailUri?.let { put(CK_QUICK_CARD_BUILD_DETAIL_URI, MethodSymbol(it)) }
+                clickEventBuildDetailPanel?.let { put(CK_CLICK_EVENT_BUILD_DETAIL_PANEL, MethodSymbol(it)) }
+                prefOnCreatePrefs?.let { put(CK_PREF_ON_CREATE_PREFS, MethodSymbol(it)) }
+                prefGetPreferenceManager?.let { put(CK_PREF_GET_PREF_MANAGER, MethodSymbol(it)) }
+                prefSetPreferenceScreen?.let { put(CK_PREF_SET_PREF_SCREEN, MethodSymbol(it)) }
+                prefAttachToHierarchy?.let { put(CK_PREF_ATTACH_TO_HIERARCHY, MethodSymbol(it)) }
+                prefGroupAdd?.let { put(CK_PREF_GROUP_ADD, MethodSymbol(it)) }
+                prefSetKey?.let { put(CK_PREF_SET_KEY, MethodSymbol(it)) }
+                prefGetKey?.let { put(CK_PREF_GET_KEY, MethodSymbol(it)) }
+                prefSetTitle?.let { put(CK_PREF_SET_TITLE, MethodSymbol(it)) }
+                prefSetSummary?.let { put(CK_PREF_SET_SUMMARY, MethodSymbol(it)) }
+                prefSetEnabled?.let { put(CK_PREF_SET_ENABLED, MethodSymbol(it)) }
+                prefSetOnChangeListener?.let { put(CK_PREF_SET_ON_CHANGE, MethodSymbol(it)) }
+                prefSetOnClickListener?.let { put(CK_PREF_SET_ON_CLICK, MethodSymbol(it)) }
+                twoStateSetChecked?.let { put(CK_TWO_STATE_SET_CHECKED, MethodSymbol(it)) }
+                couiPrefOnBindViewHolder?.let { put(CK_COUI_PREF_ON_BIND, MethodSymbol(it)) }
+                couiDialogSetMessage?.let { put(CK_COUI_DIALOG_SET_MESSAGE, MethodSymbol(it)) }
             },
         )
 
     companion object {
-        const val RULE_VERSION = 3
+        const val RULE_VERSION = 6
 
         const val KEY_APP_SUPPORT = "mydevices_app_is_support"
         const val KEY_APP_DETAIL_PANEL = "mydevices_app_is_support_detail_panel"
@@ -108,6 +167,10 @@ internal data class MyDevicesSymbols(
         const val KEY_DISCOVER_ADAPTER_BIND = "mydevices_discover_adapter_bind"
         const val KEY_MODEL_HANDLES = "mydevices_model_handles"
         const val KEY_DRAWABLE_IDS = "mydevices_drawable_ids"
+        const val KEY_DETAIL_PANEL_HOST = "mydevices_detail_panel_host"
+        const val KEY_DETAIL_QUICK_CARD = "mydevices_detail_quick_card"
+        const val KEY_DETAIL_CLICK_EVENT = "mydevices_detail_click_event"
+        const val KEY_DETAIL_PREFERENCES = "mydevices_detail_preferences"
 
         private const val CK_IS_SUPPORT = "is_support"
         private const val CK_IS_SUPPORT_DETAIL = "is_support_detail"
@@ -131,6 +194,26 @@ internal data class MyDevicesSymbols(
         private const val CK_DISCOVER_ADAPTER_BIND = "discover_adapter_bind"
         private const val CK_DISCOVER_ADAPTER_GET_ITEM = "discover_adapter_get_item"
         private const val CK_DISCOVER_UI_STATS_FIELD = "discover_ui_stats_field"
+        private const val CK_PANEL_RESOLVE_PROVIDER = "panel_resolve_provider"
+        private const val CK_PANEL_CHECK_BT_PERMS = "panel_check_bt_perms"
+        private const val CK_PANEL_PROVIDER_CREATE_FRAG = "panel_provider_create_frag"
+        private const val CK_QUICK_CARD_BUILD_DETAIL_URI = "quick_card_build_detail_uri"
+        private const val CK_CLICK_EVENT_BUILD_DETAIL_PANEL = "click_event_build_detail_panel"
+        private const val CK_PREF_ON_CREATE_PREFS = "pref_on_create_prefs"
+        private const val CK_PREF_GET_PREF_MANAGER = "pref_get_pref_manager"
+        private const val CK_PREF_SET_PREF_SCREEN = "pref_set_pref_screen"
+        private const val CK_PREF_ATTACH_TO_HIERARCHY = "pref_attach_to_hierarchy"
+        private const val CK_PREF_GROUP_ADD = "pref_group_add"
+        private const val CK_PREF_SET_KEY = "pref_set_key"
+        private const val CK_PREF_GET_KEY = "pref_get_key"
+        private const val CK_PREF_SET_TITLE = "pref_set_title"
+        private const val CK_PREF_SET_SUMMARY = "pref_set_summary"
+        private const val CK_PREF_SET_ENABLED = "pref_set_enabled"
+        private const val CK_PREF_SET_ON_CHANGE = "pref_set_on_change"
+        private const val CK_PREF_SET_ON_CLICK = "pref_set_on_click"
+        private const val CK_TWO_STATE_SET_CHECKED = "two_state_set_checked"
+        private const val CK_COUI_PREF_ON_BIND = "coui_pref_on_bind"
+        private const val CK_COUI_DIALOG_SET_MESSAGE = "coui_dialog_set_message"
 
         fun fromCachePayload(
             payload: AntiTearingCache.CachePayload,
@@ -165,6 +248,26 @@ internal data class MyDevicesSymbols(
                 discoverAdapterOnBind = method(CK_DISCOVER_ADAPTER_BIND),
                 discoverAdapterGetItem = method(CK_DISCOVER_ADAPTER_GET_ITEM),
                 discoverUiItemStatsField = field(CK_DISCOVER_UI_STATS_FIELD),
+                panelResolveProvider = method(CK_PANEL_RESOLVE_PROVIDER),
+                panelCheckBtPerms = method(CK_PANEL_CHECK_BT_PERMS),
+                panelProviderCreateFragment = method(CK_PANEL_PROVIDER_CREATE_FRAG),
+                quickCardBuildDetailUri = method(CK_QUICK_CARD_BUILD_DETAIL_URI),
+                clickEventBuildDetailPanel = method(CK_CLICK_EVENT_BUILD_DETAIL_PANEL),
+                prefOnCreatePrefs = method(CK_PREF_ON_CREATE_PREFS),
+                prefGetPreferenceManager = method(CK_PREF_GET_PREF_MANAGER),
+                prefSetPreferenceScreen = method(CK_PREF_SET_PREF_SCREEN),
+                prefAttachToHierarchy = method(CK_PREF_ATTACH_TO_HIERARCHY),
+                prefGroupAdd = method(CK_PREF_GROUP_ADD),
+                prefSetKey = method(CK_PREF_SET_KEY),
+                prefGetKey = method(CK_PREF_GET_KEY),
+                prefSetTitle = method(CK_PREF_SET_TITLE),
+                prefSetSummary = method(CK_PREF_SET_SUMMARY),
+                prefSetEnabled = method(CK_PREF_SET_ENABLED),
+                prefSetOnChangeListener = method(CK_PREF_SET_ON_CHANGE),
+                prefSetOnClickListener = method(CK_PREF_SET_ON_CLICK),
+                twoStateSetChecked = method(CK_TWO_STATE_SET_CHECKED),
+                couiPrefOnBindViewHolder = method(CK_COUI_PREF_ON_BIND),
+                couiDialogSetMessage = method(CK_COUI_DIALOG_SET_MESSAGE),
             )
         }
     }
@@ -218,6 +321,7 @@ internal data class MyDevicesHandles(
     val deviceSecondaryTypeGetter: Method?,
     val pluginInterfaces: Map<String, Class<*>>,
     val drawables: Map<String, Int>,
+    val detailPanelHandles: DetailPanelHandles? = null,
 ) {
     val modelsReady: Boolean
         get() = deviceAppCtor != null &&
@@ -241,3 +345,71 @@ internal data class MyDevicesHandles(
         const val REQUIRED_PLUGIN_INTERFACE_COUNT = 6
     }
 }
+
+/** Pre-restored handles required for native COUI PluginPanelHostActivity + PluginBaseFragment detail panel. */
+internal data class DetailPanelHandles(
+    val panelResolveProvider: Method,
+    val panelCheckBtPerms: Method,
+    val panelProviderInterface: Class<*>,
+    val panelProviderCreateFragment: Method,
+    val quickCardBuildDetailUri: Method?,
+    val clickEventBuildDetailPanel: Method?,
+    val clickEventCtor: Constructor<*>?,
+    val clickParamCtor: Constructor<*>?,
+    val paramFormatString: Any?,
+    val pluginBaseFragmentClass: Class<*>,
+    val pluginBaseFragmentCtor: Constructor<*>,
+    val pluginFragInitView: Method,
+    val pluginFragCreateLinksPref: Method,
+    val pluginFragOnRemoveClick: Method,
+    val pluginFragOnDestroyView: Method,
+    val pluginFragGetStateContainer: Method,
+    val pluginFragGetIconView: Method,
+    val pluginFragGetLinksContainer: Method,
+    val pluginFragGetConnectStripLayout: Method,
+    val pluginFragSetConnectStripVisible: Method,
+    val pluginFragDismissPanel: Method,
+    val fragGetArguments: Method,
+    val fragSetArguments: Method,
+    val fragGetParentFragment: Method,
+    val fragRequireContext: Method,
+    val fragRequireActivity: Method,
+    val couiPrefFragmentClass: Class<*>,
+    val couiPrefFragmentCtor: Constructor<*>,
+    val prefOnCreatePrefs: Method,
+    val prefOnCreateView: Method,
+    val prefGetListView: Method,
+    val couiPanelLinearLayoutMgrCtor: Constructor<*>?,
+    val rvSetLayoutManager: Method?,
+    val rvSetItemAnimator: Method?,
+    val prefGetPreferenceManager: Method,
+    val prefSetPreferenceScreen: Method,
+    val prefScreenCtor: Constructor<*>,
+    val prefAttachToHierarchy: Method,
+    val prefGroupAdd: Method,
+    val prefSetKey: Method,
+    val prefGetKey: Method?,
+    val prefSetTitle: Method,
+    val prefSetSummary: Method,
+    val prefSetEnabled: Method,
+    val prefSetOnChangeListener: Method,
+    val prefChangeListenerInterface: Class<*>,
+    val prefChangeListenerMethodName: String,
+    val prefSetOnClickListener: Method,
+    val prefClickListenerInterface: Class<*>,
+    val prefClickListenerMethodName: String,
+    val twoStateSetChecked: Method,
+    val couiPrefCatCtor: Constructor<*>,
+    val couiSwitchPrefCtor: Constructor<*>,
+    val couiJumpPrefCtor: Constructor<*>,
+    val couiMarkPrefCtor: Constructor<*>,
+    val couiPrefCtor: Constructor<*>,
+    val couiPrefOnBindViewHolder: Method,
+    val rvHolderItemViewField: Field,
+    val couiDialogBuilderCtor: Constructor<*>,
+    val couiDialogSetTitle: Method,
+    val couiDialogSetMessage: Method,
+    val couiDialogSetPositiveButton: Method,
+    val couiDialogSetNegativeButton: Method,
+    val couiDialogShow: Method,
+)
