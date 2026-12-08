@@ -59,17 +59,17 @@ object WalletSymbolResolver {
             faceViewClass = classLoader.loadClass(CLS_FACE_VIEW)
             setTitleVisibilityMethod = faceViewClass.methods.firstOrNull {
                 it.name == "setTitleVisibility" && it.parameterTypes.size == 1 &&
-                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == java.lang.Boolean::class.java)
+                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == Boolean::class.javaObjectType)
             }
             setLogoVisibilityMethod = faceViewClass.methods.firstOrNull {
                 it.name == "setLogoVisibility" && it.parameterTypes.size == 1 &&
-                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == java.lang.Boolean::class.java)
+                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == Boolean::class.javaObjectType)
             }
             setCardIconAndNameMethod = faceViewClass.methods.firstOrNull {
                 it.name == "setCardIconAndName" && it.parameterTypes.size == 4 &&
                         it.parameterTypes[0] == String::class.java &&
                         it.parameterTypes[1] == String::class.java &&
-                        (it.parameterTypes[2] == Boolean::class.javaPrimitiveType || it.parameterTypes[2] == java.lang.Boolean::class.java)
+                        (it.parameterTypes[2] == Boolean::class.javaPrimitiveType || it.parameterTypes[2] == Boolean::class.javaObjectType)
             }
             // showCardImg(url, name, ...): the only entry that passes a cover into the atomic face view
             showCardImgMethod = faceViewClass.methods.firstOrNull {
@@ -204,11 +204,11 @@ object WalletSymbolResolver {
             setNameMethod = cardThemeClass.methods.firstOrNull { it.name == "setName" && it.parameterTypes.size == 1 }
             setCardThemeIdMethod = cardThemeClass.methods.firstOrNull {
                 it.name == "setCardThemeId" && it.parameterTypes.size == 1 &&
-                        (it.parameterTypes[0] == Long::class.javaPrimitiveType || it.parameterTypes[0] == java.lang.Long::class.java)
+                        (it.parameterTypes[0] == Long::class.javaPrimitiveType || it.parameterTypes[0] == Long::class.javaObjectType)
             }
             setSelectedMethod = cardThemeClass.methods.firstOrNull {
                 it.name == "setSelected" && it.parameterTypes.size == 1 &&
-                        (it.parameterTypes[0] == Int::class.javaPrimitiveType || it.parameterTypes[0] == java.lang.Integer::class.java)
+                        (it.parameterTypes[0] == Int::class.javaPrimitiveType || it.parameterTypes[0] == Int::class.javaObjectType)
             }
         } catch (t: Throwable) {
             errors.add("Failed to resolve CardTheme: ${t.message}")
@@ -289,11 +289,11 @@ object WalletSymbolResolver {
 
             cardThemeF4Method = cardThemeActivityClass.declaredMethods.firstOrNull {
                 it.name == "f4" && it.parameterTypes.size == 1 &&
-                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == java.lang.Boolean::class.java) &&
+                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == Boolean::class.javaObjectType) &&
                         it.returnType == Void.TYPE
             } ?: cardThemeActivityClass.declaredMethods.firstOrNull {
                 it.parameterTypes.size == 1 &&
-                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == java.lang.Boolean::class.java) &&
+                        (it.parameterTypes[0] == Boolean::class.javaPrimitiveType || it.parameterTypes[0] == Boolean::class.javaObjectType) &&
                         it.returnType == Void.TYPE
             }?.also { it.isAccessible = true }
 
@@ -387,7 +387,7 @@ object WalletSymbolResolver {
             doorCardPageClass = classLoader.loadClass(CLS_DOOR_CARD_PAGE)
             doorCardPageIsInterceptMethod = doorCardPageClass.declaredMethods.firstOrNull {
                 it.name == "isInterceptShowSceneTips" &&
-                        (it.returnType == Boolean::class.javaPrimitiveType || it.returnType == java.lang.Boolean::class.java)
+                        (it.returnType == Boolean::class.javaPrimitiveType || it.returnType == Boolean::class.javaObjectType)
             }?.also { it.isAccessible = true }
         } catch (t: Throwable) {
             // DoorCardPage is an optional hook point and does not block on failure

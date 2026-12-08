@@ -139,7 +139,6 @@ internal object DarkModeStyle {
         listeners.add(onChange)
         return {
             listeners.remove(onChange)
-            Unit
         }
     }
 

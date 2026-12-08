@@ -285,9 +285,9 @@ object WalletSceneThemeHook {
         // Derives the item constructor from a real returned item instead of a fixed bean class name
         val itemCtor = resultList.firstOrNull()?.javaClass?.declaredConstructors?.firstOrNull { c ->
             c.parameterTypes.size == 3 &&
-                (c.parameterTypes[0] == Long::class.javaPrimitiveType || c.parameterTypes[0] == java.lang.Long::class.java) &&
+                (c.parameterTypes[0] == Long::class.javaPrimitiveType || c.parameterTypes[0] == Long::class.javaObjectType) &&
                 c.parameterTypes[1] == String::class.java &&
-                (c.parameterTypes[2] == Boolean::class.javaPrimitiveType || c.parameterTypes[2] == java.lang.Boolean::class.java)
+                (c.parameterTypes[2] == Boolean::class.javaPrimitiveType || c.parameterTypes[2] == Boolean::class.javaObjectType)
         }?.also { it.isAccessible = true } ?: return originResult
 
         val currentAid = extractAidFromViewModel(viewModel, symbols)

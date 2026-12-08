@@ -199,9 +199,10 @@ object ControlsProviderClient {
         if (pending != null) {
             val sent = runCatching {
                 if (Build.VERSION.SDK_INT >= 34) {
+                    // ALLOW_ALWAYS replaces the deprecated START_ALLOWED for the same intent.
                     val opts = ActivityOptions.makeBasic()
                         .setPendingIntentBackgroundActivityStartMode(
-                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS,
                         )
                     pending.send(context, 0, null, null, null, null, opts.toBundle())
                 } else {
@@ -407,7 +408,7 @@ object ControlsProviderClient {
         val minValue = if (tpl is RangeTemplate) tpl.minValue.toDouble() else null
         val maxValue = if (tpl is RangeTemplate) tpl.maxValue.toDouble() else null
         val step = if (tpl is RangeTemplate && tpl.stepValue > 0f) tpl.stepValue.toDouble() else null
-        val unit = if (tpl is RangeTemplate) extractRangeUnit(tpl.formatString?.toString().orEmpty()) else ""
+        val unit = if (tpl is RangeTemplate) extractRangeUnit(tpl.formatString.toString()) else ""
         val statusText = control.statusText.toString().trim()
         val subtitleText = control.subtitle.toString().trim()
         val stateText = statusText.ifBlank { subtitleText }.ifBlank {

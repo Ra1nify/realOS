@@ -1,3 +1,6 @@
+// SHOW_IMPLICIT is deprecated but is still the implicit-show flag the host IME expects.
+@file:Suppress("DEPRECATION")
+
 package io.github.ra1nify.realos.xposed.hooks.opluskeyboard
 
 import android.content.Context

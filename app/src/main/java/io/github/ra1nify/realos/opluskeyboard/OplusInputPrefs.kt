@@ -214,7 +214,7 @@ object OplusInputPrefs {
     private fun inlineDeclaredCacheKey(context: Context, targetPackageName: String): String {
         val stamp = runCatching {
             val info = context.packageManager.getPackageInfo(targetPackageName, 0)
-            "${info.versionCode}_${info.lastUpdateTime}"
+            "${info.longVersionCode}_${info.lastUpdateTime}"
         }.getOrNull() ?: "unknown"
         return "$targetPackageName@$stamp"
     }

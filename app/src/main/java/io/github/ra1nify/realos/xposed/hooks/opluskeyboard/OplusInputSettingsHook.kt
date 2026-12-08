@@ -74,6 +74,7 @@ object OplusInputSettingsHook {
         documentHookInstalled.set(false)
     }
 
+    @Suppress("DEPRECATION") // Legacy window flags are what the host Settings window expects
     fun install(module: XposedModule, classLoader: ClassLoader) {
         // ── 1. Hook SettingsHomeFragment to inject category ──
         if (!settingsHookInstalled.get()) {

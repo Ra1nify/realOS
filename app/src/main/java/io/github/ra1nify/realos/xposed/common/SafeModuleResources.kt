@@ -1,3 +1,7 @@
+// The three-argument Resources constructor is the only way to build a subclass that keeps the
+// host's assets, metrics and configuration; it is deprecated but still functional.
+@file:Suppress("DEPRECATION")
+
 package io.github.ra1nify.realos.xposed.common
 
 import android.content.res.Resources
@@ -69,24 +73,30 @@ class SafeModuleResources(
         base.getValueForDensity(id, density, outValue, resolveRefs)
     }
 
+    @Deprecated("Overrides the deprecated Resources.getDrawable(Int)")
     @Suppress("DEPRECATION")
     override fun getDrawable(id: Int): Drawable? = moduleFirst { it.getDrawable(id) }
 
+    @Deprecated("Overrides the deprecated Resources.getDrawable(Int, Theme)")
     @Suppress("DEPRECATION")
     override fun getDrawable(id: Int, theme: Theme?): Drawable? =
         moduleFirst { it.getDrawable(id, theme) }
 
+    @Deprecated("Overrides the deprecated Resources.getDrawableForDensity(Int, Int)")
     @Suppress("DEPRECATION")
     override fun getDrawableForDensity(id: Int, density: Int): Drawable? =
         moduleFirst { it.getDrawableForDensity(id, density) }
 
+    @Deprecated("Overrides the deprecated Resources.getDrawableForDensity(Int, Int, Theme)")
     @Suppress("DEPRECATION")
     override fun getDrawableForDensity(id: Int, density: Int, theme: Theme?): Drawable? =
         moduleFirst { it.getDrawableForDensity(id, density, theme) }
 
+    @Deprecated("Overrides the deprecated Resources.getColor(Int)")
     @Suppress("DEPRECATION")
     override fun getColor(id: Int): Int = moduleFirst { it.getColor(id) } ?: base.getColor(id)
 
+    @Deprecated("Overrides the deprecated Resources.getColor(Int, Theme)")
     @Suppress("DEPRECATION")
     override fun getColor(id: Int, theme: Theme?): Int =
         moduleFirst { it.getColor(id, theme) } ?: base.getColor(id, theme)

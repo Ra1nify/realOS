@@ -301,7 +301,7 @@ class OplusPerKeyBoundsProvider private constructor(
                 rectFields = rectFields,
                 redrawMethod = symbols.perkeyRedrawMethod?.restore(classLoader)
             )
-            Log.i(TAG, "Per-key bounds provider created on ${modelGetter.declaringClass?.name}")
+            Log.i(TAG, "Per-key bounds provider created on ${modelGetter.declaringClass.name}")
             return provider
         }
     }

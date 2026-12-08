@@ -315,7 +315,7 @@ object OplusAutofillToolbarManager {
                             module.log(Log.WARN, TAG, "Error injecting into ToolBoxView data: ${t.message}")
                         }
 
-                        toolBoxView?.post {
+                        toolBoxView.post {
                             bindToolboxAutofillItem(module, toolBoxView, classLoader, symbols)
                         }
                     }

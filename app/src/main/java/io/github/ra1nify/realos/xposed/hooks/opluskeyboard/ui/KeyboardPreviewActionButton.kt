@@ -41,6 +41,7 @@ import io.github.ra1nify.realos.ui.components.IconButton
  * 3. In-host invocation: hidden anchor text field plus LocalSoftwareKeyboardController / IMM.
  */
 @Composable
+@Suppress("DEPRECATION") // SHOW_IMPLICIT is the implicit-show flag the host keyboard expects
 fun KeyboardPreviewActionButton(
     modifier: Modifier = Modifier
 ) {
@@ -67,7 +68,10 @@ fun KeyboardPreviewActionButton(
         }
     }
 
-    // Hidden text field (0 size, 0 alpha) used as the IME focus anchor
+    // Hidden text field (0 size, 0 alpha) used as the IME focus anchor.
+    // TODO(compose): migrate to BasicTextField(state = ...); the legacy overload is deprecated
+    // but still behaves correctly as an invisible IME anchor.
+    @Suppress("DEPRECATION")
     BasicTextField(
         value = dummyText,
         onValueChange = { dummyText = it },

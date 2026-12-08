@@ -2,8 +2,10 @@ package io.github.ra1nify.realos.xposed.hooks.navigation
 
 import android.content.Context
 import android.graphics.PointF
+import android.os.Build
 import android.os.SystemClock
 import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.View
@@ -294,7 +296,13 @@ object SystemUiGestureVibrateHook {
 
     private fun tryErmVibrate(ctx: Context, ms: Long) {
         runCatching {
-            val vibrator = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
+                    ?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
             if (!vibrator.hasVibrator()) return
             @Suppress("DEPRECATION")
             vibrator.vibrate(longArrayOf(0L, ms), -1)

@@ -130,6 +130,9 @@ object ModuleResources {
         val sourceDir = appInfo?.sourceDir ?: return null to "none"
         val mounted =
             runCatching {
+                // The public AssetManager constructor is hidden; this reflective no-arg
+                // instantiation is the only way to mount an APK path on this fallback.
+                @Suppress("DEPRECATION")
                 val assetManager = AssetManager::class.java.newInstance()
                 AssetManager::class.java
                     .getMethod("addAssetPath", String::class.java)

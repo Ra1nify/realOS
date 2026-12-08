@@ -542,7 +542,7 @@ fun LauncherCategoryPage(
                         }
                     }
                     else -> {
-                        val group = currentGroup!!
+                        val group = currentGroup
                         BasicComponentGroup(
                             title = group.name.ifBlank { unnamedGroupLabel },
                         footer = stringResource(R.string.launcher_features_footer),
@@ -968,6 +968,9 @@ fun LauncherCategoryRenameDialogOverlay(
                                     color = dialogColors.disabledAction,
                                 )
                             }
+                            // TODO(compose): migrate to BasicTextField(state = ...); the legacy
+                            // overload is deprecated but still behaves correctly here.
+                            @Suppress("DEPRECATION")
                             BasicTextField(
                                 value = value,
                                 onValueChange = { value = it },

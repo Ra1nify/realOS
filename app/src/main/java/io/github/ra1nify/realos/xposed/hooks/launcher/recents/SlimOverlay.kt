@@ -362,7 +362,7 @@ internal class SlimOverlay(ctx: PluginContext) {
         // tasks are newest-first; the list wants newest at the bottom, so iterate in reverse (oldest → newest)
         val wanted = ArrayList<FrameLayout>(tasks.size)
         for (i in tasks.indices.reversed()) {
-            val task = tasks[i] ?: continue
+            val task = tasks[i]
             runCatching {
                 val taskId = SlimTaskSource.taskIdOf(task)
                 if (taskId <= 0 || taskId in dismissing) return@runCatching
