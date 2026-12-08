@@ -48,6 +48,16 @@ internal object SystemClockFontHook {
     private var getTimeFamilyName: Method? = null
 
     @Volatile
+    private var weightGetter: Method? = null
+
+    /** Cached applied style, invalidated by the style-change hooks. */
+    @Volatile
+    private var appliedValue: String? = null
+
+    @Volatile
+    private var appliedWeight: Int? = null
+
+    @Volatile
     private var fileCachedValue: String? = null
 
     @Volatile
@@ -106,6 +116,11 @@ internal object SystemClockFontHook {
         styleRecord = null
         getClockStyleConfig = null
         getTimeFamilyName = null
+        weightGetter = null
+        appliedValue = null
+        appliedWeight = null
+        fileCachedMtime = -1L
+        fileCachedValue = null
         clocks.clear()
         applied.clear()
         refreshScheduled.set(false)
@@ -134,6 +149,10 @@ internal object SystemClockFontHook {
         styleRecord = runCatching { instanceField.get(null) }.getOrNull()
         getClockStyleConfig = configMethod
         getTimeFamilyName = familyMethod
+        // Applied weight is optional; a missing getter keeps the stock weight.
+        weightGetter = runCatching {
+            configMethod.returnType.getMethod("getTimeFontWeight")
+        }.getOrNull()
         if (styleRecord == null) {
             logStatus("status_clock_style", "MISSING", "style record instance unavailable")
         } else {
@@ -161,7 +180,9 @@ internal object SystemClockFontHook {
         safeHook(module, constructor, "status_bar_clock_ctor") { chain ->
             val result = chain.proceed()
             val view = chain.thisObject as? TextView
-            if (view != null) applyToClock(view)
+            // Subclass state is still uninitialized inside the super constructor; apply once the
+            // constructor chain has returned and the instance is fully built.
+            if (view != null) view.post { applyToClock(view) }
             result
         }
     }
@@ -202,6 +223,11 @@ internal object SystemClockFontHook {
                 "status_clock_style_${descriptor.methodName}_$index"
             ) { chain ->
                 val result = chain.proceed()
+                // The record now holds a new style; drop the cached applied values.
+                appliedValue = null
+                appliedWeight = null
+                fileCachedMtime = -1L
+                fileCachedValue = null
                 refreshAsync()
                 result
             }
@@ -301,12 +327,15 @@ internal object SystemClockFontHook {
         return ClockFontHost.buildTypeface(
             view.context,
             value,
-            WEIGHT,
+            appliedClockWeight(),
             HEIGHT,
             originFor(view),
             normalizeMetrics = true
         )
     }
+
+    /** Applied weight, from the style record when it is readable. */
+    private fun appliedClockWeight(): Int = appliedWeight ?: WEIGHT
 
     private fun appliedClockValue(context: Context): String? {
         val fromRecord = readAppliedValueFromRecord()
@@ -314,13 +343,26 @@ internal object SystemClockFontHook {
         return readAppliedValueFromFile(context)
     }
 
+    /**
+     * Reads the applied style through the style record.
+     *
+     * Runs from `updateClock`, so the reflection result is cached until a style-change hook
+     * invalidates it. A missing or empty family is not cached: the record may load later.
+     */
     private fun readAppliedValueFromRecord(): String? {
+        appliedValue?.let { return it }
         val record = styleRecord ?: return null
         val configMethod = getClockStyleConfig ?: return null
         val familyMethod = getTimeFamilyName ?: return null
         return runCatching {
             val config = configMethod.invoke(record) ?: return null
-            familyMethod.invoke(config) as? String
+            val family = familyMethod.invoke(config) as? String
+            if (family.isNullOrBlank()) return@runCatching null
+            appliedValue = family
+            appliedWeight = weightGetter?.let { getter ->
+                runCatching { getter.invoke(config) as? Int }.getOrNull()
+            }
+            family
         }.onFailure {
             warnOnce("style", "failed to read applied clock style: ${it.message}")
         }.getOrNull()

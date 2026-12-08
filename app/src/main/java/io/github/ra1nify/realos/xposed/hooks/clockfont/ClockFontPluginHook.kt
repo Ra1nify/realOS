@@ -79,10 +79,13 @@ internal object ClockFontPluginHook {
     private fun onContext(module: XposedModule, chain: XposedInterface.Chain): Any? {
         val result = chain.proceed()
         val pluginPackage = chain.args.getOrNull(0) as? String ?: return result
-        if (pluginPackage != ClockFontSymbolResolver.TARGET_PLUGIN) return result
 
         val pluginContext = result as? Context ?: return result
         val hostContext = (chain.thisObject as? Context) ?: pluginContext
+        // Diagnostic only; no-op unless the package is a clock plugin and DEBUG is on.
+        ClockFontLoaderProbe.observe(pluginPackage, pluginContext, hostContext)
+
+        if (pluginPackage != ClockFontSymbolResolver.TARGET_PLUGIN) return result
         ClockFontHost.attach(module, hostContext)
 
         if (!pluginHooksInstalled.compareAndSet(false, true)) return result

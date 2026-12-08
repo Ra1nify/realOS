@@ -7,6 +7,9 @@ import io.github.libxposed.api.XposedModule
 /** Gallery clock hooks. */
 internal object ClockFontGalleryHooks {
 
+    /** Weight the host hardcodes in `TypefaceVariantCache.createNewTypeFace`. */
+    private const val GALLERY_PREVIEW_WEIGHT = 500
+
     fun install(
         module: XposedModule,
         loader: ClassLoader,
@@ -35,8 +38,8 @@ internal object ClockFontGalleryHooks {
             ClockFontHost.buildTypeface(
                 context,
                 value,
-                500,
-                50,
+                GALLERY_PREVIEW_WEIGHT,
+                ClockFontTypefaceFactory.NO_HEIGHT,
                 "GalleryTypefaceVariantCache"
             ) ?: chain.proceed()
         }
@@ -93,7 +96,7 @@ internal object ClockFontGalleryHooks {
                     view?.context ?: ClockFontHost.context(),
                     family,
                     weight,
-                    50,
+                    ClockFontTypefaceFactory.NO_HEIGHT,
                     "GalleryClockView"
                 ) ?: return@safeHook chain.proceed()
 

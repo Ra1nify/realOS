@@ -1,6 +1,7 @@
 package io.github.ra1nify.realos.clockfont
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -72,5 +73,54 @@ class ClockFontSystemVariantTest {
         assertNull(
             ClockFontSystemVariant.normalize(ByteArray(2048) { 0x41 }, profile)
         )
+    }
+
+    @Test
+    fun keepsAggregateMetricsConsistentWithRewrittenAdvances() {
+        assumeTrue(flexFont.isFile)
+        val patched = ClockFontSystemVariant.normalize(flexFont.readBytes(), profile)!!
+
+        // hhea.advanceWidthMax is the widest advance in hmtx; the 593 digit is the widest here.
+        assertEquals(593, ClockFontSystemVariant.advanceWidthMaxOf(patched))
+        // OS/2.xAvgCharWidth is the mean over every glyph with a non-zero advance.
+        assertEquals(511, ClockFontSystemVariant.averageCharWidthOf(patched))
+    }
+
+    @Test
+    fun aggregateWidthCoversTheWidestRemainingGlyph() {
+        assumeTrue(fixedFont.isFile)
+        val patched = ClockFontSystemVariant.normalize(fixedFont.readBytes(), profile)!!
+
+        // This Fixed font keeps non-clock glyphs wider than a digit, so the maximum must be
+        // derived from the whole hmtx table and not from the clock glyphs alone.
+        assertEquals(634, ClockFontSystemVariant.advanceWidthMaxOf(patched))
+        assertTrue(
+            "max must cover the rewritten 593 digit advance",
+            ClockFontSystemVariant.advanceWidthMaxOf(patched)!! >= 593
+        )
+    }
+
+    @Test
+    fun rewritesTableAndFileChecksums() {
+        assumeTrue(flexFont.isFile)
+        val patched = ClockFontSystemVariant.normalize(flexFont.readBytes(), profile)!!
+
+        // The patch changes hhea/hmtx/OS-2, so the stored checksums must be recomputed.
+        assertTrue(
+            "patched font must keep valid checksums",
+            ClockFontSystemVariant.checksumsMatch(patched)
+        )
+        // A single flipped byte has to be detected.
+        val broken = patched.copyOf()
+        broken[broken.size / 2] = (broken[broken.size / 2].toInt() xor 0xFF).toByte()
+        assertFalse(ClockFontSystemVariant.checksumsMatch(broken))
+    }
+
+    @Test
+    fun stockFontsAlreadyCarryValidChecksums() {
+        assumeTrue(flexFont.isFile)
+        assumeTrue(fixedFont.isFile)
+        assertTrue(ClockFontSystemVariant.checksumsMatch(flexFont.readBytes()))
+        assertTrue(ClockFontSystemVariant.checksumsMatch(fixedFont.readBytes()))
     }
 }

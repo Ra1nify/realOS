@@ -3,13 +3,13 @@ package io.github.ra1nify.realos.xposed.hooks.clockfont
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.ParcelFileDescriptor
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.clockfont.ClockFontContract
 import io.github.ra1nify.realos.clockfont.ClockFontSystemVariant
 import io.github.ra1nify.realos.clockfont.ClockFontType
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.io.File
-import java.io.FileInputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
@@ -29,6 +29,12 @@ internal object ClockFontTypefaceFactory {
 
     private const val TAG = "RealOS-ClockFontHost"
     private const val MAX_TYPEFACE_CACHE = 64
+
+    /**
+     * Height sentinel: the host entry point omits the HGHT axis, so the font default applies.
+     * Passing a number here would change the glyph geometry the host asked for.
+     */
+    const val NO_HEIGHT = Int.MIN_VALUE
 
     private val cache = ConcurrentHashMap<String, Typeface>()
 
@@ -91,16 +97,16 @@ internal object ClockFontTypefaceFactory {
         } else {
             weight.coerceIn(100, 700)
         }
-        val fontHeight = effectiveHeight(entry.type, height)
+        val fontHeight = if (height == NO_HEIGHT) NO_HEIGHT else effectiveHeight(entry.type, height)
+        val heightLabel = if (fontHeight == NO_HEIGHT) "default" else fontHeight.toString()
         val metricsKey = if (normalizeMetrics) "sys" else "raw"
-        val cacheKey =
-            "${entry.id}|${entry.type.wireValue}|$safeWeight|$fontHeight|$metricsKey"
+        val cacheKey = cacheKeyOf(entry, safeWeight, fontHeight, metricsKey)
         cache[cacheKey]?.let { return it }
 
-        val settings = if (entry.type == ClockFontType.FLEX) {
-            "'wght' $safeWeight, 'opsz' 1010, 'HGHT' $fontHeight"
-        } else {
-            "'wght' $safeWeight, 'opsz' 1010"
+        val settings = when {
+            entry.type != ClockFontType.FLEX -> "'wght' $safeWeight, 'opsz' 1010"
+            fontHeight == NO_HEIGHT -> "'wght' $safeWeight, 'opsz' 1010"
+            else -> "'wght' $safeWeight, 'opsz' 1010, 'HGHT' $fontHeight"
         }
 
         if (normalizeMetrics) {
@@ -120,13 +126,12 @@ internal object ClockFontTypefaceFactory {
                     Log.d(
                         TAG,
                         "built ${entry.displayName} id=${entry.id} type=${entry.type} " +
-                            "weight=$safeWeight height=$fontHeight origin=$origin " +
+                            "weight=$safeWeight height=$heightLabel origin=$origin " +
                             "source=sys-variant"
                     )
                     return typeface
                 }
-                ClockFontSystemVariantPreparer.invalidate(entry.id)
-                // Remove a failed variant for regeneration.
+                // Delete the failed variant; the next prepare regenerates it.
                 runCatching { file.delete() }
             }
 
@@ -149,7 +154,7 @@ internal object ClockFontTypefaceFactory {
                 Log.d(
                     TAG,
                     "built ${entry.displayName} id=${entry.id} weight=$safeWeight " +
-                        "height=$fontHeight origin=$origin source=provider-sys"
+                        "height=$heightLabel origin=$origin source=provider-sys"
                 )
             } else {
                 Log.w(
@@ -179,7 +184,7 @@ internal object ClockFontTypefaceFactory {
             Log.d(
                 TAG,
                 "built ${entry.displayName} id=${entry.id} type=${entry.type} " +
-                    "weight=$safeWeight height=$fontHeight origin=$origin source=$source"
+                    "weight=$safeWeight height=$heightLabel origin=$origin source=$source"
             )
         } else {
             Log.w(
@@ -197,12 +202,31 @@ internal object ClockFontTypefaceFactory {
         return if (type == ClockFontType.FLEX) safe.coerceIn(1, 1000) else safe
     }
 
+    /**
+     * Typeface cache key.
+     *
+     * Fixed fonts never write HGHT, so their height must not split the cache; the host passes a
+     * per-frame interpolated height on the animation path.
+     */
+    fun cacheKeyOf(
+        entry: ClockFontEntry,
+        weight: Int,
+        height: Int,
+        metricsKey: String
+    ): String = when {
+        entry.type != ClockFontType.FLEX ->
+            "${entry.id}|${entry.type.wireValue}|$weight|$metricsKey"
+        height == NO_HEIGHT ->
+            "${entry.id}|${entry.type.wireValue}|$weight|none|$metricsKey"
+        else ->
+            "${entry.id}|${entry.type.wireValue}|$weight|$height|$metricsKey"
+    }
+
     fun readEntryBytes(host: ClockFontTypefaceHost, entry: ClockFontEntry): ByteArray? {
         val currentModule = host.hostModule()
         if (currentModule != null) {
             val remote = runCatching {
-                currentModule.openRemoteFile(ClockFontContract.remoteFileName(entry.id))
-                    .use { pfd -> readBytes(pfd) }
+                readBytes(currentModule.openRemoteFile(ClockFontContract.remoteFileName(entry.id)))
             }.onFailure {
                 host.warnOnce(
                     "remote-bytes:${entry.id}",
@@ -271,8 +295,12 @@ internal object ClockFontTypefaceFactory {
     ): ByteArray? {
         val ctx = context ?: return null
         return runCatching {
-            ctx.contentResolver.openFileDescriptor(ClockFontContract.fontUri(entry.id), "r")
-                ?.use { pfd -> readBytes(pfd) }
+            // readBytes owns the descriptor through AutoCloseInputStream.
+            val pfd = ctx.contentResolver.openFileDescriptor(
+                ClockFontContract.fontUri(entry.id),
+                "r"
+            ) ?: return@runCatching null
+            readBytes(pfd)
         }.onFailure {
             host.warnOnce(
                 "provider-bytes:${entry.id}",
@@ -301,8 +329,8 @@ internal object ClockFontTypefaceFactory {
             .setFallback("sans-serif")
             .build()
 
-    private fun readBytes(pfd: android.os.ParcelFileDescriptor): ByteArray =
-        FileInputStream(pfd.fileDescriptor).use { it.readBytes() }
+    private fun readBytes(pfd: ParcelFileDescriptor): ByteArray =
+        ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
 
     private fun buildSystemVariant(
         host: ClockFontTypefaceHost,

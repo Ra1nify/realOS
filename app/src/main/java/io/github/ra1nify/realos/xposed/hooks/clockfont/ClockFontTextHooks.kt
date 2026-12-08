@@ -77,11 +77,12 @@ internal object ClockFontTextHooks {
             val value = chain.args.getOrNull(2) as? String
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
             val weight = (chain.args.getOrNull(1) as? Number)?.toInt() ?: 600
+            // The host only writes wght here; no HGHT axis is requested.
             ClockFontHost.buildTypeface(
                 ClockFontHost.context(),
                 value,
                 weight,
-                50,
+                ClockFontTypefaceFactory.NO_HEIGHT,
                 origin
             ) ?: chain.proceed()
         }

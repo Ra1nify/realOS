@@ -10,7 +10,8 @@ import io.github.ra1nify.realos.xposed.loader.SpecPackages
  * ColorOS shared clock-font spec.
  *
  * Full multi-host business hooks (Wallpapers, SystemUI, Launcher, AOD).
- * Diagnostic probe installation and logs are unified under RealOSLog (DEBUG level).
+ * Diagnostic probe logs are unified under RealOSLog (DEBUG level) and ride the business context
+ * hook, so the spec never installs a second ContextImpl hook.
  */
 object ClockFontSpec : SpecLoader {
 
@@ -26,10 +27,6 @@ object ClockFontSpec : SpecLoader {
     ) {
         Log.i(TAG, "HookPoint[clockfont_spec_package_ready] state=FOUND pkg=$packageName")
         ClockFontPluginHook.install(module, packageName)
-        // Resolve SystemUI symbols in onAppStart.
-        if (Log.isEnabled(Log.DEBUG)) {
-            ClockFontLoaderProbe.install(module)
-        }
     }
 
     override fun onAppStart(module: XposedModule, app: Application) {
@@ -44,9 +41,6 @@ object ClockFontSpec : SpecLoader {
                 app,
                 app.applicationInfo.sourceDir
             )
-        }
-        if (Log.isEnabled(Log.DEBUG)) {
-            ClockFontLoaderProbe.install(module)
         }
     }
 
@@ -70,9 +64,6 @@ object ClockFontSpec : SpecLoader {
                 app,
                 app.applicationInfo.sourceDir
             )
-        }
-        if (Log.isEnabled(Log.DEBUG)) {
-            ClockFontLoaderProbe.install(module)
         }
     }
 }

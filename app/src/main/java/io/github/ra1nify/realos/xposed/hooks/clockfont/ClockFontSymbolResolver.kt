@@ -22,8 +22,8 @@ internal object ClockFontSymbolResolver {
     private const val TAG = "RealOS-ClockFontSymbols"
 
     /** Cache rule version. */
-    const val PLUGIN_RULE_VERSION = 1
-    const val SYSTEM_RULE_VERSION = 1
+    const val PLUGIN_RULE_VERSION = 2
+    const val SYSTEM_RULE_VERSION = 2
 
     private const val PLUGIN_CACHE_PREFS = "realos_clockfont_plugin_symbols"
     private const val SYSTEM_CACHE_PREFS = "realos_clockfont_system_symbols"
@@ -390,18 +390,23 @@ internal object ClockFontSymbolResolver {
                     listenerClass
                 )
             }
-            // onItemSelect(String, int): match by name and first parameter.
-            panelOnItemSelect = listenerClass?.let { clazz ->
+            // onItemSelect(String, int): the interface declares exactly one such method.
+            val itemSelectCandidates = listenerClass?.let { clazz ->
                 runCatching { clazz.declaredMethods }.getOrNull().orEmpty()
-                    .firstOrNull {
+                    .filter {
                         it.name == "onItemSelect" &&
                             it.parameterTypes.firstOrNull() == String::class.java
                     }
-            }?.let { MethodDescriptor.of(it) }
+            }.orEmpty()
+            panelOnItemSelect = itemSelectCandidates.singleOrNull()?.let { MethodDescriptor.of(it) }
             report(
                 ClockFontPluginSymbols.KEY_PANEL_ON_ITEM_SELECT,
                 panelOnItemSelect != null,
-                "onItemSelect missing"
+                if (itemSelectCandidates.size > 1) {
+                    "onItemSelect ambiguous (${itemSelectCandidates.size} candidates)"
+                } else {
+                    "onItemSelect missing"
+                }
             )
 
             commonUtilsBuildTypeFace = methodPoint(
@@ -646,17 +651,21 @@ internal object ClockFontSymbolResolver {
             "getTimeFamilyName missing"
         )
 
+        // Both recorders take the style-data JSON as their first argument; unrelated overloads of
+        // the same names do not.
         val styleChangeMethods = runCatching { styleRecordClass?.declaredMethods }
             .getOrNull()
             .orEmpty()
-            .filter { it.name in STYLE_CHANGE_METHOD_NAMES }
+            .filter {
+                it.name in STYLE_CHANGE_METHOD_NAMES &&
+                    it.parameterTypes.firstOrNull() == String::class.java
+            }
             .map { MethodDescriptor.of(it) }
         report(
             ClockFontSystemSymbols.KEY_STYLE_CHANGE_METHODS,
             styleChangeMethods.isNotEmpty(),
             "style change methods missing"
         )
-
         return ClockFontSystemSymbols(
             ruleVersion = SYSTEM_RULE_VERSION,
             hostFingerprint = fingerprint,

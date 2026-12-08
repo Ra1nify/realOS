@@ -196,6 +196,20 @@ object ClockFontPublisher {
         }.getOrDefault(false)
     }
 
+    /**
+     * Deletes one published font file immediately.
+     *
+     * [ClockFontStore.purge] cannot rely on the next publish to sweep the file: the app may be
+     * stopped before that runs, and the host would keep reading bytes for a deleted id.
+     */
+    fun deleteRemote(id: String) {
+        if (!BuildConfig.SCOPE_CLOCKFONT) return
+        val name = ClockFontContract.remoteFileName(id)
+        if (!XposedServiceManager.deleteRemoteFile(name)) {
+            Log.w(TAG, "failed to delete remote font file $name")
+        }
+    }
+
     private class Marker(
         val revision: Long,
         val files: Map<String, String>

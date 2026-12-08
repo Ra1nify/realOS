@@ -1,6 +1,7 @@
 package io.github.ra1nify.realos.xposed.hooks.clockfont
 
 import android.content.Context
+import io.github.ra1nify.realos.clockfont.ClockFontContract
 import java.io.File
 
 /** SystemUI variant file naming and atomic write. */
@@ -9,7 +10,8 @@ internal object ClockFontSystemVariantFiles {
     private const val PREFIX = "clockfont_sys_"
     private const val VERSION = 2
 
-    const val MAX_BYTES = 4 * 1024 * 1024
+    /** Matches the import limit, so every importable font also has a SystemUI variant. */
+    val MAX_BYTES: Int = ClockFontContract.MAX_FILE_BYTES.toInt()
 
     fun file(context: Context, profileTag: String, id: String): File = File(
         context.cacheDir,
