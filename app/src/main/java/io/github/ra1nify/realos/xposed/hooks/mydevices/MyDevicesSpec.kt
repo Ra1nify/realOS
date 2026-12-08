@@ -18,11 +18,12 @@ object MyDevicesSpec : SpecLoader {
     private const val TAG = "RealOS-MyDevicesSpec"
     private const val REMOTE_PREFS = MyDevicesContract.REMOTE_PREFS
     private const val KEY_ENABLED = MyDevicesContract.KEY_ENABLED
+    private const val KEY_HA_SENSOR_SYNC_ENABLED = MyDevicesContract.KEY_HA_SENSOR_SYNC_ENABLED
     private const val PROCESS_CORE = MyDevicesContract.PROCESS_CORE
     private const val PROCESS_CARDS = MyDevicesContract.PROCESS_CARDS
 
     override val packageNames: Set<String> =
-        SpecPackages.MY_DEVICES_VARIANTS + SpecPackages.ANDROID_VARIANTS
+        SpecPackages.MY_DEVICES_VARIANTS + SpecPackages.ANDROID_VARIANTS + SpecPackages.HOME_ASSISTANT_VARIANTS
 
     @Volatile
     private var remotePrefs: SharedPreferences? = null
@@ -46,6 +47,10 @@ object MyDevicesSpec : SpecLoader {
 
     override fun onAppStart(module: XposedModule, app: Application) {
         val pkg = app.packageName
+        if (pkg == SpecPackages.HOME_ASSISTANT) {
+            onHomeAssistantStart(module, app)
+            return
+        }
         if (pkg != PROCESS_CORE) return
 
         val processName = runCatching { Application.getProcessName() }.getOrDefault(pkg)
@@ -93,8 +98,31 @@ object MyDevicesSpec : SpecLoader {
         Log.i(TAG, "HookPoint[mydevices_spec] state=FOUND process=$processName core=$isCore")
     }
 
+    private fun onHomeAssistantStart(module: XposedModule, app: Application) {
+        val processName = runCatching { Application.getProcessName() }.getOrDefault(app.packageName)
+        if (processName != SpecPackages.HOME_ASSISTANT) return
+
+        val prefs = runCatching { module.getRemotePreferences(REMOTE_PREFS) }
+            .onFailure { Log.w(TAG, "HookPoint[mydevices_ha_prefs] state=ERROR (${it.message})") }
+            .getOrNull()
+        if (prefs == null) {
+            Log.w(TAG, "HookPoint[mydevices_ha_prefs] state=MISSING (fail closed)")
+            return
+        }
+        val mainEnabled = runCatching { prefs.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+        val haSyncEnabled = runCatching { prefs.getBoolean(KEY_HA_SENSOR_SYNC_ENABLED, true) }.getOrDefault(true)
+        if (!mainEnabled || !haSyncEnabled) {
+            Log.i(TAG, "HookPoint[mydevices_ha_companion] state=DISABLED main=$mainEnabled sync=$haSyncEnabled")
+            return
+        }
+        ModuleTeardown.register("mydevices.ha_spec") { unregisterPrefListener() }
+        registerPrefListener(prefs)
+        HaCompanionHook.install(module, app, enabled = true)
+    }
+
     override fun onHotReloadCleanup() {
         unregisterPrefListener()
+        HaCompanionHook.reset()
         MyDevicesSystemServerHook.reset()
         MyDevicesDetailPanelHook.reset()
         MyDevicesPluginHook.reset()
@@ -119,11 +147,17 @@ object MyDevicesSpec : SpecLoader {
                 MyDevicesRegistryHook.setRuntimeActive(nowEnabled)
                 MyDevicesPluginHook.setRuntimeActive(nowEnabled)
                 MyDevicesDetailPanelHook.setRuntimeActive(nowEnabled)
+                val haSync = runCatching { shared.getBoolean(KEY_HA_SENSOR_SYNC_ENABLED, true) }.getOrDefault(true)
+                HaCompanionHook.setActive(nowEnabled && haSync)
                 if (nowEnabled) {
                     MyDevicesBridgeClient.refreshAsync()
                 } else {
                     MyDevicesRegistryHook.notifyHostRefresh()
                 }
+            } else if (key == KEY_HA_SENSOR_SYNC_ENABLED) {
+                val mainEnabled = runCatching { shared.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+                val haSync = runCatching { shared.getBoolean(KEY_HA_SENSOR_SYNC_ENABLED, true) }.getOrDefault(true)
+                HaCompanionHook.setActive(mainEnabled && haSync)
             }
         }
         remotePrefs = prefs

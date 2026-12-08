@@ -671,7 +671,7 @@
     <string name="unity_featureswitch_name">Feature Switches</string>
     <string name="unity_featureswitch_summary">Settings · Wallpapers</string>
     <string name="unity_mydevices_name">Device Space Bridge</string>
-    <string name="unity_mydevices_summary">Device Space · System</string>
+    <string name="unity_mydevices_summary">Device Space · Home Assistant · System</string>
 
     <string name="module_state_active">Active</string>
     <string name="module_state_stale">Reload needed</string>
@@ -872,7 +872,7 @@
     <!-- Device Space (Home Assistant) -->
     <string name="mydevices_app_name">Device Space</string>
     <string name="mydevices_restart_action">Restart Device Space</string>
-    <string name="restart_success_my_devices">Device Space restarted</string>
+    <string name="restart_success_my_devices">Device Space and Home Assistant restarted</string>
     <string name="mydevices_section_master">Controls Integration</string>
     <string name="mydevices_master_footer">Only selected devices are projected to Device Space.</string>
     <string name="mydevices_device_related_count">%1$d extra controls</string>
@@ -930,4 +930,33 @@
     <string name="mydevices_controls_picker_selected_count">%1$d selected</string>
     <string name="mydevices_controls_expand_sub">Show all sub-controls</string>
     <string name="mydevices_controls_expand_sub_summary">Expand controls grouped under primary devices</string>
+    <string name="mydevices_ha_sensor_sync_title">Sync Home Assistant device sensors</string>
+    <string name="mydevices_ha_sensor_sync_summary">Collect read-only sensors and device ownership from Home Assistant app</string>
+    <string name="mydevices_panel_sensors_entry">Device status and sensors</string>
+    <string name="mydevices_panel_sensors_count">%1$d sensors</string>
+    <string name="mydevices_panel_sensors_empty">Tap to view or refresh</string>
+    <string name="mydevices_panel_sensors_back">Back to controls</string>
+    <string name="mydevices_panel_sensors_refresh">Refresh sensors</string>
+    <string name="mydevices_panel_sensors_group">Sensors</string>
+    <string name="mydevices_panel_diagnostics_group">Diagnostic</string>
+    <string name="mydevices_cap_color">Color</string>
+    <string name="mydevices_cap_color_temp">Color temperature</string>
+    <string name="mydevices_cap_effect">Lighting effect</string>
+    <string name="mydevices_cap_preset_mode">Preset mode</string>
+    <string name="mydevices_cap_oscillating">Oscillate</string>
+    <string name="mydevices_cap_source">Input source</string>
+    <string name="mydevices_color_hue">Hue</string>
+    <string name="mydevices_color_saturation">Saturation</string>
+    <string name="mydevices_color_presets">Presets</string>
+    <string name="mydevices_color_custom">Custom color</string>
+    <string name="mydevices_color_preset_warm">Warm white</string>
+    <string name="mydevices_color_preset_daylight">Daylight</string>
+    <string name="mydevices_color_preset_cool">Cool white</string>
+    <string name="mydevices_color_preset_amber">Amber</string>
+    <string name="mydevices_color_preset_coral">Coral red</string>
+    <string name="mydevices_color_preset_sky">Sky blue</string>
+    <string name="mydevices_color_preset_mint">Mint green</string>
+    <string name="mydevices_color_preset_lavender">Lavender</string>
+    <string name="mydevices_text_input_hint">Enter value</string>
+    <string name="mydevices_text_confirm">Save</string>
 </resources>

@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.ui.screens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +33,9 @@ fun MyDevicesDetailScreen(
         mutableStateOf(MyDevicesConfig.isSystemControlsEnabled(context))
     }
     var deviceSpaceEnabled by remember { mutableStateOf(MyDevicesConfig.isEnabled(context)) }
+    var haSensorSyncEnabled by remember {
+        mutableStateOf(MyDevicesConfig.isHaSensorSyncEnabled(context))
+    }
     var systemHansBypassEnabled by remember {
         mutableStateOf(MyDevicesConfig.isSystemHansBypassEnabled(context))
     }
@@ -39,6 +43,7 @@ fun MyDevicesDetailScreen(
     LaunchedEffect(Unit) {
         MyDevicesConfig.syncSystemControlsToRemote(context)
         MyDevicesConfig.syncEnabledToRemote(context)
+        MyDevicesConfig.syncHaSensorSyncToRemote(context)
         MyDevicesConfig.syncSystemHansBypassToRemote(context)
         MyDevicesSyncManager.startIfEnabled(context)
     }
@@ -77,6 +82,17 @@ fun MyDevicesDetailScreen(
                     } else {
                         MyDevicesSyncManager.stop(context)
                     }
+                },
+            )
+            HorizontalDivider()
+            SwitchPreference(
+                title = stringResource(R.string.mydevices_ha_sensor_sync_title),
+                summary = stringResource(R.string.mydevices_ha_sensor_sync_summary),
+                startAction = { Icon(Icons.Outlined.Sensors, null) },
+                checked = haSensorSyncEnabled,
+                onCheckedChange = { checked ->
+                    haSensorSyncEnabled = checked
+                    MyDevicesConfig.setHaSensorSyncEnabled(context, checked)
                 },
             )
         }

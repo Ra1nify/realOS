@@ -95,6 +95,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Device Space Level-1 half-sheet panel (realOS-owned, mirrors OneSpaceDetailActivity). -->
+        <activity
+            android:name=".mydevices.MyDevicesPanelActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.RealOS.TransparentOverlay"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="io.github.ra1nify.realos.mydevices.ACTION_DEVICE_PANEL" />
+                <action android:name="com.oplus.mydevices.ACTION_DEVICE_DETAILED_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Device Space Level-2 full-screen detail page (back returns to Level-1 half-sheet). -->
+        <activity
+            android:name=".mydevices.MyDevicesDetailActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.RealOS"
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name=".mydevices.MyDevicesBridgeProvider"
             android:authorities="${applicationId}.mydevices"

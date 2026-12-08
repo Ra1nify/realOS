@@ -670,7 +670,7 @@
     <string name="unity_featureswitch_name">特性开关</string>
     <string name="unity_featureswitch_summary">设置 · 壁纸与锁屏</string>
     <string name="unity_mydevices_name">设备空间联动</string>
-    <string name="unity_mydevices_summary">设备空间 · 系统框架</string>
+    <string name="unity_mydevices_summary">设备空间 · Home Assistant · 系统框架</string>
 
     <string name="module_state_active">已激活</string>
     <string name="module_state_stale">待重载</string>
@@ -868,7 +868,7 @@
     <string name="games_page_tips_message">游戏助手默认只列出三个皮肤。此开关补上它已内置的其余皮肤。重启游戏助手后，在浮层设置中选择皮肤。</string>
     <string name="mydevices_app_name">设备空间</string>
     <string name="mydevices_restart_action">重启设备空间</string>
-    <string name="restart_success_my_devices">已重启设备空间</string>
+    <string name="restart_success_my_devices">已重启设备空间与 Home Assistant</string>
     <string name="mydevices_section_master">设备控制接入</string>
     <string name="mydevices_master_footer">仅投影勾选的设备至设备空间。</string>
     <string name="mydevices_device_related_count">含 %1$d 项附属控制</string>
@@ -926,4 +926,33 @@
     <string name="mydevices_controls_picker_selected_count">已选 %1$d 项</string>
     <string name="mydevices_controls_expand_sub">显示全部子控制</string>
     <string name="mydevices_controls_expand_sub_summary">展开已归并到主设备下的附属控制</string>
+    <string name="mydevices_ha_sensor_sync_title">同步 Home Assistant 设备传感器</string>
+    <string name="mydevices_ha_sensor_sync_summary">从 Home Assistant 客户端采集同设备只读传感器与归属关系</string>
+    <string name="mydevices_panel_sensors_entry">设备状态与传感器</string>
+    <string name="mydevices_panel_sensors_count">%1$d 项传感器</string>
+    <string name="mydevices_panel_sensors_empty">点击查看或刷新</string>
+    <string name="mydevices_panel_sensors_back">返回控制</string>
+    <string name="mydevices_panel_sensors_refresh">刷新传感器</string>
+    <string name="mydevices_panel_sensors_group">传感器</string>
+    <string name="mydevices_panel_diagnostics_group">诊断信息</string>
+    <string name="mydevices_cap_color">颜色</string>
+    <string name="mydevices_cap_color_temp">色温</string>
+    <string name="mydevices_cap_effect">灯效</string>
+    <string name="mydevices_cap_preset_mode">预设模式</string>
+    <string name="mydevices_cap_oscillating">摇头</string>
+    <string name="mydevices_cap_source">输入源</string>
+    <string name="mydevices_color_hue">色相</string>
+    <string name="mydevices_color_saturation">饱和度</string>
+    <string name="mydevices_color_presets">预设颜色</string>
+    <string name="mydevices_color_custom">自定义颜色</string>
+    <string name="mydevices_color_preset_warm">暖白光</string>
+    <string name="mydevices_color_preset_daylight">自然光</string>
+    <string name="mydevices_color_preset_cool">冷白光</string>
+    <string name="mydevices_color_preset_amber">琥珀橙</string>
+    <string name="mydevices_color_preset_coral">珊瑚红</string>
+    <string name="mydevices_color_preset_sky">天青蓝</string>
+    <string name="mydevices_color_preset_mint">薄荷绿</string>
+    <string name="mydevices_color_preset_lavender">薰衣草紫</string>
+    <string name="mydevices_text_input_hint">请输入内容</string>
+    <string name="mydevices_text_confirm">保存</string>
 </resources>

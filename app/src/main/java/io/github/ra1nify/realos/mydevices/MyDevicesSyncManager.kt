@@ -85,6 +85,7 @@ object MyDevicesSyncManager {
                     byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
                 }
                 for (rel in device.relatedEntities) {
+                    if (!isSubscribableControl(rel)) continue
                     ControlsProviderClient.parseControlId(rel.entityId)?.let { (comp, rawId) ->
                         byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
                     }
@@ -106,6 +107,7 @@ object MyDevicesSyncManager {
                 MyDevicesConfig.updateSelectedControlDevices(app, primaryUpdates, relatedUpdates)
             }
         }
+        MyDevicesConfig.mergeHaContextIntoSelectedControls(app)
         refreshLocalProjection(app)
     }
 
@@ -150,6 +152,7 @@ object MyDevicesSyncManager {
                         byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
                     }
                     for (rel in device.relatedEntities) {
+                        if (!isSubscribableControl(rel)) continue
                         ControlsProviderClient.parseControlId(rel.entityId)?.let { (comp, rawId) ->
                             byComponent.getOrPut(comp) { LinkedHashSet() }.add(rawId)
                         }
@@ -198,7 +201,7 @@ object MyDevicesSyncManager {
             dev.relatedEntities.firstOrNull { it.entityId == entityId }
         } ?: return false to "Control not selected"
 
-        return executeRelatedControlAction(app, comp, rawId, related, action, value)
+        return executeRelatedControlAction(app, comp, rawId, related, action, value, mode)
     }
 
     fun openSourceApp(context: Context, entityId: String): Boolean {
@@ -244,14 +247,23 @@ object MyDevicesSyncManager {
         current: SmartRelatedEntity,
         action: SmartActionType,
         value: String?,
+        mode: String?,
     ): Pair<Boolean, String> {
+        val useHaService = current.haSynced ||
+            current.serviceName.isNotEmpty() ||
+            current.kind == SmartRelatedKind.SELECT ||
+            current.kind == SmartRelatedKind.COLOR ||
+            current.kind == SmartRelatedKind.TEXT
+        if (useHaService) {
+            return executeHaRelatedAction(app, rawId, current, action, value, mode)
+        }
         val controlAction = ControlsProviderClient.toControlActionForRelated(
             related = current,
             action = action,
             value = value?.toDoubleOrNull(),
         ) ?: return false to "Unsupported related control action"
 
-        val optimistic = current.withOptimisticAction(action, value, null)
+        val optimistic = current.withOptimisticAction(action, value, mode)
         MyDevicesConfig.updateSelectedControlDevices(
             app,
             emptyMap(),
@@ -271,6 +283,120 @@ object MyDevicesSyncManager {
         }
         refreshSingleControlLater(app, comp, rawId)
         return true to ""
+    }
+
+    private fun executeHaRelatedAction(
+        app: Context,
+        rawId: String,
+        current: SmartRelatedEntity,
+        action: SmartActionType,
+        value: String?,
+        mode: String?,
+    ): Pair<Boolean, String> {
+        if (!MyDevicesConfig.isHaSensorSyncEnabled(app)) return false to "HA sync disabled"
+
+        val dotIdx = rawId.indexOf('.')
+        val serverId = if (dotIdx > 0) rawId.substring(0, dotIdx).toIntOrNull() ?: -1 else -1
+        val rawEntityId = if (dotIdx > 0) rawId.substring(dotIdx + 1) else rawId
+        val targetEntityId = current.haTargetEntityId.ifEmpty { rawEntityId.substringBefore('#') }
+        if (serverId < 0 || '.' !in targetEntityId) return false to "Invalid HA entity"
+
+        val optimistic = current.withOptimisticAction(action, value, mode)
+        val domain = current.serviceDomain.ifEmpty {
+            current.haDomain.ifEmpty { targetEntityId.substringBefore('.') }
+        }
+        val dataObj = org.json.JSONObject().put("entity_id", targetEntityId)
+        val service: String = when (action) {
+            SmartActionType.SELECT_OPTION -> {
+                val opt = mode?.trim().orEmpty()
+                if (opt.isEmpty()) return false to "Missing select option"
+                val paramKey = current.serviceParam.ifEmpty { "option" }
+                dataObj.put(paramKey, optimistic.state)
+                current.serviceName.ifEmpty { "select_option" }
+            }
+            SmartActionType.SET_COLOR -> {
+                val hex = value?.trim()?.removePrefix("#").orEmpty()
+                val rgbInt = if (hex.length == 6) hex.toIntOrNull(16) else null
+                if (rgbInt == null) return false to "Invalid RGB hex color"
+                val r = (rgbInt shr 16) and 0xFF
+                val g = (rgbInt shr 8) and 0xFF
+                val b = rgbInt and 0xFF
+                val paramKey = current.serviceParam.ifEmpty { "rgb_color" }
+                dataObj.put(paramKey, org.json.JSONArray().put(r).put(g).put(b))
+                current.serviceName.ifEmpty { "turn_on" }
+            }
+            SmartActionType.SET_NUMBER -> {
+                val parsed = value?.toDoubleOrNull()?.takeIf { it.isFinite() }
+                    ?: return false to "Invalid numeric value"
+                val paramKey = current.serviceParam.ifEmpty { "value" }
+                if (paramKey == "color_temp_kelvin" || paramKey == "percentage") {
+                    dataObj.put(paramKey, kotlin.math.round(parsed).toInt())
+                } else {
+                    dataObj.put(paramKey, parsed)
+                }
+                current.serviceName.ifEmpty { "set_value" }
+            }
+            SmartActionType.SET_TEXT -> {
+                val nextText = value?.trim() ?: return false to "Missing text value"
+                val paramKey = current.serviceParam.ifEmpty { "value" }
+                dataObj.put(paramKey, nextText)
+                current.serviceName.ifEmpty { "set_value" }
+            }
+            SmartActionType.TURN_ON, SmartActionType.TURN_OFF, SmartActionType.TOGGLE -> {
+                if (current.serviceName.isNotEmpty() && current.serviceParam.isNotEmpty()) {
+                    val boolVal = when (action) {
+                        SmartActionType.TURN_ON -> true
+                        SmartActionType.TURN_OFF -> false
+                        else -> !current.isActive
+                    }
+                    dataObj.put(current.serviceParam, boolVal)
+                    current.serviceName
+                } else {
+                    when (action) {
+                        SmartActionType.TURN_ON -> "turn_on"
+                        SmartActionType.TURN_OFF -> "turn_off"
+                        else -> "toggle"
+                    }
+                }
+            }
+            SmartActionType.PRESS -> current.serviceName.ifEmpty { "press" }
+            else -> return false to "Unsupported HA action ${action.wireName}"
+        }
+
+        MyDevicesConfig.updateSelectedControlDevices(
+            app,
+            emptyMap(),
+            mapOf(current.entityId to optimistic),
+        )
+        refreshLocalProjection(app)
+
+        val intent = android.content.Intent(MyDevicesContract.ACTION_CALL_HA_SERVICE).apply {
+            setPackage(MyDevicesContract.HOME_ASSISTANT_PACKAGE)
+            putExtra(MyDevicesContract.EXTRA_HA_SERVER_ID, serverId)
+            putExtra(MyDevicesContract.EXTRA_HA_DOMAIN, domain)
+            putExtra(MyDevicesContract.EXTRA_HA_SERVICE, service)
+            putExtra(MyDevicesContract.EXTRA_HA_DATA_JSON, dataObj.toString())
+        }
+        runCatching { app.sendBroadcast(intent) }.onFailure {
+            Log.w(TAG, "sendBroadcast ACTION_CALL_HA_SERVICE failed: ${it.message}")
+            MyDevicesConfig.updateSelectedControlDevices(
+                app,
+                emptyMap(),
+                mapOf(current.entityId to current),
+            )
+            refreshLocalProjection(app)
+            return false to "Failed to dispatch HA service action"
+        }
+        return true to ""
+    }
+
+    private fun isSubscribableControl(rel: SmartRelatedEntity): Boolean {
+        if (rel.haSynced) return false
+        if ('#' in rel.entityId) return false
+        return rel.kind != SmartRelatedKind.SENSOR &&
+            rel.kind != SmartRelatedKind.SELECT &&
+            rel.kind != SmartRelatedKind.COLOR &&
+            rel.kind != SmartRelatedKind.TEXT
     }
 
     private fun refreshSingleControlLater(app: Context, comp: ComponentName, rawId: String) {

@@ -77,8 +77,9 @@ object RestartPolicies {
         successMessageRes = R.string.restart_success_games
     )
 
+    /** Device Space unity page: restarts Device Space and Home Assistant; system_server is never restarted. */
     val myDevices = RestartPolicy(
-        packages = listOf(SpecPackages.MY_DEVICES),
+        packages = listOf(SpecPackages.MY_DEVICES, SpecPackages.HOME_ASSISTANT),
         successMessageRes = R.string.restart_success_my_devices
     )
 

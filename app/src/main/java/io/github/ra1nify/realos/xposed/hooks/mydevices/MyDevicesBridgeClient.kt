@@ -26,6 +26,8 @@ internal object MyDevicesBridgeClient {
     private const val METHOD_EXECUTE_ACTION = MyDevicesContract.METHOD_EXECUTE_ACTION
     private const val METHOD_UNSELECT_DEVICE = MyDevicesContract.METHOD_UNSELECT_DEVICE
     private const val METHOD_OPEN_SOURCE_APP = MyDevicesContract.METHOD_OPEN_SOURCE_APP
+    private const val METHOD_REFRESH_HA_SENSORS = MyDevicesContract.METHOD_REFRESH_HA_SENSORS
+    private const val EXTRA_HA_DEVICE_ID = MyDevicesContract.EXTRA_HA_DEVICE_ID
     private const val EXTRA_ENABLED = MyDevicesContract.EXTRA_ENABLED
     private const val EXTRA_SNAPSHOT_JSON = MyDevicesContract.EXTRA_SNAPSHOT_JSON
     private const val EXTRA_ENTITY_ID = MyDevicesContract.EXTRA_ENTITY_ID
@@ -229,6 +231,31 @@ internal object MyDevicesBridgeClient {
                     )
                 }.onFailure {
                     Log.w(TAG, "open_source_app binder call failed: ${it.message}")
+                }
+            }
+        }
+    }
+
+    fun refreshHaSensorsAsync(haDeviceId: String = "") {
+        val ctx = appContext ?: return
+        val exec = executor ?: return
+        if (exec.isShutdown) return
+        runCatching {
+            exec.execute {
+                val args = Bundle().apply {
+                    if (haDeviceId.isNotEmpty()) {
+                        putString(EXTRA_HA_DEVICE_ID, haDeviceId)
+                    }
+                }
+                runCatching {
+                    ctx.contentResolver.call(
+                        MyDevicesContract.SNAPSHOT_URI,
+                        METHOD_REFRESH_HA_SENSORS,
+                        null,
+                        args,
+                    )
+                }.onFailure {
+                    Log.w(TAG, "refresh_ha_sensors binder call failed: ${it.message}")
                 }
             }
         }

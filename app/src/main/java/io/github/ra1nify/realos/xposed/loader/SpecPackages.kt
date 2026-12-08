@@ -51,6 +51,9 @@ object SpecPackages {
     const val MY_DEVICES = "com.heytap.mydevices"
     val MY_DEVICES_VARIANTS: Set<String> = setOf(MY_DEVICES)
 
+    const val HOME_ASSISTANT = "io.homeassistant.companion.android"
+    val HOME_ASSISTANT_VARIANTS: Set<String> = setOf(HOME_ASSISTANT)
+
     const val LAUNCHER = "com.android.launcher"
     val LAUNCHER_VARIANTS: Set<String> = setOf(LAUNCHER)
 

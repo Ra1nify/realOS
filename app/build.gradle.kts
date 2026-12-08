@@ -481,7 +481,7 @@ val BASE_SCOPE_PACKAGES: Map<String, List<String>> = mapOf(
     ),
     "clockseconds" to listOf("com.android.settings"),
     "games" to listOf("com.oplus.games"),
-    "mydevices" to listOf("com.heytap.mydevices", "system")
+    "mydevices" to listOf("com.heytap.mydevices", "system", "io.homeassistant.companion.android")
 )
 
 fun generateScopeList(): String {
