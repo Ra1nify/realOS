@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
@@ -78,6 +79,11 @@ import io.github.ra1nify.realos.ui.components.Card
 import io.github.ra1nify.realos.ui.components.Chip
 import io.github.ra1nify.realos.ui.components.ChipDefaults
 
+enum class DetailGroup {
+    SOLO,
+    UNITY,
+}
+
 private enum class DetailSubPage {
     LIST,
     KEYBOARD,
@@ -88,6 +94,7 @@ private enum class DetailSubPage {
     WALLET,
     MEDIA_PROVIDER,
     SETTINGS,
+    FEATURE_SWITCH,
     CLOCK_FONT,
     GAMES,
     MY_DEVICES
@@ -105,10 +112,20 @@ private data class AppEntry(
     val onSwitchChange: ((Boolean) -> Unit)? = null
 )
 
+private data class UnityEntry(
+    val id: String,
+    val titleRes: Int,
+    val summaryRes: Int,
+    val icon: ImageVector,
+    val requiredPackages: Set<String>,
+    val onClick: () -> Unit,
+)
+
 @Composable
 fun DetailScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = LocalScaffoldContentPadding.current,
+    selectedGroup: DetailGroup = DetailGroup.SOLO,
     onSubPageChange: (Boolean) -> Unit = {}
 ) {
     var currentPage by remember { mutableStateOf(DetailSubPage.LIST) }
@@ -130,6 +147,7 @@ fun DetailScreen(
         when (page) {
             DetailSubPage.LIST -> ModuleListContent(
                 contentPadding = contentPadding,
+                selectedGroup = selectedGroup,
                 onNavigateToKeyboard = { currentPage = DetailSubPage.KEYBOARD },
                 onNavigateToSystemNav = { currentPage = DetailSubPage.SYSTEM_NAV },
                 onNavigateToSystemFramework = { currentPage = DetailSubPage.SYSTEM_FRAMEWORK },
@@ -138,6 +156,7 @@ fun DetailScreen(
                 onNavigateToWallet = { currentPage = DetailSubPage.WALLET },
                 onNavigateToMediaProvider = { currentPage = DetailSubPage.MEDIA_PROVIDER },
                 onNavigateToSettings = { currentPage = DetailSubPage.SETTINGS },
+                onNavigateToFeatureSwitch = { currentPage = DetailSubPage.FEATURE_SWITCH },
                 onNavigateToClockFont = { currentPage = DetailSubPage.CLOCK_FONT },
                 onNavigateToGames = { currentPage = DetailSubPage.GAMES },
                 onNavigateToMyDevices = { currentPage = DetailSubPage.MY_DEVICES },
@@ -155,7 +174,7 @@ fun DetailScreen(
                     modifier = modifier
                 )
             }
-            DetailSubPage.SYSTEM_FRAMEWORK -> if (BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE || BuildConfig.SCOPE_MY_DEVICES) {
+            DetailSubPage.SYSTEM_FRAMEWORK -> if (BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE) {
                 SystemFrameworkDetailScreen(
                     onNavigateBack = { currentPage = DetailSubPage.LIST },
                     modifier = modifier
@@ -185,16 +204,17 @@ fun DetailScreen(
                     modifier = modifier
                 )
             }
-            DetailSubPage.SETTINGS -> when {
-                BuildConfig.SCOPE_FEATURESWITCH -> SettingsDetailScreen(
-                    onNavigateBack = { currentPage = DetailSubPage.LIST },
-                    modifier = modifier
-                )
-                BuildConfig.SCOPE_FONT || BuildConfig.SCOPE_CLOCKSECONDS -> SystemFontConfigScreen(
+            DetailSubPage.SETTINGS -> if (BuildConfig.SCOPE_FONT || BuildConfig.SCOPE_CLOCKSECONDS) {
+                SystemFontConfigScreen(
                     onBack = { currentPage = DetailSubPage.LIST },
                     modifier = modifier
                 )
-                else -> Unit
+            }
+            DetailSubPage.FEATURE_SWITCH -> if (BuildConfig.SCOPE_FEATURESWITCH) {
+                SettingsDetailScreen(
+                    onNavigateBack = { currentPage = DetailSubPage.LIST },
+                    modifier = modifier
+                )
             }
             DetailSubPage.CLOCK_FONT -> if (BuildConfig.SCOPE_CLOCKFONT) {
                 ClockFontDetailScreen(
@@ -221,6 +241,7 @@ fun DetailScreen(
 @Composable
 private fun ModuleListContent(
     contentPadding: PaddingValues,
+    selectedGroup: DetailGroup,
     onNavigateToKeyboard: () -> Unit,
     onNavigateToSystemNav: () -> Unit,
     onNavigateToSystemFramework: () -> Unit,
@@ -229,6 +250,7 @@ private fun ModuleListContent(
     onNavigateToWallet: () -> Unit,
     onNavigateToMediaProvider: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToFeatureSwitch: () -> Unit,
     onNavigateToClockFont: () -> Unit,
     onNavigateToGames: () -> Unit,
     onNavigateToMyDevices: () -> Unit,
@@ -241,23 +263,17 @@ private fun ModuleListContent(
     }
 
     val runningTargets by XposedServiceManager.runningTargets.collectAsState()
+    val serviceConnected by XposedServiceManager.serviceConnected.collectAsState()
+    val activeScope by XposedServiceManager.scope.collectAsState()
 
-    // Ready app list; each row stores the package name.
-    // Resolved here: COUI icons are composable values and AppEntry is built in remember.
     val cameraFallbackIcon = AppIcons.Camera
-    val readyApps = remember(context, keyboardPkg) {
+    val soloEntries = remember(context, keyboardPkg) {
         listOf(
             AppEntry(
                 packageName = keyboardPkg,
                 onClick = onNavigateToKeyboard,
                 fallbackName = context.getString(R.string.oplus_input_app_name),
                 fallbackIcon = Icons.Outlined.Keyboard
-            ),
-            AppEntry(
-                packageName = SpecPackages.SYSTEMUI,
-                onClick = onNavigateToSystemNav,
-                fallbackName = context.getString(R.string.systemui_app_name),
-                fallbackIcon = Icons.Outlined.Navigation
             ),
             AppEntry(
                 packageName = SpecPackages.SYSTEM,
@@ -301,35 +317,88 @@ private fun ModuleListContent(
                 fallbackName = context.getString(R.string.games_app_name),
                 fallbackIcon = Icons.Outlined.Widgets
             ),
-            AppEntry(
-                packageName = SpecPackages.MY_DEVICES,
-                onClick = onNavigateToMyDevices,
-                fallbackName = context.getString(R.string.mydevices_app_name),
-                fallbackIcon = Icons.Outlined.Devices
-            )
-        )
-    }.filter { entry ->
-        // An entry is visible when at least one enabled business injects its host.
-        when (entry.packageName) {
-            keyboardPkg -> BuildConfig.SCOPE_OPLUS_KEYBOARD
-            SpecPackages.SYSTEMUI -> BuildConfig.SCOPE_NAVIGATION
-            SpecPackages.SYSTEM -> BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE || BuildConfig.SCOPE_MY_DEVICES
-            SpecPackages.OPLUS_CAMERA -> BuildConfig.SCOPE_CAMERA
-            SpecPackages.LAUNCHER -> BuildConfig.SCOPE_LAUNCHER
-            SpecPackages.WALLET -> BuildConfig.SCOPE_WALLET
-            SpecPackages.MEDIA_PROVIDER -> BuildConfig.SCOPE_MEDIA_PROVIDER
-            SpecPackages.SETTINGS ->
-                BuildConfig.SCOPE_FEATURESWITCH || BuildConfig.SCOPE_FONT || BuildConfig.SCOPE_CLOCKSECONDS
-            SpecPackages.OPLUS_GAMES -> BuildConfig.SCOPE_GAMES
-            SpecPackages.MY_DEVICES -> BuildConfig.SCOPE_MY_DEVICES
-            else -> true
+        ).filter { entry ->
+            when (entry.packageName) {
+                keyboardPkg -> BuildConfig.SCOPE_OPLUS_KEYBOARD
+                SpecPackages.SYSTEM -> BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE
+                SpecPackages.OPLUS_CAMERA -> BuildConfig.SCOPE_CAMERA
+                SpecPackages.LAUNCHER -> BuildConfig.SCOPE_LAUNCHER
+                SpecPackages.WALLET -> BuildConfig.SCOPE_WALLET
+                SpecPackages.MEDIA_PROVIDER -> BuildConfig.SCOPE_MEDIA_PROVIDER
+                SpecPackages.SETTINGS -> BuildConfig.SCOPE_FONT || BuildConfig.SCOPE_CLOCKSECONDS
+                SpecPackages.OPLUS_GAMES -> BuildConfig.SCOPE_GAMES
+                else -> true
+            }
+        }.sortedBy { it.packageName }
+    }
+
+    val unityEntries = remember {
+        buildList {
+            if (BuildConfig.SCOPE_CLOCKFONT) {
+                add(
+                    UnityEntry(
+                        id = "clockfont",
+                        titleRes = R.string.clock_font_app_name,
+                        summaryRes = R.string.clock_font_app_summary,
+                        icon = Icons.Outlined.Schedule,
+                        requiredPackages = SpecPackages.CLOCK_FONT_HOSTS,
+                        onClick = onNavigateToClockFont,
+                    )
+                )
+            }
+            if (BuildConfig.SCOPE_NAVIGATION) {
+                add(
+                    UnityEntry(
+                        id = "navigation",
+                        titleRes = R.string.unity_navigation_name,
+                        summaryRes = R.string.unity_navigation_summary,
+                        icon = Icons.Outlined.Navigation,
+                        requiredPackages = setOf(SpecPackages.SYSTEMUI, SpecPackages.SETTINGS),
+                        onClick = onNavigateToSystemNav,
+                    )
+                )
+            }
+            if (BuildConfig.SCOPE_FEATURESWITCH) {
+                add(
+                    UnityEntry(
+                        id = "featureswitch",
+                        titleRes = R.string.unity_featureswitch_name,
+                        summaryRes = R.string.unity_featureswitch_summary,
+                        icon = Icons.Outlined.Tune,
+                        requiredPackages = setOf(SpecPackages.SETTINGS, SpecPackages.WALLPAPERS),
+                        onClick = onNavigateToFeatureSwitch,
+                    )
+                )
+            }
+            if (BuildConfig.SCOPE_MY_DEVICES) {
+                add(
+                    UnityEntry(
+                        id = "mydevices",
+                        titleRes = R.string.unity_mydevices_name,
+                        summaryRes = R.string.unity_mydevices_summary,
+                        icon = Icons.Outlined.Devices,
+                        requiredPackages = setOf(
+                            SpecPackages.MY_DEVICES,
+                            SpecPackages.SYSTEM,
+                        ),
+                        onClick = onNavigateToMyDevices,
+                    )
+                )
+            }
         }
     }
-        .sortedBy { it.packageName }
 
-    // Unsupported app list; currently empty.
-    val unsupportedApps = remember {
-        emptyList<AppEntry>()
+    val (readySolo, unsupportedSolo) = remember(soloEntries, serviceConnected, activeScope) {
+        soloEntries.partition { entry ->
+            serviceConnected && XposedServiceManager.isPackageInScope(entry.packageName, activeScope)
+        }
+    }
+    val (readyUnity, unsupportedUnity) = remember(unityEntries, serviceConnected, activeScope) {
+        unityEntries.partition { entry ->
+            serviceConnected && entry.requiredPackages.all { pkg ->
+                XposedServiceManager.isPackageInScope(pkg, activeScope)
+            }
+        }
     }
 
     Column(
@@ -350,20 +419,34 @@ private fun ModuleListContent(
             modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp)
         )
 
-        if (BuildConfig.SCOPE_CLOCKFONT) {
-            ClockFontEntryCard(onClick = onNavigateToClockFont)
-        }
-
-        readyApps.forEach { entry ->
-            AppItemCard(
-                entry = entry,
-                runningTargets = runningTargets
-            )
+        if (selectedGroup == DetailGroup.SOLO) {
+            if (readySolo.isEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+            } else {
+                readySolo.forEach { entry ->
+                    AppItemCard(
+                        entry = entry,
+                        runningTargets = runningTargets,
+                    )
+                }
+            }
+        } else {
+            if (readyUnity.isEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+            } else {
+                readyUnity.forEach { entry ->
+                    UnityItemCard(
+                        entry = entry,
+                        missingPackages = emptyList(),
+                        serviceConnected = serviceConnected,
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // ── Section 2: unsupported ──
+        // ── Section 2: unsupported / missing scope ──
         CouiText(
             text = stringResource(R.string.detail_section_unsupported),
             kind = CouiTextKind.GroupTitle,
@@ -372,15 +455,40 @@ private fun ModuleListContent(
             modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp)
         )
 
-        if (unsupportedApps.isEmpty()) {
-            // Empty section renders a blank row.
-            Spacer(modifier = Modifier.height(24.dp))
+        if (selectedGroup == DetailGroup.SOLO) {
+            if (unsupportedSolo.isEmpty()) {
+                Spacer(modifier = Modifier.height(24.dp))
+            } else {
+                unsupportedSolo.forEach { entry ->
+                    AppItemCard(
+                        entry = entry,
+                        runningTargets = runningTargets,
+                        missingHint = if (!serviceConnected) {
+                            stringResource(R.string.detail_scope_inactive)
+                        } else {
+                            stringResource(R.string.detail_missing_scope, entry.packageName)
+                        },
+                    )
+                }
+            }
         } else {
-            unsupportedApps.forEach { entry ->
-                AppItemCard(
-                    entry = entry,
-                    runningTargets = runningTargets
-                )
+            if (unsupportedUnity.isEmpty()) {
+                Spacer(modifier = Modifier.height(24.dp))
+            } else {
+                unsupportedUnity.forEach { entry ->
+                    val missing = if (!serviceConnected) {
+                        emptyList()
+                    } else {
+                        entry.requiredPackages.filterNot { pkg ->
+                            XposedServiceManager.isPackageInScope(pkg, activeScope)
+                        }
+                    }
+                    UnityItemCard(
+                        entry = entry,
+                        missingPackages = missing,
+                        serviceConnected = serviceConnected,
+                    )
+                }
             }
         }
 
@@ -388,17 +496,23 @@ private fun ModuleListContent(
     }
 }
 
-/**
- * Software list row card: app icon on the left, app name and package name on
- * the right, with a hot-reload state tag and a navigation chevron.
- */
 @Composable
-private fun ClockFontEntryCard(
-    onClick: () -> Unit,
+private fun UnityItemCard(
+    entry: UnityEntry,
+    missingPackages: List<String>,
+    serviceConnected: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val summaryText = when {
+        !serviceConnected -> stringResource(R.string.detail_scope_inactive)
+        missingPackages.isNotEmpty() -> stringResource(
+            R.string.detail_missing_scope,
+            missingPackages.joinToString(", "),
+        )
+        else -> stringResource(entry.summaryRes)
+    }
     Card(
-        onClick = onClick,
+        onClick = entry.onClick,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -413,25 +527,33 @@ private fun ClockFontEntryCard(
                 color = AppTheme.colorScheme.surface
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Schedule,
+                    imageVector = entry.icon,
                     contentDescription = null,
                     modifier = Modifier.padding(10.dp),
-                    tint = AppTheme.colorScheme.primary
+                    tint = if (serviceConnected && missingPackages.isEmpty()) {
+                        AppTheme.colorScheme.primary
+                    } else {
+                        AppTheme.colorScheme.onSurfaceSecondary
+                    }
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 CouiText(
-                    text = stringResource(R.string.clock_font_app_name),
+                    text = stringResource(entry.titleRes),
                     kind = CouiTextKind.ItemTitle,
                     color = AppTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 CouiText(
-                    text = stringResource(R.string.clock_font_app_summary),
+                    text = summaryText,
                     kind = CouiTextKind.ItemSummary,
-                    color = AppTheme.colorScheme.onSurfaceSecondary,
+                    color = if (serviceConnected && missingPackages.isEmpty()) {
+                        AppTheme.colorScheme.onSurfaceSecondary
+                    } else {
+                        AppTheme.colorScheme.onSurfaceVariantSummary
+                    },
                     modifier = Modifier.padding(top = 2.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -452,6 +574,7 @@ private fun ClockFontEntryCard(
 private fun AppItemCard(
     entry: AppEntry,
     runningTargets: List<HookedTarget>,
+    missingHint: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -528,9 +651,13 @@ private fun AppItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 CouiText(
-                    text = entry.packageName,
+                    text = missingHint ?: entry.packageName,
                     kind = CouiTextKind.ItemSummary,
-                    color = AppTheme.colorScheme.onSurfaceSecondary,
+                    color = if (missingHint == null) {
+                        AppTheme.colorScheme.onSurfaceSecondary
+                    } else {
+                        AppTheme.colorScheme.onSurfaceVariantSummary
+                    },
                     modifier = Modifier.padding(top = 2.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

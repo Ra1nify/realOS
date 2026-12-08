@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Info
@@ -24,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.itos.coui.segmentbutton.SegmentedControl
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import io.github.ra1nify.realos.R
 import io.github.ra1nify.realos.ui.theme.AppTheme
@@ -45,6 +48,7 @@ fun MainScreen() {
     val selectedTab = tabBackStack.lastOrNull() ?: 0
     val tabs = MainTab.entries
     var isDetailSubPage by remember { mutableStateOf(false) }
+    var detailGroup by remember { mutableStateOf(DetailGroup.SOLO) }
 
     // Back handling: a non-root page or a stack depth above 1 pops to the previous page.
     // DetailScreen's BackHandler handles subpage back presses first.
@@ -72,6 +76,22 @@ fun MainScreen() {
             if (showMainNavigation) {
                 LargeTopAppBar(
                     title = stringResource(tabs[selectedTab].titleRes),
+                    actions = {
+                        if (selectedTab == 1) {
+                            SegmentedControl(
+                                labels = listOf(
+                                    stringResource(R.string.detail_segment_solo),
+                                    stringResource(R.string.detail_segment_unity),
+                                ),
+                                selectedIndex = detailGroup.ordinal,
+                                onSelected = { idx ->
+                                    detailGroup = DetailGroup.entries.getOrElse(idx) { DetailGroup.SOLO }
+                                },
+                                small = true,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                        }
+                    },
                     scrollBehavior = scrollBehavior,
                 )
             }
@@ -127,6 +147,7 @@ fun MainScreen() {
                     MainTab.INFO -> InfoScreen(contentPadding = contentPadding)
                     MainTab.DETAIL -> DetailScreen(
                         contentPadding = contentPadding,
+                        selectedGroup = detailGroup,
                         onSubPageChange = { isSubPage ->
                             isDetailSubPage = isSubPage
                         }

@@ -136,20 +136,13 @@ fun SettingsDetailScreen(
     }
 
     SpecPageScaffold(
-        title = stringResource(R.string.settings_detail_title),
+        title = stringResource(R.string.unity_featureswitch_name),
         onNavigateBack = onNavigateBack,
         restartPolicy = RestartPolicies.settings,
         modifier = modifier,
         tipsTitle = stringResource(R.string.settings_tips_title),
         tipsMessage = stringResource(R.string.settings_tips_message)
     ) {
-        if (BuildConfig.SCOPE_FONT) {
-            SystemFontConfigGroup()
-        }
-        if (BuildConfig.SCOPE_CLOCKSECONDS) {
-            ClockSecondsConfigGroup()
-        }
-
         // ── OnePlus and brand features ──
         BasicComponentGroup(
             title = stringResource(R.string.settings_sec_oneplus)

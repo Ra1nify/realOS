@@ -35,7 +35,6 @@ import io.github.ra1nify.realos.ui.theme.AppTheme
 import io.github.ra1nify.realos.ui.components.HorizontalDivider
 import io.github.ra1nify.realos.ui.components.BasicComponentGroup
 import io.github.ra1nify.realos.ui.components.preference.SwitchPreference
-import io.github.ra1nify.realos.xposed.loader.SpecPackages
 
 /** Host settings package name. */
 private const val SETTINGS_PACKAGE = "com.android.settings"
@@ -192,7 +191,7 @@ fun SystemNavDetailScreen(
 
 
     SpecPageScaffold(
-        title = rememberHostAppName(SpecPackages.SYSTEMUI, stringResource(R.string.systemui_app_name)),
+        title = stringResource(R.string.unity_navigation_name),
         onNavigateBack = onNavigateBack,
         restartPolicy = RestartPolicies.systemUi,
         modifier = modifier

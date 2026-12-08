@@ -484,4 +484,15 @@
     <string name="launcher_category_layout_size">卡片佈局 (%1$d×%2$d)</string>
     <string name="launcher_category_layout_reset">重設為 2×2</string>
     <string name="launcher_category_section_stock">官方分組</string>
+    <string name="restart_success_systemui">已重新啟動系統介面與系統設定</string>
+    <string name="detail_segment_solo">獨立</string>
+    <string name="detail_segment_unity">聯合</string>
+    <string name="detail_missing_scope">未勾選作用域: %1$s</string>
+    <string name="detail_scope_inactive">LSPosed 服務未連線</string>
+    <string name="unity_navigation_name">系統導覽</string>
+    <string name="unity_navigation_summary">系統介面 · 設定</string>
+    <string name="unity_featureswitch_name">特性開關</string>
+    <string name="unity_featureswitch_summary">設定 · 桌布與鎖定畫面</string>
+    <string name="unity_mydevices_name">裝置空間聯動</string>
+    <string name="unity_mydevices_summary">裝置空間 · 系統架構</string>
 </resources>
