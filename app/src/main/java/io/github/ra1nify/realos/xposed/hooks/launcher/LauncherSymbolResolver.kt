@@ -47,7 +47,7 @@ object LauncherSymbolResolver {
      * Any change that affects resolution output (anchors, structure criteria, feature priority)
      * increments this value, so stale caches do not mask new rules.
      */
-    const val RULE_VERSION = 20
+    const val RULE_VERSION = 23
 
     private const val CACHE_PREFS = "realos_launcher_symbols"
     private const val COLOR_CACHE_PREFS = "realos_launcher_color_symbols"
@@ -123,7 +123,7 @@ object LauncherSymbolResolver {
     private const val DRAWER_VIEW_POOL_COORDINATOR_CLASS =
         "com.android.launcher3.allapps.DrawerViewPoolCoordinator"
     private const val STACKED_BUBBLE_TEXT_VIEW_CLASS =
-        "com.android.launcher3.allapps.OplusStackedBubbleTextView"
+        "com.android.launcher3.OplusStackedBubbleTextView"
     private const val BASE_ALL_APPS_CONTAINER_CLASS = "com.android.launcher3.allapps.BaseAllAppsContainerView"
     private const val CATEGORY_TAB_STRING_NAME = "floating_tab_category"
     private const val CATEGORY_TAB_ID_NAME = "category_tab"
@@ -1378,6 +1378,74 @@ object LauncherSymbolResolver {
             launcher,
             "onResume"
         )
+        val launcherPauseMethod = method(
+            KEY_CATEGORY_LAUNCHER_PAUSE,
+            launcher,
+            "onPause"
+        )
+        val launcherStopMethod = method(
+            KEY_CATEGORY_LAUNCHER_STOP,
+            launcher,
+            "onStop"
+        )
+        val launcherBackPressedMethod = method(
+            KEY_CATEGORY_LAUNCHER_BACK_PRESSED,
+            launcher,
+            "onBackPressed"
+        )
+        val launcherGetDragLayerMethod = method(
+            KEY_CATEGORY_LAUNCHER_GET_DRAG_LAYER,
+            launcher,
+            "getDragLayer"
+        )
+        val allAppsShowFolderBlurMethod = method(
+            KEY_CATEGORY_ALLAPPS_SHOW_FOLDER_BLUR,
+            launcherContainer,
+            "showGaussianBlurViewForFolder"
+        )
+        val allAppsHideFolderBlurMethod = method(
+            KEY_CATEGORY_ALLAPPS_HIDE_FOLDER_BLUR,
+            launcherContainer,
+            "hideGaussianBlurViewForFolder",
+            android.view.View::class.java,
+            java.lang.Boolean.TYPE
+        )
+        val customWidgetHostViewClass = mark(
+            KEY_CATEGORY_CUSTOM_WIDGET_CLASS,
+            classOrNull(classLoader, "com.android.launcher3.widget.CustomLauncherAppWidgetHostView")
+        )
+        val customWidgetOnMeasureMethod = method(
+            KEY_CATEGORY_CUSTOM_WIDGET_ON_MEASURE,
+            customWidgetHostViewClass,
+            "onMeasure",
+            Integer.TYPE,
+            Integer.TYPE
+        )
+        val customWidgetOnLayoutMethod = method(
+            KEY_CATEGORY_CUSTOM_WIDGET_ON_LAYOUT,
+            customWidgetHostViewClass,
+            "onLayout",
+            java.lang.Boolean.TYPE,
+            Integer.TYPE,
+            Integer.TYPE,
+            Integer.TYPE,
+            Integer.TYPE
+        )
+        val customWidgetCornerRectField = field(
+            KEY_CATEGORY_CUSTOM_WIDGET_CORNER_RECT,
+            customWidgetHostViewClass,
+            "mWidgetCornerRect"
+        )
+        val customWidgetChildScaleXField = field(
+            KEY_CATEGORY_CUSTOM_WIDGET_SCALE_X,
+            customWidgetHostViewClass,
+            "mChildScaleX"
+        )
+        val customWidgetChildScaleYField = field(
+            KEY_CATEGORY_CUSTOM_WIDGET_SCALE_Y,
+            customWidgetHostViewClass,
+            "mChildScaleY"
+        )
         val widgetRowClass = classOrNull(classLoader, WIDGET_ROW_ENTRY_CLASS)
         val widgetCatalogRowPackageField = field(
             KEY_CATEGORY_WIDGET_CATALOG_ROW_PACKAGE,
@@ -1737,6 +1805,312 @@ object LauncherSymbolResolver {
             STACKED_BUBBLE_TEXT_VIEW_CLASS
         )
         val categoryLayoutClass = clazz(KEY_CATEGORY_LAYOUT_CLASS, CATEGORY_LAYOUT_CLASS)
+
+        val allAppsGridAdapterClassName = "com.android.launcher3.allapps.AllAppsGridAdapter"
+        val gridSpanSizerClass = classOrNull(classLoader, "$allAppsGridAdapterClassName\$GridSpanSizer")
+        val gridSpanSizerGetSpanSizeMethod = method(
+            KEY_CATEGORY_GRID_SPAN_SIZER_GET,
+            gridSpanSizerClass,
+            "getSpanSize",
+            Integer.TYPE,
+        )
+        val gridSpanSizerAdapterField = mark(
+            KEY_CATEGORY_GRID_SPAN_SIZER_ADAPTER,
+            gridSpanSizerClass?.declaredFields
+                ?.filter { field ->
+                    baseAllAppsAdapter != null && baseAllAppsAdapter.isAssignableFrom(field.type)
+                }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
+
+        val categoryTouchGetMovementFlagsMethod = mark(
+            KEY_CATEGORY_TOUCH_MOVEMENT_FLAGS,
+            touchCallbackClass?.declaredMethods?.singleOrNull { m ->
+                m.name == "getMovementFlags" && m.parameterCount == 1
+            }?.apply { isAccessible = true },
+        )
+
+        val appsGridLayoutManagerClass = clazz(
+            KEY_CATEGORY_2D_LM_CLASS,
+            "$allAppsGridAdapterClassName\$AppsGridLayoutManager",
+        )
+        val appsGridIsCategoryField = field(
+            KEY_CATEGORY_2D_IS_CATEGORY,
+            appsGridLayoutManagerClass,
+            "mIsCategoryLM",
+        )
+        val appsGridInDragStateField = field(
+            KEY_CATEGORY_2D_IN_DRAG_STATE,
+            appsGridLayoutManagerClass,
+            "mIsInDragState",
+        )
+        val appsGridAdapterField = mark(
+            KEY_CATEGORY_2D_ADAPTER_FIELD,
+            appsGridLayoutManagerClass?.declaredFields
+                ?.filter { field ->
+                    baseAllAppsAdapter != null && baseAllAppsAdapter.isAssignableFrom(field.type)
+                }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
+        val onLayoutSignature = gridLayoutManager?.declaredMethods
+            ?.filter { it.name == "onLayoutChildren" && it.parameterCount == 2 }
+            ?.singleOrNull()
+        val recyclerClass = onLayoutSignature?.parameterTypes?.getOrNull(0)
+        val stateClass = onLayoutSignature?.parameterTypes?.getOrNull(1)
+        val linearLayoutManager = gridLayoutManager?.superclass
+        val rvLayoutManager = linearLayoutManager?.superclass
+
+        val gridOnLayoutChildrenMethod = if (recyclerClass != null && stateClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_ON_LAYOUT_CHILDREN,
+                appsGridLayoutManagerClass ?: gridLayoutManager,
+                "onLayoutChildren",
+                recyclerClass,
+                stateClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_ON_LAYOUT_CHILDREN, null)
+        }
+        val gridScrollVerticallyByMethod = if (recyclerClass != null && stateClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_SCROLL_VERTICALLY,
+                appsGridLayoutManagerClass ?: gridLayoutManager,
+                "scrollVerticallyBy",
+                Integer.TYPE,
+                recyclerClass,
+                stateClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_SCROLL_VERTICALLY, null)
+        }
+        val gridSupportsPredictiveAnimMethod = inheritedMethod(
+            KEY_CATEGORY_2D_PREDICTIVE_ANIM,
+            appsGridLayoutManagerClass ?: gridLayoutManager,
+            "supportsPredictiveItemAnimations",
+        )
+        val linearComputeVerticalOffsetMethod = if (stateClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_COMPUTE_OFFSET,
+                linearLayoutManager,
+                "computeVerticalScrollOffset",
+                stateClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_COMPUTE_OFFSET, null)
+        }
+        val linearComputeVerticalExtentMethod = if (stateClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_COMPUTE_EXTENT,
+                linearLayoutManager,
+                "computeVerticalScrollExtent",
+                stateClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_COMPUTE_EXTENT, null)
+        }
+        val linearComputeVerticalRangeMethod = if (stateClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_COMPUTE_RANGE,
+                linearLayoutManager,
+                "computeVerticalScrollRange",
+                stateClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_COMPUTE_RANGE, null)
+        }
+        val linearScrollToPositionMethod = inheritedMethod(
+            KEY_CATEGORY_2D_SCROLL_TO_POS,
+            linearLayoutManager,
+            "scrollToPosition",
+            Integer.TYPE,
+        )
+        val linearScrollToPositionWithOffsetMethod = inheritedMethod(
+            KEY_CATEGORY_2D_SCROLL_TO_POS_OFFSET,
+            linearLayoutManager,
+            "scrollToPositionWithOffset",
+            Integer.TYPE,
+            Integer.TYPE,
+        )
+        val recyclerGetViewForPositionMethod = mark(
+            KEY_CATEGORY_2D_RECYCLER_GET_VIEW,
+            recyclerClass?.declaredMethods
+                ?.filter { m ->
+                    java.lang.reflect.Modifier.isPublic(m.modifiers) &&
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        m.parameterCount == 1 &&
+                        m.parameterTypes[0] == Integer.TYPE &&
+                        m.returnType == android.view.View::class.java
+                }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
+        val stateGetItemCountMethod = mark(
+            KEY_CATEGORY_2D_STATE_GET_COUNT,
+            stateClass?.declaredMethods
+                ?.filter { m ->
+                    java.lang.reflect.Modifier.isPublic(m.modifiers) &&
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        !m.isSynthetic &&
+                        m.parameterCount == 0 &&
+                        m.returnType == Integer.TYPE
+                }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
+        val layoutMgrDetachAndScrapMethod = if (recyclerClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_DETACH_AND_SCRAP,
+                rvLayoutManager,
+                "detachAndScrapAttachedViews",
+                recyclerClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_DETACH_AND_SCRAP, null)
+        }
+        val layoutMgrRemoveAndRecycleMethod = if (recyclerClass != null) {
+            inheritedMethod(
+                KEY_CATEGORY_2D_REMOVE_AND_RECYCLE,
+                rvLayoutManager,
+                "removeAndRecycleView",
+                android.view.View::class.java,
+                recyclerClass,
+            )
+        } else {
+            mark(KEY_CATEGORY_2D_REMOVE_AND_RECYCLE, null)
+        }
+        val layoutMgrAddViewMethod = inheritedMethod(
+            KEY_CATEGORY_2D_ADD_VIEW,
+            rvLayoutManager,
+            "addView",
+            android.view.View::class.java,
+        )
+        val layoutMgrLayoutDecoratedMethod = inheritedMethod(
+            KEY_CATEGORY_2D_LAYOUT_DECORATED,
+            rvLayoutManager,
+            "layoutDecoratedWithMargins",
+            android.view.View::class.java,
+            Integer.TYPE,
+            Integer.TYPE,
+            Integer.TYPE,
+            Integer.TYPE,
+        )
+        val layoutMgrOffsetChildrenVerticalMethod = inheritedMethod(
+            KEY_CATEGORY_2D_OFFSET_VERTICAL,
+            rvLayoutManager,
+            "offsetChildrenVertical",
+            Integer.TYPE,
+        )
+        val layoutMgrGetPositionMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_POSITION,
+            rvLayoutManager,
+            "getPosition",
+            android.view.View::class.java,
+        )
+        val layoutMgrGetChildCountMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_CHILD_COUNT,
+            rvLayoutManager,
+            "getChildCount",
+        )
+        val layoutMgrGetChildAtMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_CHILD_AT,
+            rvLayoutManager,
+            "getChildAt",
+            Integer.TYPE,
+        )
+        val layoutMgrGetWidthMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_WIDTH,
+            rvLayoutManager,
+            "getWidth",
+        )
+        val layoutMgrGetHeightMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_HEIGHT,
+            rvLayoutManager,
+            "getHeight",
+        )
+        val layoutMgrGetPaddingLeftMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_PADDING_LEFT,
+            rvLayoutManager,
+            "getPaddingLeft",
+        )
+        val layoutMgrGetPaddingTopMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_PADDING_TOP,
+            rvLayoutManager,
+            "getPaddingTop",
+        )
+        val layoutMgrGetPaddingRightMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_PADDING_RIGHT,
+            rvLayoutManager,
+            "getPaddingRight",
+        )
+        val layoutMgrGetPaddingBottomMethod = inheritedMethod(
+            KEY_CATEGORY_2D_GET_PADDING_BOTTOM,
+            rvLayoutManager,
+            "getPaddingBottom",
+        )
+
+        val itemTouchHelperClass = clazz(
+            KEY_CATEGORY_TOUCH_HELPER_CLASS,
+            "com.android.launcher3.allapps.OplusItemTouchHelper",
+        )
+        val itemTouchRecyclerViewField = field(
+            KEY_CATEGORY_TOUCH_HELPER_RV,
+            itemTouchHelperClass,
+            "mRecyclerView",
+        )
+        val touchGestureListenerClass = itemTouchHelperClass?.declaredFields
+            ?.firstOrNull { it.name == "mItemTouchHelperGestureListener" }
+            ?.type
+        val itemTouchGestureOnLongPressMethod = method(
+            KEY_CATEGORY_TOUCH_GESTURE_LONG_PRESS,
+            touchGestureListenerClass,
+            "onLongPress",
+            android.view.MotionEvent::class.java,
+        )
+        val itemTouchGestureOuterField = mark(
+            KEY_CATEGORY_TOUCH_GESTURE_OUTER,
+            touchGestureListenerClass?.declaredFields
+                ?.filter { it.type == itemTouchHelperClass }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
+        val touchListenerInterface = itemTouchHelperClass?.declaredFields
+            ?.firstOrNull { it.name == "mOnItemTouchListener" }
+            ?.type
+        val touchListenerCandidates = if (itemTouchHelperClass != null) {
+            (itemTouchHelperClass.declaredClasses.toList() +
+                (1..8).mapNotNull { index ->
+                    classOrNull(classLoader, "${itemTouchHelperClass.name}\$$index")
+                }).distinct()
+        } else {
+            emptyList()
+        }
+        val touchListenerImplClass = touchListenerCandidates
+            .filter { cls ->
+                (touchListenerInterface == null || touchListenerInterface.isAssignableFrom(cls)) &&
+                    cls.declaredMethods.any {
+                        it.name == "onInterceptTouchEvent" && it.parameterCount == 2
+                    } &&
+                    cls.declaredMethods.any {
+                        it.name == "onTouchEvent" && it.parameterCount == 2
+                    }
+            }
+            .singleOrNull()
+        val itemTouchListenerInterceptMethod = mark(
+            KEY_CATEGORY_TOUCH_LISTENER_INTERCEPT,
+            touchListenerImplClass?.declaredMethods
+                ?.filter { it.name == "onInterceptTouchEvent" && it.parameterCount == 2 }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
+        val itemTouchListenerTouchMethod = mark(
+            KEY_CATEGORY_TOUCH_LISTENER_TOUCH,
+            touchListenerImplClass?.declaredMethods
+                ?.filter { it.name == "onTouchEvent" && it.parameterCount == 2 }
+                ?.singleOrNull()
+                ?.apply { isAccessible = true },
+        )
         val categoryLayoutTypeField = field(
             KEY_CATEGORY_LAYOUT_TYPE,
             categoryLayoutClass,
@@ -2219,6 +2593,104 @@ object LauncherSymbolResolver {
                 drawerPoolObtainPreviewChildMethod?.let { MethodDescriptor.of(it) },
             categoryStackedTextViewClass =
                 categoryStackedTextViewClass?.let { ClassDescriptor(it.name) },
+            gridSpanSizerGetSpanSizeMethod =
+                gridSpanSizerGetSpanSizeMethod?.let { MethodDescriptor.of(it) },
+            gridSpanSizerAdapterField =
+                gridSpanSizerAdapterField?.let { FieldDescriptor.of(it) },
+            categoryTouchGetMovementFlagsMethod =
+                categoryTouchGetMovementFlagsMethod?.let { MethodDescriptor.of(it) },
+            appsGridLayoutManagerClass =
+                appsGridLayoutManagerClass?.let { ClassDescriptor(it.name) },
+            appsGridIsCategoryField =
+                appsGridIsCategoryField?.let { FieldDescriptor.of(it) },
+            appsGridInDragStateField =
+                appsGridInDragStateField?.let { FieldDescriptor.of(it) },
+            appsGridAdapterField =
+                appsGridAdapterField?.let { FieldDescriptor.of(it) },
+            gridOnLayoutChildrenMethod =
+                gridOnLayoutChildrenMethod?.let { MethodDescriptor.of(it) },
+            gridScrollVerticallyByMethod =
+                gridScrollVerticallyByMethod?.let { MethodDescriptor.of(it) },
+            gridSupportsPredictiveAnimMethod =
+                gridSupportsPredictiveAnimMethod?.let { MethodDescriptor.of(it) },
+            linearComputeVerticalOffsetMethod =
+                linearComputeVerticalOffsetMethod?.let { MethodDescriptor.of(it) },
+            linearComputeVerticalExtentMethod =
+                linearComputeVerticalExtentMethod?.let { MethodDescriptor.of(it) },
+            linearComputeVerticalRangeMethod =
+                linearComputeVerticalRangeMethod?.let { MethodDescriptor.of(it) },
+            linearScrollToPositionMethod =
+                linearScrollToPositionMethod?.let { MethodDescriptor.of(it) },
+            linearScrollToPositionWithOffsetMethod =
+                linearScrollToPositionWithOffsetMethod?.let { MethodDescriptor.of(it) },
+            recyclerGetViewForPositionMethod =
+                recyclerGetViewForPositionMethod?.let { MethodDescriptor.of(it) },
+            stateGetItemCountMethod =
+                stateGetItemCountMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrDetachAndScrapMethod =
+                layoutMgrDetachAndScrapMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrRemoveAndRecycleMethod =
+                layoutMgrRemoveAndRecycleMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrAddViewMethod =
+                layoutMgrAddViewMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrLayoutDecoratedMethod =
+                layoutMgrLayoutDecoratedMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrOffsetChildrenVerticalMethod =
+                layoutMgrOffsetChildrenVerticalMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetPositionMethod =
+                layoutMgrGetPositionMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetChildCountMethod =
+                layoutMgrGetChildCountMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetChildAtMethod =
+                layoutMgrGetChildAtMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetWidthMethod =
+                layoutMgrGetWidthMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetHeightMethod =
+                layoutMgrGetHeightMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetPaddingLeftMethod =
+                layoutMgrGetPaddingLeftMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetPaddingTopMethod =
+                layoutMgrGetPaddingTopMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetPaddingRightMethod =
+                layoutMgrGetPaddingRightMethod?.let { MethodDescriptor.of(it) },
+            layoutMgrGetPaddingBottomMethod =
+                layoutMgrGetPaddingBottomMethod?.let { MethodDescriptor.of(it) },
+            itemTouchHelperClass =
+                itemTouchHelperClass?.let { ClassDescriptor(it.name) },
+            itemTouchRecyclerViewField =
+                itemTouchRecyclerViewField?.let { FieldDescriptor.of(it) },
+            itemTouchGestureOnLongPressMethod =
+                itemTouchGestureOnLongPressMethod?.let { MethodDescriptor.of(it) },
+            itemTouchGestureOuterField =
+                itemTouchGestureOuterField?.let { FieldDescriptor.of(it) },
+            itemTouchListenerInterceptMethod =
+                itemTouchListenerInterceptMethod?.let { MethodDescriptor.of(it) },
+            itemTouchListenerTouchMethod =
+                itemTouchListenerTouchMethod?.let { MethodDescriptor.of(it) },
+            launcherPauseMethod =
+                launcherPauseMethod?.let { MethodDescriptor.of(it) },
+            launcherStopMethod =
+                launcherStopMethod?.let { MethodDescriptor.of(it) },
+            launcherBackPressedMethod =
+                launcherBackPressedMethod?.let { MethodDescriptor.of(it) },
+            launcherGetDragLayerMethod =
+                launcherGetDragLayerMethod?.let { MethodDescriptor.of(it) },
+            allAppsShowFolderBlurMethod =
+                allAppsShowFolderBlurMethod?.let { MethodDescriptor.of(it) },
+            allAppsHideFolderBlurMethod =
+                allAppsHideFolderBlurMethod?.let { MethodDescriptor.of(it) },
+            customWidgetHostViewClass =
+                customWidgetHostViewClass?.let { ClassDescriptor(it.name) },
+            customWidgetOnMeasureMethod =
+                customWidgetOnMeasureMethod?.let { MethodDescriptor.of(it) },
+            customWidgetOnLayoutMethod =
+                customWidgetOnLayoutMethod?.let { MethodDescriptor.of(it) },
+            customWidgetCornerRectField =
+                customWidgetCornerRectField?.let { FieldDescriptor.of(it) },
+            customWidgetChildScaleXField =
+                customWidgetChildScaleXField?.let { FieldDescriptor.of(it) },
+            customWidgetChildScaleYField =
+                customWidgetChildScaleYField?.let { FieldDescriptor.of(it) },
         )
     }
 

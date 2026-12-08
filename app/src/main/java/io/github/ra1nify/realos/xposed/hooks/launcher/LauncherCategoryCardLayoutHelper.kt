@@ -6,6 +6,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.lang.reflect.Method
 import java.util.Collections
+import io.github.ra1nify.realos.launcher.LauncherCategoryContract
 import java.util.WeakHashMap
 
 /**
@@ -31,6 +32,7 @@ internal object LauncherCategoryCardLayoutHelper {
     private val stockMaxChildCounts = Collections.synchronizedMap(WeakHashMap<View, Int>())
     private val stackedChildren = Collections.synchronizedMap(WeakHashMap<View, View>())
     private val spareNormalChildren = Collections.synchronizedMap(WeakHashMap<View, MutableList<View>>())
+    private val slotMaxHeights = Collections.synchronizedMap(WeakHashMap<View, Int>())
 
     private val setMeasuredDimensionMethod: Method? by lazy {
         runCatching {
@@ -176,6 +178,17 @@ internal object LauncherCategoryCardLayoutHelper {
         stockMaxChildCounts.clear()
         stackedChildren.clear()
         spareNormalChildren.clear()
+        slotMaxHeights.clear()
+    }
+
+    /** Caps icon container height when a 2D grid allocates an exact slot height. */
+    fun setSlotMaxHeight(iconContainer: View?, maxHeightPx: Int?) {
+        if (iconContainer == null) return
+        if (maxHeightPx == null || maxHeightPx <= 0) {
+            slotMaxHeights.remove(iconContainer)
+        } else {
+            slotMaxHeights[iconContainer] = maxHeightPx
+        }
     }
 
     fun recordHostColumns(layoutManager: Any, columns: Int) {
@@ -203,7 +216,7 @@ internal object LauncherCategoryCardLayoutHelper {
         if (display != 1) return
 
         val enumType = handles.categoryItemTypeField?.get(item) as? String
-        val desired = if (enumType != null && !enumType.startsWith("realos_widget_")) {
+        val desired = if (enumType != null && !enumType.startsWith(LauncherCategoryContract.WIDGET_ROW_PREFIX)) {
             val (sx, sy) = LauncherCategoryModeHook.groupSpan(enumType)
             if (sx != 2 || sy != 2) CardSpan(sx.coerceIn(1, 4), sy.coerceIn(1, 4)) else null
         } else {
@@ -315,12 +328,21 @@ internal object LauncherCategoryCardLayoutHelper {
         val catPad = (handles.categoryDimenFolderPaddingMethod?.invoke(null, container.resources) as? Int)
             ?: 0
         val bgWidth = if (isTablet) widthPx else (widthPx - catPad).coerceAtLeast(1)
-        val childSize = if (spec.cols == 1) {
+        val naturalHeight = (iconWidth * spec.rows) + container.paddingTop + container.paddingBottom
+        val slotCap = slotMaxHeights[container]
+        val rowHeightLimit = if (slotCap != null && slotCap in 1 until naturalHeight) {
+            ((slotCap - container.paddingTop - container.paddingBottom) / spec.rows.coerceAtLeast(1))
+                .coerceAtLeast(1)
+        } else {
+            iconWidth
+        }
+        val rawChildSize = if (spec.cols == 1) {
             val minPad = minOf(container.paddingTop, container.paddingBottom).coerceAtLeast(0)
             minOf(iconWidth, (bgWidth - minPad).coerceAtLeast(1))
         } else {
             iconWidth
         }
+        val childSize = minOf(rawChildSize, rowHeightLimit)
         containerChildSizes[container] = childSize
 
         val activeCount = minOf(spec.cols * spec.rows, container.childCount)
@@ -331,7 +353,14 @@ internal object LauncherCategoryCardLayoutHelper {
             }
         }
 
-        val targetHeight = (iconWidth * spec.rows) + container.paddingTop + container.paddingBottom
+        val iconHeight = (childSize * spec.rows) + container.paddingTop + container.paddingBottom
+        val targetHeight = if (slotCap != null && slotCap > 0) {
+            slotCap
+        } else if (spec.cols == 1 && spec.rows == 1) {
+            maxOf(iconHeight, bgWidth)
+        } else {
+            iconHeight
+        }
         setMeasuredDimensionMethod?.invoke(container, widthPx, targetHeight)
     }
 
@@ -358,6 +387,7 @@ internal object LauncherCategoryCardLayoutHelper {
         val padStart = container.paddingStart
         val padEnd = container.paddingEnd
         val padTop = container.paddingTop
+        val padBottom = container.paddingBottom
         val isTablet = handles.categoryIconTabletLayoutField?.getBoolean(container) == true
         val isRtl = container.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val catPad = (handles.categoryDimenFolderPaddingMethod?.invoke(null, container.resources) as? Int)
@@ -367,7 +397,8 @@ internal object LauncherCategoryCardLayoutHelper {
         val bgRight = width - bgLeft
         val bgWidth = (bgRight - bgLeft).coerceAtLeast(1)
 
-        val rowYOffset = if (childSize < iconWidth) (iconWidth - childSize) / 2 else 0
+        val rowSlotH = ((height - padTop - padBottom) / spec.rows.coerceAtLeast(1)).coerceAtLeast(childSize)
+        val rowYOffset = if (childSize < rowSlotH) (rowSlotH - childSize) / 2 else 0
 
         for (index in 0 until maxChildren) {
             val child = container.getChildAt(index) ?: continue
@@ -376,18 +407,12 @@ internal object LauncherCategoryCardLayoutHelper {
 
             val childLeft = when {
                 cols == 1 -> bgLeft + (bgWidth - childSize) / 2
-                cols == 2 && !isTablet -> {
-                    if (isRtl) {
-                        bgRight - padStart - ((col + 1) * childSize)
-                    } else {
-                        bgLeft + padStart + (col * childSize)
-                    }
-                }
                 else -> {
                     val innerLeft = bgLeft + padStart
                     val innerW = (bgWidth - padStart - padEnd).coerceAtLeast(cols * childSize)
-                    val gap = if (cols > 1) (innerW - cols * childSize).toFloat() / (cols - 1) else 0f
-                    val offset = (col * (childSize + gap)).toInt()
+                    val slotW = innerW.toFloat() / cols
+                    val slotCenter = (slotW - childSize) / 2f
+                    val offset = (col * slotW + slotCenter).toInt()
                     if (isRtl) {
                         bgRight - padEnd - childSize - offset
                     } else {
@@ -395,7 +420,7 @@ internal object LauncherCategoryCardLayoutHelper {
                     }
                 }
             }
-            val childTop = padTop + (row * iconWidth) + rowYOffset
+            val childTop = padTop + (row * rowSlotH) + rowYOffset
             child.layout(childLeft, childTop, childLeft + childSize, childTop + childSize)
         }
     }

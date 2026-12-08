@@ -1,6 +1,11 @@
 package io.github.ra1nify.realos.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -74,6 +79,7 @@ import io.github.ra1nify.realos.launcher.LauncherCategoryAppRepository
 import io.github.ra1nify.realos.launcher.LauncherCategoryConfig
 import io.github.ra1nify.realos.launcher.LauncherCategoryGroup
 import io.github.ra1nify.realos.launcher.LauncherConfig
+import io.github.ra1nify.realos.launcher.LauncherWidgetPageActivity
 import io.github.ra1nify.realos.ui.components.BasicComponentGroup
 import io.github.ra1nify.realos.ui.components.HorizontalDivider
 import io.github.ra1nify.realos.ui.components.Icon
@@ -112,6 +118,16 @@ fun LauncherCategoryPage(
     }
     var config by remember {
         mutableStateOf(LauncherConfig.categoryConfigForUi(context))
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                config = LauncherConfig.categoryConfigForUi(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var editingGroup by remember(initialGroupId) {
         mutableStateOf(
@@ -368,6 +384,34 @@ fun LauncherCategoryPage(
                                 onCheckedChange = { enabled ->
                                     modeEnabled = enabled
                                     LauncherConfig.setCategoryModeEnabled(context, enabled)
+                                },
+                            )
+                            HorizontalDivider()
+                            val widgetSummary = if (config.widgets.isNotEmpty()) {
+                                stringResource(
+                                    R.string.launcher_category_widgets_summary,
+                                    config.widgets.size,
+                                )
+                            } else {
+                                stringResource(R.string.launcher_category_widgets_empty_summary)
+                            }
+                            Item(
+                                title = {
+                                    Text(
+                                        stringResource(R.string.launcher_category_add_widget),
+                                        kind = CouiTextKind.ItemTitle,
+                                    )
+                                },
+                                summary = {
+                                    Text(
+                                        widgetSummary,
+                                        kind = CouiTextKind.ItemSummary,
+                                    )
+                                },
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(context, LauncherWidgetPageActivity::class.java)
+                                    )
                                 },
                             )
                         }

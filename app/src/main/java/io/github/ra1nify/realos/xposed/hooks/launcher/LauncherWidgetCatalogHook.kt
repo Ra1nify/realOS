@@ -57,6 +57,7 @@ object LauncherWidgetCatalogHook {
             module.hook(method).intercept { chain ->
                 val result = chain.proceed()
                 enqueue(chain.args.getOrNull(0), app, handles)
+                LauncherCategoryModeHook.onWidgetCatalogReady(app)
                 result
             }
             val launcherProviderMethod = handles.widgetCatalogLauncherProviderMethod

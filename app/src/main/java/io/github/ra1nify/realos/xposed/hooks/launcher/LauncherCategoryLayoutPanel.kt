@@ -425,6 +425,9 @@ internal object LauncherCategoryLayoutPanel {
     ): PopupWindow? {
         dismiss()
         return runCatching {
+            if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow) {
+                return@runCatching null
+            }
             val themedContext = if (handles.categoryPopupThemeId != 0) {
                 ContextThemeWrapper(activity, handles.categoryPopupThemeId)
             } else {

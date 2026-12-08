@@ -1,6 +1,7 @@
 package io.github.ra1nify.realos.ui.screens
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Check
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -49,10 +53,13 @@ import io.github.ra1nify.realos.launcher.LauncherConfig
 import io.github.ra1nify.realos.launcher.LauncherWidgetEntry
 import io.github.ra1nify.realos.launcher.LauncherWidgetGroup
 import io.github.ra1nify.realos.launcher.LauncherWidgetRepository
+import io.github.ra1nify.realos.ui.components.BackButton
 import io.github.ra1nify.realos.ui.components.Icon
 import io.github.ra1nify.realos.ui.components.MenuMaterialPageRoot
-import io.github.ra1nify.realos.ui.components.ModuleDetailScaffold
+import io.github.ra1nify.realos.ui.components.Scaffold
 import io.github.ra1nify.realos.ui.components.Text
+import io.github.ra1nify.realos.ui.components.TopAppBar
+import io.github.ra1nify.realos.ui.theme.AppScaffoldDefaults
 import io.github.ra1nify.realos.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -101,31 +108,53 @@ fun LauncherWidgetPage(onBack: () -> Unit) {
         }
     }
 
+    BackHandler(onBack = onBack)
+
     MenuMaterialPageRoot(modifier = Modifier.fillMaxSize()) {
-        ModuleDetailScaffold(
-            title = stringResource(R.string.launcher_widget_page_title),
-            onNavigateBack = onBack,
-        ) {
-            SearchBar(
-                state = searchState,
-                query = query,
-                onQueryChange = { query = it },
-                onExpandedChange = { searchExpanded = it },
-                placeholder = stringResource(R.string.launcher_widget_search_widgets),
-                cancelText = stringResource(R.string.oplus_input_dialog_cancel),
-                clearDescription = stringResource(R.string.launcher_category_clear_input),
-            )
-            when {
-                loading -> WidgetStatus(stringResource(R.string.launcher_widget_loading))
-                filteredGroups.isEmpty() -> WidgetStatus(stringResource(R.string.launcher_widget_empty))
-                else -> Column(Modifier.fillMaxWidth()) {
-                    filteredGroups.forEachIndexed { index, group ->
-                        if (index > 0) Spacer(Modifier.height(10.dp))
-                        WidgetSection(
-                            group = group,
-                            selectedKeys = config.widgets,
-                            onToggle = ::toggle,
-                        )
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = AppScaffoldDefaults.zeroWindowInsets,
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TopAppBar(
+                        title = stringResource(R.string.launcher_widget_page_title),
+                        navigationIcon = {
+                            BackButton(onClick = onBack)
+                        },
+                    )
+                    SearchBar(
+                        state = searchState,
+                        query = query,
+                        onQueryChange = { query = it },
+                        onExpandedChange = { searchExpanded = it },
+                        placeholder = stringResource(R.string.launcher_widget_search_widgets),
+                        cancelText = stringResource(R.string.oplus_input_dialog_cancel),
+                        clearDescription = stringResource(R.string.launcher_category_clear_input),
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(AppTheme.colorScheme.background)
+                    .verticalScroll(rememberScrollState())
+                    .padding(innerPadding)
+                    .padding(top = 8.dp, bottom = 24.dp),
+            ) {
+                when {
+                    loading -> WidgetStatus(stringResource(R.string.launcher_widget_loading))
+                    filteredGroups.isEmpty() -> WidgetStatus(stringResource(R.string.launcher_widget_empty))
+                    else -> Column(Modifier.fillMaxWidth()) {
+                        filteredGroups.forEachIndexed { index, group ->
+                            if (index > 0) Spacer(Modifier.height(10.dp))
+                            WidgetSection(
+                                group = group,
+                                selectedKeys = config.widgets,
+                                onToggle = ::toggle,
+                            )
+                        }
                     }
                 }
             }

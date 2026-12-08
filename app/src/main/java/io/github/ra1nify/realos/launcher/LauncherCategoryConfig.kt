@@ -28,11 +28,22 @@ data class LauncherCategoryConfig(
     val groupTitleOverrides: Map<String, String> = emptyMap(),
     val stockGroupNames: Map<String, String> = emptyMap(),
     val groupSpans: Map<String, String> = emptyMap(),
+    val layoutOrder: List<String> = emptyList(),
+    val layoutPositions: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): String = JSONObject().apply {
         put(KEY_RECENT, recentInstallEnabled)
         put(KEY_WIDGETS, JSONArray(widgets))
         put(KEY_HIDDEN_GROUPS, JSONArray(hiddenGroups))
+        put(KEY_LAYOUT_ORDER, JSONArray(layoutOrder))
+        put(
+            KEY_LAYOUT_POSITIONS,
+            JSONObject().apply {
+                layoutPositions.forEach { (key, pos) ->
+                    if (key.isNotBlank() && parseGridPosition(pos) != null) put(key, pos)
+                }
+            },
+        )
         putStringMap(this, KEY_HIDDEN_GROUP_NAMES, hiddenGroupNames)
         putStringMap(this, KEY_GROUP_TITLE_OVERRIDES, groupTitleOverrides)
         putStringMap(this, KEY_STOCK_GROUP_NAMES, stockGroupNames)
@@ -83,6 +94,8 @@ data class LauncherCategoryConfig(
         private const val KEY_STOCK_GROUP_NAMES = "stock_group_names"
         private const val KEY_GROUP_SPANS = "group_spans"
         private const val KEY_WIDGET_SPANS = "widget_spans"
+        private const val KEY_LAYOUT_ORDER = "layout_order"
+        private const val KEY_LAYOUT_POSITIONS = "layout_positions"
         private const val KEY_ID = "id"
         private const val KEY_NAME = "name"
         private const val KEY_ENABLED = "enabled"
@@ -99,16 +112,9 @@ data class LauncherCategoryConfig(
         const val MAX_NAME_LENGTH = 40
         const val MAX_MEMBERS = 2_000
         const val MAX_WIDGETS = 32
+        const val MAX_LAYOUT_ITEMS = 96
 
-        fun parseSpan(raw: String?): Pair<Int, Int>? {
-            if (raw.isNullOrBlank()) return null
-            val parts = raw.split('x')
-            if (parts.size != 2) return null
-            val spanX = parts[0].toIntOrNull() ?: return null
-            val spanY = parts[1].toIntOrNull() ?: return null
-            if (spanX !in listOf(2, 4) || spanY !in 1..4) return null
-            return spanX to spanY
-        }
+        fun parseSpan(raw: String?): Pair<Int, Int>? = parseGroupSpan(raw)
 
         fun parseGroupSpan(raw: String?): Pair<Int, Int>? {
             if (raw.isNullOrBlank()) return null
@@ -123,6 +129,19 @@ data class LauncherCategoryConfig(
             }
             return spanX to spanY
         }
+
+        fun parseGridPosition(raw: String?): Pair<Int, Int>? {
+            if (raw.isNullOrBlank()) return null
+            val parts = raw.split(',')
+            if (parts.size != 2) return null
+            val col = parts[0].trim().toIntOrNull() ?: return null
+            val row = parts[1].trim().toIntOrNull() ?: return null
+            if (col !in 0 until MAX_GROUP_SPAN || row !in 0..255) return null
+            return col to row
+        }
+
+        fun encodeGridPosition(col: Int, row: Int): String =
+            "${col.coerceIn(0, MAX_GROUP_SPAN - 1)},${row.coerceIn(0, 255)}"
 
         private fun putStringMap(target: JSONObject, key: String, map: Map<String, String>) {
             target.put(
@@ -226,6 +245,25 @@ data class LauncherCategoryConfig(
                             .coerceIn(MIN_GROUP_SPAN, MAX_GROUP_SPAN),
                     )
                 }
+                val layoutOrderJson = json.optJSONArray(KEY_LAYOUT_ORDER) ?: JSONArray()
+                val layoutOrderSeen = LinkedHashSet<String>()
+                for (index in 0 until minOf(layoutOrderJson.length(), MAX_LAYOUT_ITEMS)) {
+                    layoutOrderJson.optString(index).trim()
+                        .takeIf { it.isNotEmpty() }
+                        ?.let(layoutOrderSeen::add)
+                }
+                val layoutPositionsJson = json.optJSONObject(KEY_LAYOUT_POSITIONS)
+                val layoutPositions = LinkedHashMap<String, String>()
+                if (layoutPositionsJson != null) {
+                    val keys = layoutPositionsJson.keys()
+                    while (keys.hasNext() && layoutPositions.size < MAX_LAYOUT_ITEMS) {
+                        val key = keys.next()
+                        val value = layoutPositionsJson.optString(key)
+                        if (key.isNotBlank() && parseGridPosition(value) != null) {
+                            layoutPositions[key] = value
+                        }
+                    }
+                }
                 LauncherCategoryConfig(
                     recentInstallEnabled = json.optBoolean(KEY_RECENT, true),
                     groups = groups.sortedBy { it.order },
@@ -236,6 +274,8 @@ data class LauncherCategoryConfig(
                     groupTitleOverrides = groupTitleOverrides,
                     stockGroupNames = stockGroupNames,
                     groupSpans = groupSpans,
+                    layoutOrder = layoutOrderSeen.toList(),
+                    layoutPositions = layoutPositions,
                 )
             }.onFailure {
                 Log.w(TAG, "Failed to parse combination-mode config; using defaults", it)
