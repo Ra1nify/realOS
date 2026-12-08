@@ -16,12 +16,9 @@
     <string name="indicator_telegram_title" translatable="false">Telegram</string>
     <string name="indicator_telegram_subtitle" translatable="false">@Ra1nify</string>
     <string name="indicator_xposed_title" translatable="false">Xposed</string>
-    <string name="indicator_lsposed_title" translatable="false">LSPosed</string>
     <string name="indicator_active">Active</string>
     <string name="indicator_inactive">Inactive</string>
     <string name="indicator_root_title" translatable="false">Root</string>
-    <string name="indicator_root_granted">Granted</string>
-    <string name="indicator_root_not_granted">Not Granted</string>
     <string name="indicator_root_checking">Checking...</string>
 
     <string name="scope_service_not_connected">Xposed service not connected</string>
@@ -29,19 +26,14 @@
     <string name="scope_requesting">Requesting...</string>
     <string name="scope_request_approved">Scope request approved</string>
     <string name="scope_request_failed">Scope request failed: %s</string>
+    <string name="common_unknown_error">Unknown error</string>
 
     <!-- Breeno Keyboard -->
-    <string name="oplus_input_section_title">Breeno Keyboard</string>
     <string name="oplus_input_liquid_glass_title">Liquid Glass</string>
-    <string name="oplus_input_liquid_glass_desc">Requires the default skin and automatic light/dark switching. Built for ColorOS 17.</string>
     <string name="oplus_input_keyboard_effects_title">Keyboard Effects</string>
-    <string name="oplus_input_keyboard_effects_desc">Keys Cafe visual motion engine</string>
     <string name="oplus_input_keyboard_sounds_title">Keyboard Sounds</string>
     <string name="oplus_input_keyboard_sounds_desc">Keys Cafe mechanical key sound engine</string>
-    <string name="oplus_input_workshop_title">Skin Workshop</string>
-    <string name="oplus_input_workshop_desc">Requires the default skin and automatic light/dark switching. Built for ColorOS 17.</string>
     <string name="oplus_input_enhancements_title">Feature Enhancements</string>
-    <string name="oplus_input_enhancements_desc">Adds enhancements panel in keyboard settings, offering inline autofill and more</string>
 
     <!-- Breeno Keyboard in-host UI -->
     <string name="oplus_input_liquid_glass_pref_title">Liquid Glass Settings</string>
@@ -188,7 +180,6 @@
     <string name="oplus_input_foot_print_woman">Woman Footprint</string>
     <string name="oplus_input_foot_print_custom">Custom Image</string>
     <string name="oplus_input_foot_print_custom_pick">Choose image…</string>
-    <string name="oplus_input_foot_print_custom_none">No custom image imported</string>
     <string name="oplus_input_foot_print_custom_clear">Remove custom image</string>
 
     <string name="oplus_input_effect_motion_spring_down_title">Spring Compress</string>
@@ -219,11 +210,8 @@
     <string name="oplus_input_effect_custom_palette_delete">Delete Color</string>
 
     <!-- System framework (Android System) -->
-    <string name="system_framework_section_title">System Framework (system_server)</string>
     <string name="system_oplus_autofill_inline_title">Breeno Keyboard Inline Suggestions Declaration</string>
     <string name="system_oplus_autofill_inline_desc">Lets password managers send inline autofill suggestions to Breeno Keyboard.</string>
-    <string name="system_oplus_autofill_inline_native_desc">Detected that %1$s natively supports inline suggestions; system framework override is not required</string>
-    <string name="system_oplus_autofill_inline_not_installed">Compatible Breeno or Realme Keyboard is not installed on this device</string>
     <string name="oplus_input_page_load_failed_title">Failed to load page</string>
     <string name="oplus_input_page_load_failed_hint">Go back and re-open. If it keeps happening, please report the logs.</string>
 
@@ -243,10 +231,6 @@
     <string name="settings_nav_powered_by">Powered by realOS</string>
     <string name="settings_nav_page_section_features">Features</string>
     <string name="settings_nav_ui_section_title">Navigation</string>
-    <string name="settings_nav_ui_gesture_title">Gesture navigation</string>
-    <string name="settings_nav_ui_gesture_desc">Add a Gesture Navigation Settings entry to the system navigation page</string>
-    <string name="settings_nav_ui_button_title">Button navigation</string>
-    <string name="settings_nav_ui_button_desc">Add a Button Navigation Settings entry to the system navigation page</string>
     <string name="settings_nav_button_custom_switch_title">Custom Button Icons</string>
     <string name="settings_nav_button_custom_switch_summary">Replace virtual navigation buttons with Samsung NavStar presets</string>
     <string name="settings_nav_button_tint_switch_title">Custom Mask Color</string>
@@ -535,15 +519,7 @@
     <string name="wallet_non_nfc_diy_summary">Allow customizing cover and name for transit and bank cards</string>
     <string name="wallet_shortcut_hint">Tap to open Wallet</string>
     <string name="wallet_open_app_failed">Failed to open Wallet app</string>
-    <string name="wallet_custom_card_title">All-Scenario Custom Card Face</string>
     <string name="wallet_stock_card_name">Official Stock Cover</string>
-    <string name="wallet_stock_card_scenario">Original Cover</string>
-    <string name="wallet_edit_name_title">Edit Card Name</string>
-    <string name="wallet_edit_name_hint">Enter custom card name</string>
-    <string name="wallet_show_name_title">Show Name</string>
-    <string name="wallet_change_cover_title">Card Cover</string>
-    <string name="wallet_change_cover_summary">Customize card face and card name</string>
-    <string name="wallet_change_cover_btn">Change</string>
     <string name="restart_success_wallet">Wallet restarted</string>
     <string name="restart_success_games">Games restarted</string>
     <!-- Wallet in-host pages -->
@@ -893,7 +869,6 @@
     <string name="mydevices_state_brightness">On · %1$d%%</string>
     <string name="mydevices_state_cover_pos">Open · %1$d%%</string>
     <string name="mydevices_state_climate_temp">%1$s · %2$s°C</string>
-    <string name="mydevices_panel_close">Close</string>
     <string name="mydevices_panel_brightness">Brightness</string>
     <string name="mydevices_panel_target_temp">Target Temperature</string>
     <string name="mydevices_panel_current_temp">Current: %1$s°C</string>
@@ -913,7 +888,6 @@
     <string name="mydevices_panel_remove_action">Remove</string>
     <string name="mydevices_panel_action_failed">Failed to send command</string>
     <string name="mydevices_panel_more_controls">More controls</string>
-    <string name="mydevices_panel_device_status">Device status</string>
     <string name="mydevices_panel_open_in_app">Open in %1$s</string>
     <string name="mydevices_mode_cool">Cool</string>
     <string name="mydevices_mode_heat">Heat</string>

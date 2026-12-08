@@ -573,7 +573,7 @@ object XposedServiceManager {
             _isRequestingScope.value = false
             Log.e(TAG, "Failed to call requestScope", e)
             Handler(Looper.getMainLooper()).post {
-                val errorText = app.getString(R.string.scope_request_failed, e.message ?: "Unknown error")
+                val errorText = app.getString(R.string.scope_request_failed, e.message ?: app.getString(R.string.common_unknown_error))
                 Toast.makeText(app, errorText, Toast.LENGTH_SHORT).show()
             }
         }

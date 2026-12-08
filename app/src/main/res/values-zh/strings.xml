@@ -13,14 +13,10 @@
 
 
     <string name="indicator_scope_title">作用域</string>
-    <string name="indicator_telegram_title" translatable="false">Telegram</string>
-    <string name="indicator_telegram_subtitle" translatable="false">@Ra1nify</string>
 
     <string name="indicator_active">已激活</string>
     <string name="indicator_inactive">未激活</string>
 
-    <string name="indicator_root_granted">已授权</string>
-    <string name="indicator_root_not_granted">未授权</string>
     <string name="indicator_root_checking">正在检测...</string>
 
     <string name="scope_service_not_connected">Xposed 框架服务未连接</string>
@@ -28,19 +24,14 @@
     <string name="scope_requesting">申请中...</string>
     <string name="scope_request_approved">作用域申请已批准</string>
     <string name="scope_request_failed">作用域申请未通过: %s</string>
+    <string name="common_unknown_error">未知错误</string>
 
     <!-- Breeno Keyboard -->
-    <string name="oplus_input_section_title">小布输入法</string>
     <string name="oplus_input_liquid_glass_title">液态玻璃</string>
-    <string name="oplus_input_liquid_glass_desc">需要应用默认皮肤并跟随系统浅暗切换，基于 ColorOS 17。</string>
     <string name="oplus_input_keyboard_effects_title">键盘光效</string>
-    <string name="oplus_input_keyboard_effects_desc">视觉光效引擎</string>
     <string name="oplus_input_keyboard_sounds_title">键盘音效</string>
     <string name="oplus_input_keyboard_sounds_desc">机械按键音效引擎</string>
-    <string name="oplus_input_workshop_title">皮肤工坊</string>
-    <string name="oplus_input_workshop_desc">需要应用默认皮肤并跟随系统浅暗切换，基于 ColorOS 17。</string>
     <string name="oplus_input_enhancements_title">功能增强</string>
-    <string name="oplus_input_enhancements_desc">在输入法设置中增加功能增强面板，提供内联自动填充等功能</string>
 
     <!-- Breeno Keyboard in-host UI -->
     <string name="oplus_input_liquid_glass_pref_title">液态玻璃效果设置</string>
@@ -187,7 +178,6 @@
     <string name="oplus_input_foot_print_woman">女士脚印</string>
     <string name="oplus_input_foot_print_custom">自定义图片</string>
     <string name="oplus_input_foot_print_custom_pick">选择图片…</string>
-    <string name="oplus_input_foot_print_custom_none">尚未导入自定义图片</string>
     <string name="oplus_input_foot_print_custom_clear">移除自定义图片</string>
 
     <string name="oplus_input_effect_motion_spring_down_title">按下微缩</string>
@@ -218,11 +208,8 @@
     <string name="oplus_input_effect_custom_palette_delete">删除颜色</string>
 
     <!-- System framework (Android System) -->
-    <string name="system_framework_section_title">系统框架</string>
     <string name="system_oplus_autofill_inline_title">小布输入法内联建议声明</string>
     <string name="system_oplus_autofill_inline_desc">允许密码管理器向小布输入法下发内联填充建议。</string>
-    <string name="system_oplus_autofill_inline_native_desc">已检测到 %1$s 原生声明支持内联建议，无需系统框架强制覆盖</string>
-    <string name="system_oplus_autofill_inline_not_installed">未检测到已安装的小布或真我输入法</string>
     <string name="oplus_input_page_load_failed_title">页面加载失败</string>
     <string name="oplus_input_page_load_failed_hint">请返回后重新进入；若持续出现请反馈日志</string>
 
@@ -242,10 +229,6 @@
     <string name="settings_nav_powered_by">由 realOS 驱动</string>
     <string name="settings_nav_page_section_features">功能</string>
     <string name="settings_nav_ui_section_title">系统导航方式</string>
-    <string name="settings_nav_ui_gesture_title">全面屏手势</string>
-    <string name="settings_nav_ui_gesture_desc">在系统设置的「系统导航方式」页注入「全面屏手势设置」入口</string>
-    <string name="settings_nav_ui_button_title">虚拟按键</string>
-    <string name="settings_nav_ui_button_desc">在系统设置的「系统导航方式」页注入「虚拟按键设置」入口</string>
     <string name="settings_nav_button_custom_switch_title">自定义按键图标</string>
     <string name="settings_nav_button_custom_switch_summary">替换虚拟按键为三星 NavStar 风格图标方案</string>
     <string name="settings_nav_button_tint_switch_title">自定义遮罩色</string>
@@ -535,15 +518,7 @@
     <string name="wallet_non_nfc_diy_summary">允许对交通卡、银行卡等非模拟卡片自定义封面与名称</string>
     <string name="wallet_shortcut_hint">点击打开钱包</string>
     <string name="wallet_open_app_failed">无法打开钱包应用</string>
-    <string name="wallet_custom_card_title">全场景自定义卡面</string>
     <string name="wallet_stock_card_name">官方原厂封面</string>
-    <string name="wallet_stock_card_scenario">原厂封面</string>
-    <string name="wallet_edit_name_title">编辑卡片名称</string>
-    <string name="wallet_edit_name_hint">请输入自定义卡片名称</string>
-    <string name="wallet_show_name_title">显示名称</string>
-    <string name="wallet_change_cover_title">卡片封面</string>
-    <string name="wallet_change_cover_summary">卡面，卡片名称个性化设置</string>
-    <string name="wallet_change_cover_btn">更换</string>
     <string name="restart_success_wallet">已重启钱包</string>
     <!-- Wallet in-host page texts -->
     <string name="wallet_custom_page_title">卡片自定义</string>
@@ -889,7 +864,6 @@
     <string name="mydevices_state_brightness">已开启 · %1$d%%</string>
     <string name="mydevices_state_cover_pos">已打开 · %1$d%%</string>
     <string name="mydevices_state_climate_temp">%1$s · %2$s°C</string>
-    <string name="mydevices_panel_close">关闭</string>
     <string name="mydevices_panel_brightness">亮度</string>
     <string name="mydevices_panel_target_temp">目标温度</string>
     <string name="mydevices_panel_current_temp">当前温度：%1$s°C</string>
@@ -909,7 +883,6 @@
     <string name="mydevices_panel_remove_action">移除设备</string>
     <string name="mydevices_panel_action_failed">控制指令发送失败</string>
     <string name="mydevices_panel_more_controls">更多控制</string>
-    <string name="mydevices_panel_device_status">设备状态</string>
     <string name="mydevices_panel_open_in_app">在 %1$s 中打开</string>
     <string name="mydevices_mode_cool">制冷</string>
     <string name="mydevices_mode_heat">制热</string>
@@ -926,31 +899,31 @@
     <string name="mydevices_controls_picker_selected_count">已选 %1$d 项</string>
     <string name="mydevices_controls_expand_sub">显示全部子控制</string>
     <string name="mydevices_controls_expand_sub_summary">展开已归并到主设备下的附属控制</string>
-    <string name="mydevices_ha_sensor_sync_title">同步 Home Assistant 设备传感器</string>
-    <string name="mydevices_ha_sensor_sync_summary">从 Home Assistant 客户端采集同设备只读传感器与归属关系</string>
+    <string name="mydevices_ha_sensor_sync_title">同步 Home Assistant 附属传感器</string>
+    <string name="mydevices_ha_sensor_sync_summary">从 Home Assistant 客户端同步设备归属与只读传感器状态</string>
     <string name="mydevices_panel_sensors_entry">设备状态与传感器</string>
-    <string name="mydevices_panel_sensors_count">%1$d 项传感器</string>
-    <string name="mydevices_panel_sensors_empty">点击查看或刷新</string>
-    <string name="mydevices_panel_sensors_back">返回控制</string>
-    <string name="mydevices_panel_sensors_refresh">刷新传感器</string>
+    <string name="mydevices_panel_sensors_count">共 %1$d 项</string>
+    <string name="mydevices_panel_sensors_empty">点击查看或刷新传感器</string>
+    <string name="mydevices_panel_sensors_back">返回设备控制</string>
+    <string name="mydevices_panel_sensors_refresh">刷新传感器状态</string>
     <string name="mydevices_panel_sensors_group">传感器</string>
     <string name="mydevices_panel_diagnostics_group">诊断信息</string>
-    <string name="mydevices_cap_color">颜色</string>
+    <string name="mydevices_cap_color">灯光颜色</string>
     <string name="mydevices_cap_color_temp">色温</string>
-    <string name="mydevices_cap_effect">灯效</string>
+    <string name="mydevices_cap_effect">灯光效果</string>
     <string name="mydevices_cap_preset_mode">预设模式</string>
     <string name="mydevices_cap_oscillating">摇头</string>
     <string name="mydevices_cap_source">输入源</string>
     <string name="mydevices_color_hue">色相</string>
     <string name="mydevices_color_saturation">饱和度</string>
-    <string name="mydevices_color_presets">预设颜色</string>
+    <string name="mydevices_color_presets">常用颜色</string>
     <string name="mydevices_color_custom">自定义颜色</string>
-    <string name="mydevices_color_preset_warm">暖白光</string>
-    <string name="mydevices_color_preset_daylight">自然光</string>
-    <string name="mydevices_color_preset_cool">冷白光</string>
+    <string name="mydevices_color_preset_warm">暖白</string>
+    <string name="mydevices_color_preset_daylight">自然白</string>
+    <string name="mydevices_color_preset_cool">冷白</string>
     <string name="mydevices_color_preset_amber">琥珀橙</string>
     <string name="mydevices_color_preset_coral">珊瑚红</string>
-    <string name="mydevices_color_preset_sky">天青蓝</string>
+    <string name="mydevices_color_preset_sky">晴空蓝</string>
     <string name="mydevices_color_preset_mint">薄荷绿</string>
     <string name="mydevices_color_preset_lavender">薰衣草紫</string>
     <string name="mydevices_text_input_hint">请输入内容</string>
