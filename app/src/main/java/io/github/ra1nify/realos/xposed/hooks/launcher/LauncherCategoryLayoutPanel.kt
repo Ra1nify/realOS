@@ -321,6 +321,7 @@ internal object LauncherCategoryLayoutPanel {
                 }
             }
 
+            @Suppress("DEPRECATION") // SHOW_IMPLICIT is the implicit-show flag the host keyboard expects
             fun submit() {
                 val text = editText.text?.toString().orEmpty()
                 if (!canSubmit(text)) return
@@ -409,6 +410,8 @@ internal object LauncherCategoryLayoutPanel {
                 editText.selectAll()
                 runCatching {
                     val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    // SHOW_IMPLICIT is deprecated but still the implicit-show flag the IME expects.
+                    @Suppress("DEPRECATION")
                     imm?.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
                 }
             }

@@ -34,13 +34,16 @@ object SideGestureDynamicPointerRenderer {
         val vectorPath = Path()
     }
 
-    private val scratchLocal = ThreadLocal.withInitial { Scratch() }
+    private val scratchLocal: ThreadLocal<Scratch> =
+        ThreadLocal.withInitial<Scratch> { Scratch() }
 
-    private val pointsBuffer: FloatArray get() = scratchLocal.get().pointsBuffer
-    private val matrixPts: FloatArray get() = scratchLocal.get().matrixPts
-    private val dotPaint: Paint get() = scratchLocal.get().dotPaint
-    private val vectorPaint: Paint get() = scratchLocal.get().vectorPaint
-    private val vectorPath: Path get() = scratchLocal.get().vectorPath
+    private fun scratch(): Scratch = scratchLocal.get()!!
+
+    private val pointsBuffer: FloatArray get() = scratch().pointsBuffer
+    private val matrixPts: FloatArray get() = scratch().matrixPts
+    private val dotPaint: Paint get() = scratch().dotPaint
+    private val vectorPaint: Paint get() = scratch().vectorPaint
+    private val vectorPath: Path get() = scratch().vectorPath
 
 
     fun render(

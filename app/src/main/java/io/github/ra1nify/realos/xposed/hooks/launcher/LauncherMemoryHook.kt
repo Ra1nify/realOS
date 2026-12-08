@@ -206,7 +206,7 @@ object LauncherMemoryHook {
         runCatching {
             module.hook(accessor).intercept { chain ->
                 val result = chain.proceed()
-                (result as? Any)?.let { unlockMemoryManagerOnce(it) }
+                result?.let { unlockMemoryManagerOnce(it) }
                 result
             }
             module.log(Log.INFO, TAG, "Installed memory manager accessor hook (${accessor.name})")

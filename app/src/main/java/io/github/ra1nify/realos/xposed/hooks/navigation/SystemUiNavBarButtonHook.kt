@@ -1084,7 +1084,7 @@ object SystemUiNavBarButtonHook {
     private fun restoreNativeIcons(navBarView: Any, handles: SystemUiHandles) {
         runCatching {
             if (handles.updateMainIconsMethod != null) {
-                handles.updateMainIconsMethod?.invoke(navBarView)
+                handles.updateMainIconsMethod.invoke(navBarView)
             } else {
                 val nativeBack = handles.backIconField?.get(navBarView)
                 val nativeHome = handles.homeDefaultIconField?.get(navBarView)
@@ -1110,7 +1110,8 @@ object SystemUiNavBarButtonHook {
                 handles.homeDefaultIconField?.get(navBarView),
                 handles.recentIconField?.get(navBarView)
             ).forEach { icon ->
-                val state = (icon as? Drawable)?.constantState ?: return@forEach
+                val drawable = icon as? Drawable ?: return@forEach
+                val state = drawable.constantState ?: return@forEach
                 val orig = originalTemplateColors[state] ?: return@forEach
                 val stateClass = handles.shadowDrawableStateClass ?: return@forEach
                 runCatching {
@@ -1124,7 +1125,7 @@ object SystemUiNavBarButtonHook {
                 runCatching {
                     handles.setDarkIntensityMethod?.invoke(icon, currentDark)
                 }
-                (icon as? Drawable)?.invalidateSelf()
+                drawable.invalidateSelf()
             }
 
             (navBarView as? View)?.postInvalidate()
@@ -1138,7 +1139,8 @@ object SystemUiNavBarButtonHook {
         handles: SystemUiHandles
     ) {
         template ?: return
-        val state = (template as? Drawable)?.constantState ?: return
+        val drawable = template as? Drawable ?: return
+        val state = drawable.constantState ?: return
         val stateClass = handles.shadowDrawableStateClass ?: return
         runCatching {
             val lightField = fieldOf(stateClass, "mLightColor") ?: return@runCatching
@@ -1156,6 +1158,6 @@ object SystemUiNavBarButtonHook {
         runCatching {
             handles.setDarkIntensityMethod?.invoke(template, currentDark)
         }
-        (template as? Drawable)?.invalidateSelf()
+        drawable.invalidateSelf()
     }
 }

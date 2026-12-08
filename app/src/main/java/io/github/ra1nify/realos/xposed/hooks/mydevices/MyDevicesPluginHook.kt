@@ -493,13 +493,13 @@ internal object MyDevicesPluginHook {
     ): Any? = defaultReturnValue(method.returnType)
 
     private fun defaultReturnValue(returnType: Class<*>): Any? = when (returnType) {
-        java.lang.Boolean.TYPE, java.lang.Boolean::class.java -> false
-        Integer.TYPE, Integer::class.java -> 0
-        java.lang.Long.TYPE, java.lang.Long::class.java -> 0L
-        java.lang.Float.TYPE, java.lang.Float::class.java -> 0f
-        java.lang.Double.TYPE, java.lang.Double::class.java -> 0.0
-        java.lang.Short.TYPE, java.lang.Short::class.java -> 0.toShort()
-        java.lang.Byte.TYPE, java.lang.Byte::class.java -> 0.toByte()
+        Boolean::class.javaPrimitiveType, Boolean::class.javaObjectType -> false
+        Int::class.javaPrimitiveType, Int::class.javaObjectType -> 0
+        Long::class.javaPrimitiveType, Long::class.javaObjectType -> 0L
+        Float::class.javaPrimitiveType, Float::class.javaObjectType -> 0f
+        Double::class.javaPrimitiveType, Double::class.javaObjectType -> 0.0
+        Short::class.javaPrimitiveType, Short::class.javaObjectType -> 0.toShort()
+        Byte::class.javaPrimitiveType, Byte::class.javaObjectType -> 0.toByte()
         else -> null
     }
 

@@ -701,8 +701,9 @@ object SystemUiGestureAppearanceHook {
                 if (view != null && canvas != null) {
                     val cfg = currentConfig
                         ?: view.context?.let { SystemUiConfig.gestureAppearance(it) }?.also { currentConfig = it }
-                    val isDynamic = cfg != null && cfg.arrowDiyEnabled &&
-                        cfg.arrowExperienceMode == GestureAppearance.ARROW_EXPERIENCE_DYNAMIC
+                    val dynamicCfg = cfg.takeIf { it != null && it.arrowDiyEnabled &&
+                        it.arrowExperienceMode == GestureAppearance.ARROW_EXPERIENCE_DYNAMIC }
+                    val isDynamic = dynamicCfg != null
                     val iconPaint = handles.iconPaintField?.let { runCatching { it.get(view) as? Paint }.getOrNull() }
                     val origIconAlpha = iconPaint?.alpha ?: 255
 
@@ -714,7 +715,7 @@ object SystemUiGestureAppearanceHook {
                     } finally {
                         if (isDynamic) {
                             runCatching {
-                                renderDynamicPointer(canvas, view, cfg!!, handles)
+                                renderDynamicPointer(canvas, view, dynamicCfg, handles)
                             }.onFailure {
                                 log(Log.WARN, "Dynamic pointer render failed", it)
                             }

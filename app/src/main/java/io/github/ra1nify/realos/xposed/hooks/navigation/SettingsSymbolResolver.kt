@@ -165,7 +165,7 @@ object SettingsSymbolResolver {
 
         val shellClass = safeLoadClass(SHELL_ACTIVITY)
         val isShellValid = shellClass != null && (settingsClass == null || settingsClass.isAssignableFrom(shellClass))
-        val shellDesc = if (isShellValid) shellClass?.let { ClassDescriptor(it.name) } else null
+        val shellDesc = if (isShellValid) shellClass.let { ClassDescriptor(it.name) } else null
         logState(
             SettingsSymbols.KEY_SHELL_ACTIVITY,
             if (shellDesc != null) HookPointState.FOUND else HookPointState.MISSING

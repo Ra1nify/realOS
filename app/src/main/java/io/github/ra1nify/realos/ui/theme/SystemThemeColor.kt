@@ -140,7 +140,7 @@ object SystemThemeColor {
         val clean = raw.trim().removePrefix("#").removePrefix("_")
         val argb = runCatching {
             when (clean.length) {
-                6 -> (0xFF000000.toLong() or clean.toLong(16)).toInt()
+                6 -> (0xFF000000L or clean.toLong(16)).toInt()
                 8 -> clean.toLong(16).toInt()
                 else -> null
             }

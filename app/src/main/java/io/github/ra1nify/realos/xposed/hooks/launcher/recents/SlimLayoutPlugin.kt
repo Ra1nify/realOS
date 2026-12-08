@@ -250,10 +250,11 @@ object SlimLayoutPlugin : RecentsLayoutPlugin {
     private fun findMethod(clazz: Class<*>, name: String, vararg params: Class<*>): Method? {
         var c: Class<*>? = clazz
         while (c != null && c != Any::class.java) {
+            val current = c
             runCatching {
-                c!!.getDeclaredMethod(name, *params)
+                current.getDeclaredMethod(name, *params)
             }.getOrNull()?.let { return it }
-            c = c!!.superclass
+            c = current.superclass
         }
         return null
     }

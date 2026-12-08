@@ -126,7 +126,6 @@ internal object MenuMaterialStyle {
         listeners.add(onChange)
         return {
             listeners.remove(onChange)
-            Unit
         }
     }
 

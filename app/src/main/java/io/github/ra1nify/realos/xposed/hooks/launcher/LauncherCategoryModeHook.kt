@@ -1023,17 +1023,15 @@ object LauncherCategoryModeHook {
                     result
                 }
             }
-            val providerClass = handles.categoryBindMethod?.declaringClass
-            val payloadsMethod = providerClass?.let { clazz ->
-                runCatching {
-                    clazz.getMethod(
-                        "onBindViewWithPayloads",
-                        handles.categoryBindMethod!!.parameterTypes[0],
-                        Int::class.javaPrimitiveType,
-                        List::class.java,
-                    )
-                }.getOrNull()
-            }
+            val bindMethod = bind
+            val payloadsMethod = runCatching {
+                bindMethod.declaringClass.getMethod(
+                    "onBindViewWithPayloads",
+                    bindMethod.parameterTypes[0],
+                    Int::class.javaPrimitiveType,
+                    List::class.java,
+                )
+            }.getOrNull()
             payloadsMethod?.let { method ->
                 runCatching {
                     module.hook(method).intercept { chain ->
@@ -2454,7 +2452,7 @@ object LauncherCategoryModeHook {
         } ?: ModuleResources.string(activity, R.string.launcher_widget_page_title)
 
         val configureComponent = appWidgetInfo?.configure
-        val onConfigure: (() -> Unit)? = if (configureComponent != null && liveBinding != null) {
+        val onConfigure: (() -> Unit)? = if (configureComponent != null) {
             { launchWidgetConfigure(activity, configureComponent, liveBinding.appWidgetId) }
         } else {
             null

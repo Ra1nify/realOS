@@ -1867,7 +1867,7 @@ object OplusInputSymbolResolver {
         val top = pick("top", "y1", "yStart", "minY")
         val bottom = pick("bottom", "y2", "yEnd", "maxY")
         return orientBounds(listOfNotNull(left, right, top, bottom))
-            ?.takeIf { left != null && right != null && top != null && bottom != null }
+            .takeIf { left != null && right != null && top != null && bottom != null }
     }
 
     /**

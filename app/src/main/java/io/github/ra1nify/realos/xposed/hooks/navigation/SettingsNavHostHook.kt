@@ -275,6 +275,7 @@ object SettingsNavHostHook {
         info.metaData?.getString("com.android.settings.FRAGMENT_CLASS")
     }.getOrNull()
 
+    @Suppress("DEPRECATION") // Legacy window flags are what the host Settings window expects
     private fun buildPage(activity: Activity, classLoader: ClassLoader, page: String) {
         removeAllFragments(activity)
 

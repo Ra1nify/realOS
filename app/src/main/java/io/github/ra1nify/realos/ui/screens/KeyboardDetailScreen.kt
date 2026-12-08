@@ -1,9 +1,9 @@
 package io.github.ra1nify.realos.ui.screens
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ColorLens
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +32,7 @@ fun KeyboardDetailScreen(
 ) {
     val context = LocalContext.current
     val keyboardPkg = remember {
-        OplusKeyboardManager.getInstalledKeyboardPackage(context) ?: "com.oplus.keyboard"
+        OplusKeyboardManager.getInstalledKeyboardPackage(context)
     }
 
     // Pushes the local switches to remote preferences.
@@ -142,7 +142,12 @@ fun KeyboardDetailScreen(
                 title = stringResource(R.string.oplus_input_keyboard_sounds_title),
                 summary = stringResource(R.string.oplus_input_keyboard_sounds_summary),
                 shortcutHint = stringResource(R.string.oplus_input_keyboard_sounds_hint),
-                startAction = { Icon(imageVector = Icons.Outlined.VolumeUp, contentDescription = null) },
+                startAction = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
+                        contentDescription = null
+                    )
+                },
                 checked = keyboardSoundEnabled,
                 onCheckedChange = setKeyboardSound,
                 onClick = {

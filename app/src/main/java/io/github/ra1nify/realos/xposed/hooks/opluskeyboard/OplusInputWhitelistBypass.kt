@@ -115,8 +115,9 @@ object OplusInputWhitelistBypass {
         synchronized(lock) {
             try {
                 if (enabled) {
+                    @Suppress("UNCHECKED_CAST")
                     val original = originalCollection as? Collection<String> ?: emptyList()
-                    val wrapped: Any = if (field.type == java.util.Set::class.java || Set::class.java.isAssignableFrom(field.type)) {
+                    val wrapped: Any = if (field.type == Set::class.java || Set::class.java.isAssignableFrom(field.type)) {
                         UniversalWhitelistSet(original)
                     } else {
                         UniversalWhitelistList(original)

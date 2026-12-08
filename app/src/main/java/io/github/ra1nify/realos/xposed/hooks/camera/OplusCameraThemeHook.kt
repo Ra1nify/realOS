@@ -231,7 +231,7 @@ object OplusCameraThemeHook {
         for (family in ACCENT_FAMILIES) {
             val colorId = res.getIdentifier("coui_color_primary_${family.lowercase()}", "color", pkg)
             if (colorId == 0) continue
-            val familyHue = runCatching { hueOf(res.getColor(colorId)) }.getOrNull() ?: continue
+            val familyHue = runCatching { hueOf(res.getColor(colorId, null)) }.getOrNull() ?: continue
             val delta = abs(familyHue - accentHue)
             val distance = min(delta, 360f - delta)
             if (distance < bestDistance) {

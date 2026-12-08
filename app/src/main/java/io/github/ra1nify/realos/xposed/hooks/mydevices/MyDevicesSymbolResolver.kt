@@ -188,11 +188,11 @@ internal object MyDevicesSymbolResolver {
         val appConfigCls = load(CLS_APP_CONFIG_MANAGER)
         val isSupport = record(
             MyDevicesSymbols.KEY_APP_SUPPORT,
-            appConfigCls?.findMethodExact("isSupport", java.lang.Boolean.TYPE, String::class.java),
+            appConfigCls?.findMethodExact("isSupport", Boolean::class.javaPrimitiveType!!, String::class.java),
         )
         val isSupportDetail = record(
             MyDevicesSymbols.KEY_APP_DETAIL_PANEL,
-            appConfigCls?.findMethodExact("isSupportDetailPanel", java.lang.Boolean.TYPE, String::class.java),
+            appConfigCls?.findMethodExact("isSupportDetailPanel", Boolean::class.javaPrimitiveType!!, String::class.java),
         )
         val getDeviceApp = record(
             MyDevicesSymbols.KEY_APP_GET,
@@ -207,7 +207,7 @@ internal object MyDevicesSymbolResolver {
         val isValidProduct = record(
             MyDevicesSymbols.KEY_WHITELIST_VALID,
             if (iDeviceCls != null) {
-                whitelistCls?.findMethodExact("isValidProduct", java.lang.Boolean.TYPE, iDeviceCls)
+                whitelistCls?.findMethodExact("isValidProduct", Boolean::class.javaPrimitiveType!!, iDeviceCls)
             } else {
                 null
             },
@@ -460,7 +460,7 @@ internal object MyDevicesSymbolResolver {
                 m.parameterTypes[0] == kClassInterface &&
                 m.parameterTypes[1] == String::class.java &&
                 m.parameterTypes[2] == String::class.java &&
-                m.parameterTypes[3] == Integer::class.java &&
+                m.parameterTypes[3] == Int::class.javaObjectType &&
                 m.returnType == Any::class.java
         }
         val pluginGet4Desc = if (m4Candidates.size == 1) {
@@ -767,7 +767,7 @@ internal object MyDevicesSymbolResolver {
                 null
             }
             sam != null &&
-                sam.returnType == java.lang.Boolean.TYPE &&
+                sam.returnType == Boolean::class.javaPrimitiveType &&
                 sam.parameterCount == 2 &&
                 sam.parameterTypes[0] == prefCls
         }
@@ -778,7 +778,7 @@ internal object MyDevicesSymbolResolver {
                 null
             }
             sam != null &&
-                sam.returnType == java.lang.Boolean.TYPE &&
+                sam.returnType == Boolean::class.javaPrimitiveType &&
                 sam.parameterCount == 1 &&
                 sam.parameterTypes[0] == prefCls
         }
@@ -932,11 +932,11 @@ internal object MyDevicesSymbolResolver {
             deviceAppCls,
             String::class.java,
             String::class.java,
-            java.lang.Long.TYPE,
+            Long::class.javaPrimitiveType!!,
             Integer.TYPE,
-            java.lang.Boolean.TYPE,
-            java.lang.Boolean.TYPE,
-            java.lang.Boolean::class.java,
+            Boolean::class.javaPrimitiveType!!,
+            Boolean::class.javaPrimitiveType!!,
+            Boolean::class.javaObjectType,
             delDeviceMethodCls,
         ) ?: return null
 
@@ -949,7 +949,7 @@ internal object MyDevicesSymbolResolver {
             String::class.java,
             String::class.java,
             String::class.java,
-            java.lang.Boolean.TYPE,
+            Boolean::class.javaPrimitiveType!!,
             Integer.TYPE,
             Integer.TYPE,
             String::class.java,
@@ -962,18 +962,18 @@ internal object MyDevicesSymbolResolver {
             deviceStatusCls,
             String::class.java,
             String::class.java,
-            Integer::class.java,
-            Integer::class.java,
+            Int::class.javaObjectType,
+            Int::class.javaObjectType,
         ) ?: return null
 
         val overviewCardStatusCtor = findConstructorWithParams(
             overviewStatusCls,
             String::class.java,
             String::class.java,
-            java.lang.Boolean.TYPE,
+            Boolean::class.javaPrimitiveType!!,
             List::class.java,
             String::class.java,
-            Integer::class.java,
+            Int::class.javaObjectType,
         ) ?: return null
 
         val separateIconResIdsCtor = findConstructorWithParams(
@@ -992,7 +992,7 @@ internal object MyDevicesSymbolResolver {
 
         val deviceIdGetter = iDeviceCls.findMethodExact("getMyDeviceId", String::class.java) ?: return null
         val devicePkgGetter = iDeviceCls.findMethodExact("getDeviceAppPackage", String::class.java) ?: return null
-        val deviceSecondaryTypeGetter = iDeviceCls.findMethodExact("getSecondaryType", Integer::class.java) ?: return null
+        val deviceSecondaryTypeGetter = iDeviceCls.findMethodExact("getSecondaryType", Int::class.javaObjectType) ?: return null
 
         val pluginInterfaces = buildMap<String, Class<*>> {
             listOf(
@@ -1161,7 +1161,7 @@ internal object MyDevicesSymbolResolver {
         val pluginFragSetConnectStripVisible = pluginBaseFragCls.findMethodExact(
             "setConnectStripVisible",
             null,
-            java.lang.Boolean.TYPE,
+            Boolean::class.javaPrimitiveType!!,
         ) ?: return null
         val pluginFragDismissPanel = pluginBaseFragCls.findMethodExact("dismissPanel", null) ?: return null
 
@@ -1348,7 +1348,7 @@ internal object MyDevicesSymbolResolver {
                 p[0] == String::class.java &&
                 p[1] == String::class.java &&
                 p[2] == String::class.java &&
-                p[10] == java.lang.Boolean.TYPE &&
+                p[10] == Boolean::class.javaPrimitiveType &&
                 p[28] == List::class.java
         }?.apply { isAccessible = true }
 

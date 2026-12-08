@@ -165,7 +165,7 @@ object LauncherCategoryAppRepository {
                     key = key,
                     componentName = component,
                     packageName = component.packageName,
-                    label = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() }
+                    label = info.loadLabel(pm).toString().takeIf { it.isNotBlank() }
                         ?: component.packageName,
                     userId = user.hashCode(),
                     icon = activityInfo.loadIcon(pm)?.let(::drawableToBitmap),
