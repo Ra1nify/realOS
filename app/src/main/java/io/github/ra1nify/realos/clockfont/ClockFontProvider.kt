@@ -2,14 +2,21 @@ package io.github.ra1nify.realos.clockfont
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Binder
 import android.os.ParcelFileDescriptor
+import android.os.Process
+import io.github.ra1nify.realos.xposed.loader.SpecPackages
 import java.io.File
 
 /**
  * Read-only clock-font provider. Hosts read metadata and TTF files; writes are unsupported.
+ *
+ * The provider is exported because the clock hosts read it without a shared signature, so it
+ * accepts only the module's own process and the clock-font host packages.
  */
 class ClockFontProvider : ContentProvider() {
 
@@ -24,6 +31,7 @@ class ClockFontProvider : ContentProvider() {
     ): Cursor? {
         val context = context ?: return null
         if (uri.pathSegments.firstOrNull() != ClockFontContract.PATH_FONTS) return null
+        if (!isTrustedCaller(context)) return null
 
         val id = uri.pathSegments.getOrNull(1)
         // Hidden entries remain resolvable.
@@ -69,11 +77,26 @@ class ClockFontProvider : ContentProvider() {
         if (mode != "r") return null
         val context = context ?: return null
         if (uri.pathSegments.firstOrNull() != ClockFontContract.PATH_FONTS) return null
+        if (!isTrustedCaller(context)) return null
         val id = uri.pathSegments.getOrNull(1) ?: return null
         val record = ClockFontStore.find(context, id, includeHidden = true) ?: return null
         val file: File = ClockFontStore.fontFile(context, record)
         if (!file.isFile) return null
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /**
+     * The module's own process, the platform uid the clock hosts run under, and any host package
+     * that happens to run under its own uid.
+     */
+    private fun isTrustedCaller(context: Context): Boolean {
+        val uid = Binder.getCallingUid()
+        if (uid == Process.myUid()) return true
+        if (uid == Process.ROOT_UID || uid == Process.SHELL_UID) return true
+        // SystemUI, Wallpapers, Launcher and AOD are platform apps.
+        if (uid == Process.SYSTEM_UID) return true
+        val packages = context.packageManager.getPackagesForUid(uid) ?: return false
+        return packages.any { it in SpecPackages.CLOCK_FONT_HOSTS }
     }
 
     // Read-only provider: remote callers get a no-op instead of an exception.

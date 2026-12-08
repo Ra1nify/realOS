@@ -7,6 +7,9 @@ import io.github.libxposed.api.XposedModule
 /** Clock render hooks. */
 internal object ClockFontRenderHooks {
 
+    /** HGHT the host hardcodes for tunable single-clock previews. */
+    private const val TUNABLE_FIXED_HEIGHT = 50
+
     fun install(
         module: XposedModule,
         loader: ClassLoader,
@@ -65,8 +68,11 @@ internal object ClockFontRenderHooks {
             val value = chain.args.getOrNull(0) as? String
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
             val weight = (chain.args.getOrNull(1) as? Number)?.toInt() ?: 600
+            // The host writes a fixed HGHT=50 only when the caller asks for tunable metrics.
+            val tunable = chain.args.getOrNull(2) as? Boolean ?: false
+            val height = if (tunable) TUNABLE_FIXED_HEIGHT else ClockFontTypefaceFactory.NO_HEIGHT
             val view = chain.thisObject as? View
-            ClockFontHost.buildTypeface(view?.context, value, weight, 50, "ClockContainer")
+            ClockFontHost.buildTypeface(view?.context, value, weight, height, "ClockContainer")
                 ?: chain.proceed()
         }
     }

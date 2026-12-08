@@ -2,10 +2,8 @@ package io.github.ra1nify.realos.xposed.hooks.clockfont
 
 import android.content.Context
 import android.content.res.AssetManager
+import android.graphics.Typeface
 import android.os.Process
-import android.os.UserHandle
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -14,14 +12,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Diagnostic observe-only probe.
  *
- * Hooks only `ContextImpl.createPackageContext(...)`, waits for the original to
- * return, and then records which class loader the clock plugin context exposes
- * and which known symbols resolve against it.
+ * Shares the `ContextImpl.createPackageContext` hook installed by [ClockFontPluginHook] and only
+ * records which clock-plugin symbols resolve against the plugin class loader. It installs no hook
+ * of its own, never changes arguments and never changes return values.
  *
- * It installs **no business hooks**, never changes arguments, and never changes
- * return values.
- *
- * Active only when realOS global log level is set to DEBUG or higher (RealOSLog.DEBUG).
+ * Active only when the realOS global log level is DEBUG or higher.
  */
 internal object ClockFontLoaderProbe {
 
@@ -29,9 +24,12 @@ internal object ClockFontLoaderProbe {
     private const val PROBE_DIR = "realos_clockfont_probe"
     private const val PROBE_FILE = "probe.log"
 
+    /** Caps the probe log so a long-running host cannot fill its private storage. */
+    private const val PROBE_FILE_MAX_BYTES = 64L * 1024L
+
     private val PLUGIN_PACKAGES = setOf(
         "com.oplus.keyguard.clock.base",
-        "com.oplus.keyguard.personality.clocks"
+        ClockFontSymbolResolver.TARGET_PLUGIN
     )
 
     private val SYMBOLS = listOf(
@@ -93,6 +91,16 @@ internal object ClockFontLoaderProbe {
             String::class.java,
             Array<String>::class.java
         ),
+        Symbol(
+            "com.oplus.keyguard.clock.common.view.font.OplusKeyguardStyleFontSettingPanel",
+            "setSeekBarEnable",
+            Boolean::class.javaPrimitiveType!!
+        ),
+        Symbol(
+            "com.oplus.keyguard.clock.common.view.font.OplusKeyguardStyleFontSettingPanel",
+            "setOnFontListListener",
+            "com.oplus.keyguard.clock.common.callback.IOplusKeyguardStyleFontListener"
+        ),
         // Text/gallery coverage symbols.
         Symbol(
             "com.oplus.keyguard.clock.text.util.Utils",
@@ -101,6 +109,13 @@ internal object ClockFontLoaderProbe {
             String::class.java,
             Int::class.javaPrimitiveType!!,
             Int::class.javaPrimitiveType!!
+        ),
+        Symbol(
+            "com.oplus.keyguard.clock.text.util.Utils",
+            "getTextTypeFace",
+            AssetManager::class.java,
+            Int::class.javaPrimitiveType!!,
+            String::class.java
         ),
         Symbol(
             "com.oplus.keyguard.clock.text.ui.magazine.TextTimeUtils",
@@ -114,94 +129,54 @@ internal object ClockFontLoaderProbe {
             "createNewTypeFace",
             Context::class.java,
             String::class.java
+        ),
+        Symbol(
+            "com.oplus.keyguard.clock.gallery.view.DefaultSingleClockView",
+            "setFontStyle",
+            "com.oplus.keyguard.clock.gallery.domain.state.SingleClockViewState",
+            Typeface::class.java,
+            Typeface::class.java
+        ),
+        Symbol(
+            "com.oplus.keyguard.clock.gallery.view.OldSingleClockView",
+            "setFontStyle",
+            "com.oplus.keyguard.clock.gallery.domain.state.SingleClockViewState",
+            Typeface::class.java,
+            Typeface::class.java
         )
     )
 
-    private val installed = AtomicBoolean(false)
     private val seen = ConcurrentHashMap.newKeySet<String>()
 
+    private val fileCapped = AtomicBoolean(false)
+
     /**
-     * Safe to call from onPackageReady: gated by global log level.
+     * Records one plugin context observation.
+     *
+     * Called from the business context hook after the original call returned; a no-op unless the
+     * package is a clock plugin and DEBUG logging is enabled.
      */
-    fun install(module: XposedModule) {
+    fun observe(pluginPackage: String, pluginContext: Context, hostContext: Context?) {
         if (!Log.isEnabled(Log.DEBUG)) return
-        if (!installed.compareAndSet(false, true)) return
-        Log.d(TAG, "install requested")
+        if (pluginPackage !in PLUGIN_PACKAGES) return
 
-        val contextImpl = runCatching { Class.forName("android.app.ContextImpl") }.getOrNull()
-        if (contextImpl == null) {
-            Log.w(TAG, "ContextImpl not found; probe disabled")
-            return
-        }
+        val loader = pluginContext.classLoader
+        val hostPackage = hostContext?.packageName ?: "?"
+        val key = "${Process.myPid()}|$hostPackage|$pluginPackage|${System.identityHashCode(loader)}"
+        if (!seen.add(key)) return
 
-        val main = hookContextMethod(
-            module,
-            contextImpl,
-            "createPackageContext",
-            String::class.java,
-            Int::class.javaPrimitiveType!!
-        )
-        val asUser = hookContextMethod(
-            module,
-            contextImpl,
-            "createPackageContextAsUser",
-            String::class.java,
-            Int::class.javaPrimitiveType!!,
-            UserHandle::class.java
-        )
-        if (!main && !asUser) {
-            Log.w(TAG, "no ContextImpl.createPackageContext hook installed; probe disabled")
-        }
+        Thread(
+            { probe(pluginPackage, hostPackage, loader, hostContext) },
+            "RealOS-ClockFontProbe"
+        ).apply { isDaemon = true }.start()
     }
 
     fun reset() {
-        installed.set(false)
         seen.clear()
-    }
-
-    private fun hookContextMethod(
-        module: XposedModule,
-        clazz: Class<*>,
-        name: String,
-        vararg params: Class<*>
-    ): Boolean {
-        val method = runCatching { clazz.getDeclaredMethod(name, *params) }.getOrNull()
-        if (method == null) {
-            Log.w(TAG, "ContextImpl.$name not found; probe path disabled")
-            return false
-        }
-        return runCatching {
-            method.isAccessible = true
-            module.hook(method).intercept { chain -> onContext(module, chain) }
-            Log.d(TAG, "probe hook installed: ContextImpl.$name")
-            true
-        }.onFailure {
-            Log.w(TAG, "failed to hook ContextImpl.$name: ${it.message}")
-        }.getOrDefault(false)
-    }
-
-    private fun onContext(module: XposedModule, chain: XposedInterface.Chain): Any? {
-        val result = chain.proceed()
-        if (!Log.isEnabled(Log.DEBUG)) return result
-        val pluginPackage = chain.args.getOrNull(0) as? String ?: return result
-        if (pluginPackage !in PLUGIN_PACKAGES) return result
-
-        val context = result as? Context ?: return result
-        val loader = context.classLoader
-        val hostContext = chain.thisObject as? Context
-        val hostPackage = hostContext?.packageName ?: "?"
-        val key = "${Process.myPid()}|$hostPackage|$pluginPackage|${System.identityHashCode(loader)}"
-        if (!seen.add(key)) return result
-
-        Thread(
-            { probe(module, pluginPackage, hostPackage, loader, hostContext) },
-            "RealOS-ClockFontProbe"
-        ).start()
-        return result
+        fileCapped.set(false)
     }
 
     private fun probe(
-        module: XposedModule,
         pluginPackage: String,
         hostPackage: String,
         loader: ClassLoader,
@@ -211,15 +186,23 @@ internal object ClockFontLoaderProbe {
         val found = mutableListOf<String>()
         val missing = mutableListOf<String>()
         for (symbol in SYMBOLS) {
-            val clazz = runCatching { Class.forName(symbol.className, false, loader) }.getOrNull()
+            val clazz = runCatching {
+                Class.forName(symbol.className, false, loader)
+            }.getOrNull()
             if (clazz == null) {
                 missing += symbol.className.substringAfterLast('.')
                 continue
             }
-            val method = runCatching {
-                clazz.getDeclaredMethod(symbol.methodName, *symbol.params)
+            val resolved = runCatching {
+                val params: Array<Class<*>> = symbol.parameterTypes.map { param ->
+                    when (param) {
+                        is Class<*> -> param
+                        else -> Class.forName(param as String, false, loader)
+                    }
+                }.toTypedArray()
+                clazz.getDeclaredMethod(symbol.methodName, *params)
             }.getOrNull()
-            if (method == null) {
+            if (resolved == null) {
                 missing += "${symbol.className.substringAfterLast('.')}#${symbol.methodName}"
             } else {
                 found += "${symbol.className.substringAfterLast('.')}#${symbol.methodName}"
@@ -236,18 +219,28 @@ internal object ClockFontLoaderProbe {
         writeProbeFile(hostContext, message)
     }
 
+    /** Appends one line while the file stays under [PROBE_FILE_MAX_BYTES]. */
     private fun writeProbeFile(hostContext: Context?, message: String) {
         if (!Log.isEnabled(Log.DEBUG)) return
+        if (fileCapped.get()) return
         val ctx = hostContext ?: return
         runCatching {
             val dir = ctx.getDir(PROBE_DIR, Context.MODE_PRIVATE)
-            File(dir, PROBE_FILE).appendText(message + "\n")
+            val file = File(dir, PROBE_FILE)
+            if (file.isFile && file.length() >= PROBE_FILE_MAX_BYTES) {
+                if (fileCapped.compareAndSet(false, true)) {
+                    Log.w(TAG, "probe log reached ${PROBE_FILE_MAX_BYTES} bytes; stopping writes")
+                }
+                return
+            }
+            file.appendText(message + "\n")
         }
     }
 
+    /** A class name, or a class name resolved through the plugin loader for non-SDK types. */
     private class Symbol(
         val className: String,
         val methodName: String,
-        vararg val params: Class<*>
+        vararg val parameterTypes: Any
     )
 }

@@ -157,6 +157,8 @@ object ClockFontStore {
                 Log.w(TAG, "failed to delete font file ${record.fileName}")
             }
         }
+        // Drop the published copy too, so a stopped app cannot leave the bytes readable.
+        ClockFontPublisher.deleteRemote(id)
         ClockFontPublisher.requestPublish(context)
         return true
     }

@@ -15,6 +15,10 @@ internal object ClockFontPanelHooks {
 
     private const val TAG = "RealOS-ClockFontPlugin"
 
+    /** Preview weights the host hardcodes for panel thumbnails. */
+    private const val PANEL_PREVIEW_WEIGHT = 600
+    private const val LAYOUT_PREVIEW_WEIGHT = 500
+
     private val selectedFonts = Collections.synchronizedMap(WeakHashMap<Any, String>())
     private val panelFontLists = Collections.synchronizedMap(WeakHashMap<Any, List<String>>())
     private val panelLayoutTypes = Collections.synchronizedMap(WeakHashMap<Any, Int>())
@@ -48,9 +52,8 @@ internal object ClockFontPanelHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val panelClass = symbols.panelClass?.restore(loader)
         val method = symbols.panelSetFontData?.restore(loader)
-        if (panelClass == null || method == null) {
+        if (method == null) {
             return ClockFontHookSupport.logMissing(module, "panelSetFontData")
         }
 
@@ -90,9 +93,8 @@ internal object ClockFontPanelHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val panelClass = symbols.panelClass?.restore(loader)
         val method = symbols.panelSetFontSelected?.restore(loader)
-        if (panelClass == null || method == null) {
+        if (method == null) {
             return ClockFontHookSupport.logMissing(module, "panelSetFontSelected")
         }
 
@@ -148,9 +150,8 @@ internal object ClockFontPanelHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val panelClass = symbols.panelClass?.restore(loader)
         val method = symbols.panelSetSeekBarEnable?.restore(loader)
-        if (panelClass == null || method == null) {
+        if (method == null) {
             return ClockFontHookSupport.logMissing(module, "panelSetSeekBarEnable")
         }
         seekBarEnableMethod = method
@@ -178,10 +179,9 @@ internal object ClockFontPanelHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val panelClass = symbols.panelClass?.restore(loader)
         val listenerInterface = symbols.panelFontListenerInterface?.restore(loader)
         val method = symbols.panelSetOnFontListListener?.restore(loader)
-        if (panelClass == null || listenerInterface == null || method == null) {
+        if (listenerInterface == null || method == null) {
             return ClockFontHookSupport.logMissing(module, "panelSetOnFontListListener")
         }
         val onItemSelectName = symbols.panelFontListenerOnItemSelect?.methodName
@@ -273,8 +273,14 @@ internal object ClockFontPanelHooks {
             val context = chain.args.getOrNull(0) as? Context
             val value = chain.args.getOrNull(1) as? String
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
-            ClockFontHost.buildTypeface(context, value, 600, 50, "KStyleUtil")
-                ?: chain.proceed()
+            // The host uses Typeface.createFromAsset: weight and HGHT are font defaults.
+            ClockFontHost.buildTypeface(
+                context,
+                value,
+                PANEL_PREVIEW_WEIGHT,
+                ClockFontTypefaceFactory.NO_HEIGHT,
+                "KStyleUtil"
+            ) ?: chain.proceed()
         }
     }
 
@@ -283,10 +289,9 @@ internal object ClockFontPanelHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val panelClass = symbols.clockLayoutPanelClass?.restore(loader)
         val method = symbols.clockLayoutPanelGetTargetTypeFace?.restore(loader)
         val fontFamilyField = symbols.clockLayoutPanelFontFamily?.restore(loader)
-        if (panelClass == null || method == null || fontFamilyField == null) {
+        if (method == null || fontFamilyField == null) {
             return ClockFontHookSupport.logMissing(module, "clockLayoutPanel")
         }
 
@@ -298,11 +303,12 @@ internal object ClockFontPanelHooks {
             val panel = chain.thisObject as? View ?: return@safeHook chain.proceed()
             val value = runCatching { fontFamilyField.get(panel) as? String }.getOrNull()
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
+            // The host builds this one with wght only; HGHT stays at the font default.
             ClockFontHost.buildTypeface(
                 panel.context,
                 value,
-                500,
-                50,
+                LAYOUT_PREVIEW_WEIGHT,
+                ClockFontTypefaceFactory.NO_HEIGHT,
                 "ClockLayoutSelectionPanel"
             ) ?: chain.proceed()
         }

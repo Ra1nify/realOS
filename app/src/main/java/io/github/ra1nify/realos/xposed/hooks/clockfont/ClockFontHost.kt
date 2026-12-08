@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.clockfont.ClockFontContract
 import io.github.ra1nify.realos.clockfont.ClockFontType
@@ -15,6 +16,7 @@ import io.github.ra1nify.realos.util.ModuleTeardown
 import org.json.JSONArray
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 private typealias Entry = ClockFontEntry
 
@@ -22,6 +24,10 @@ private typealias Entry = ClockFontEntry
 internal object ClockFontHost : ClockFontTypefaceHost {
 
     private const val TAG = "RealOS-ClockFontHost"
+
+    /** Provider refresh backoff: 1 s, doubling up to [MAX_BACKOFF_SHIFT] doublings. */
+    private const val REFRESH_BACKOFF_BASE_MS = 1_000L
+    private const val MAX_BACKOFF_SHIFT = 5
 
     @Volatile
     private var appContext: Context? = null
@@ -51,10 +57,18 @@ internal object ClockFontHost : ClockFontTypefaceHost {
     private val isObserving = AtomicBoolean(false)
     private val isRefreshing = AtomicBoolean(false)
     private val providerSeedAttempted = AtomicBoolean(false)
+    private val refreshFailures = AtomicInteger(0)
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
+    private var nextRefreshAt = 0L
+
+    @Volatile
     private var remoteSnapshotLogged = false
+
+    /** True while [cachedEntries] comes from accepted remote metadata. */
+    @Volatile
+    private var remoteSnapshotActive = false
 
     override fun hostContext(): Context? = appContext
 
@@ -107,6 +121,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
                 ClockFontTypefaceFactory.clearCache()
                 cachedEntries = snapshot
             }
+            remoteSnapshotActive = true
             if (!remoteSnapshotLogged) {
                 remoteSnapshotLogged = true
                 Log.i(
@@ -161,14 +176,8 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         if (listener != null) appContext?.let { prepareSystemVariantsAsync(it) }
     }
 
-    fun listValues(context: Context? = null): List<String> {
-        val ctx = context ?: appContext
-        // Panel-only fallback.
-        if (cachedEntries.isEmpty() && ctx != null) {
-            refreshSync(ctx)
-        }
-        return cachedEntries.filterNot { it.hidden }.map { it.value }
-    }
+    /** Visible custom values, from the cached snapshot only. */
+    fun listValues(): List<String> = cachedEntries.filterNot { it.hidden }.map { it.value }
 
     fun isCustom(value: String?): Boolean = ClockFontContract.idFromValue(value) != null
 
@@ -228,7 +237,11 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         statusBarClockEnabled = false
         systemClockChangeListener = null
         remoteSnapshotLogged = false
+        remoteSnapshotActive = false
         providerSeedAttempted.set(false)
+        isRefreshing.set(false)
+        refreshFailures.set(0)
+        nextRefreshAt = 0L
         ClockFontSystemVariantPreparer.reset()
         ClockFontTypefaceFactory.clearCache()
     }
@@ -250,6 +263,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
                 if (snapshot != null) {
                     ClockFontTypefaceFactory.clearCache()
                     cachedEntries = snapshot
+                    remoteSnapshotActive = true
                     Log.i(
                         TAG,
                         "remote metadata updated: ${snapshot.size} clock font(s), " +
@@ -343,13 +357,20 @@ internal object ClockFontHost : ClockFontTypefaceHost {
     }
 
     override fun refreshAsync(context: Context) {
+        // Backs off after provider failures so render-path misses cannot spawn threads per frame.
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextRefreshAt) return
         if (!isRefreshing.compareAndSet(false, true)) return
         Thread({
             try {
                 val result = queryEntries(context)
                 if (result != null) {
+                    refreshFailures.set(0)
+                    nextRefreshAt = 0L
                     mergeProviderEntries(result)
                     Log.d(TAG, "refreshed ${result.size} clock font(s) from provider")
+                } else {
+                    scheduleRefreshBackoff()
                 }
             } finally {
                 isRefreshing.set(false)
@@ -357,19 +378,31 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         }, "RealOS-ClockFontRefresh").start()
     }
 
-    private fun refreshSync(context: Context) {
-        // Null means provider failure; empty is valid.
-        val result = queryEntries(context) ?: return
-        mergeProviderEntries(result)
+    private fun scheduleRefreshBackoff() {
+        val attempt = refreshFailures.incrementAndGet().coerceAtMost(MAX_BACKOFF_SHIFT)
+        val delay = REFRESH_BACKOFF_BASE_MS shl (attempt - 1)
+        nextRefreshAt = SystemClock.elapsedRealtime() + delay
     }
 
-    /** Merges provider entries; remote ids win. */
+    /**
+     * Merges provider entries into the host snapshot.
+     *
+     * Remote metadata stays authoritative: when a remote snapshot exists, provider entries only
+     * fill ids it does not describe. Without remote metadata the provider owns the snapshot, so an
+     * empty result clears stale entries.
+     */
     private fun mergeProviderEntries(provider: List<Entry>) {
-        if (provider.isEmpty() && cachedEntries.isNotEmpty()) return
-        val merged = LinkedHashMap<String, Entry>()
-        cachedEntries.forEach { merged[it.id] = it }
-        provider.forEach { merged.putIfAbsent(it.id, it) }
-        cachedEntries = merged.values.toList()
+        val remoteAuthoritative = remoteSnapshotActive
+        if (remoteAuthoritative) {
+            if (provider.isEmpty() && cachedEntries.isNotEmpty()) return
+            val merged = LinkedHashMap<String, Entry>()
+            cachedEntries.forEach { merged[it.id] = it }
+            provider.forEach { merged.putIfAbsent(it.id, it) }
+            cachedEntries = merged.values.toList()
+            return
+        }
+        if (cachedEntries == provider) return
+        cachedEntries = provider
     }
 
     private fun queryEntries(context: Context): List<Entry>? {
