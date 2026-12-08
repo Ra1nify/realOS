@@ -285,27 +285,18 @@ internal object MyDevicesModelMapper {
     }
 
     fun buildHostDetailPanelIntent(
-        handles: MyDevicesHandles,
+        @Suppress("UNUSED_PARAMETER") handles: MyDevicesHandles,
         entityId: String,
         device: SmartDevice?,
     ): Intent {
-        val displayName = device?.name?.takeIf { it.isNotBlank() } ?: entityId
-        val iconRes = drawableForDomain(handles, device?.domain, device?.isActive == true)
-        return Intent(MyDevicesContract.ACTION_HOST_DETAIL_PANEL).apply {
-            setPackage(MyDevicesContract.MY_DEVICES_PACKAGE)
+        return Intent(MyDevicesContract.ACTION_DEVICE_PANEL).apply {
+            setPackage(MyDevicesContract.VIRTUAL_APP_PACKAGE)
             putExtra(EXTRA_HOST_DEVICE_ID, VIRTUAL_ID_PREFIX + entityId)
             putExtra(EXTRA_ENTITY_ID, entityId)
-            putExtra(MyDevicesContract.EXTRA_HOST_DEVICE_TYPE, MyDevicesContract.HA_DETAIL_DEVICE_TYPE)
-            putExtra(MyDevicesContract.EXTRA_HOST_PLUGIN_DEVICE_TYPE, MyDevicesContract.HA_DETAIL_DEVICE_TYPE)
-            putExtra(MyDevicesContract.EXTRA_HOST_DEVICE_TITLE, displayName)
-            putExtra(MyDevicesContract.EXTRA_HOST_PLUGIN_DEVICE_NAME, displayName)
-            if (iconRes != 0) {
-                putExtra(MyDevicesContract.EXTRA_HOST_PLUGIN_DEVICE_ICON_RES, iconRes)
-            }
             if (device != null) {
                 putExtra(EXTRA_DEVICE_JSON, device.toJson().toString())
             }
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
     }
 }

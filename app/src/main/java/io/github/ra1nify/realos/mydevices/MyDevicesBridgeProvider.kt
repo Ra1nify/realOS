@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.mydevices
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.graphics.Bitmap
@@ -47,6 +48,8 @@ class MyDevicesBridgeProvider : ContentProvider() {
             MyDevicesContract.METHOD_EXECUTE_ACTION -> handleExecuteAction(appContext, extras)
             MyDevicesContract.METHOD_UNSELECT_DEVICE -> handleUnselectDevice(appContext, extras)
             MyDevicesContract.METHOD_OPEN_SOURCE_APP -> handleOpenSourceApp(appContext, extras)
+            MyDevicesContract.METHOD_SYNC_HA_CONTEXT -> handleSyncHaContext(appContext, extras)
+            MyDevicesContract.METHOD_REFRESH_HA_SENSORS -> handleRefreshHaSensors(appContext, extras)
             else -> Bundle.EMPTY
         }
     }
@@ -96,6 +99,43 @@ class MyDevicesBridgeProvider : ContentProvider() {
         val ok = entityId.isNotEmpty() && MyDevicesSyncManager.openSourceApp(context, entityId)
         return Bundle().apply {
             putBoolean(MyDevicesContract.EXTRA_OK, ok)
+        }
+    }
+
+    private fun handleSyncHaContext(context: Context, extras: Bundle?): Bundle {
+        if (!MyDevicesConfig.isHaSensorSyncEnabled(context)) {
+            return Bundle().apply { putBoolean(MyDevicesContract.EXTRA_OK, false) }
+        }
+        val json = extras?.getString(MyDevicesContract.EXTRA_HA_CONTEXT_JSON)?.trim().orEmpty()
+        if (json.isEmpty() || json.length > MyDevicesContract.MAX_JSON_LENGTH) {
+            return Bundle().apply { putBoolean(MyDevicesContract.EXTRA_OK, false) }
+        }
+        MyDevicesConfig.saveHaContextJson(context, json)
+        val merged = MyDevicesConfig.mergeHaContextIntoSelectedControls(context, json)
+        if (merged) {
+            MyDevicesSyncManager.refreshLocalProjection(context)
+        }
+        Log.d(TAG, "sync_ha_context len=${json.length} merged=$merged")
+        return Bundle().apply {
+            putBoolean(MyDevicesContract.EXTRA_OK, true)
+        }
+    }
+
+    private fun handleRefreshHaSensors(context: Context, extras: Bundle?): Bundle {
+        if (!MyDevicesConfig.isHaSensorSyncEnabled(context)) {
+            return Bundle().apply { putBoolean(MyDevicesContract.EXTRA_OK, false) }
+        }
+        val deviceId = extras?.getString(MyDevicesContract.EXTRA_HA_DEVICE_ID)?.trim().orEmpty()
+        val intent = Intent(MyDevicesContract.ACTION_REFRESH_HA_SENSORS).apply {
+            setPackage(MyDevicesContract.HOME_ASSISTANT_PACKAGE)
+            if (deviceId.isNotEmpty()) {
+                putExtra(MyDevicesContract.EXTRA_HA_DEVICE_ID, deviceId)
+            }
+        }
+        runCatching { context.sendBroadcast(intent) }
+            .onFailure { Log.w(TAG, "refresh_ha_sensors broadcast failed: ${it.message}") }
+        return Bundle().apply {
+            putBoolean(MyDevicesContract.EXTRA_OK, true)
         }
     }
 

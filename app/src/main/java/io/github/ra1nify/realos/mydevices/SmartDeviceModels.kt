@@ -47,6 +47,8 @@ enum class SmartActionType(val wireName: String) {
     UNLOCK("unlock"),
     SET_NUMBER("set_number"),
     SELECT_OPTION("select_option"),
+    SET_COLOR("set_color"),
+    SET_TEXT("set_text"),
     PRESS("press"),
     ;
 
@@ -62,6 +64,8 @@ enum class SmartRelatedKind(val wireName: String) {
     NUMBER("number"),
     SELECT("select"),
     BUTTON("button"),
+    COLOR("color"),
+    TEXT("text"),
     SENSOR("sensor"),
     ;
 
@@ -76,7 +80,8 @@ enum class SmartRelatedKind(val wireName: String) {
             "switch", "light", "fan", "input_boolean" -> SWITCH
             "number", "input_number" -> NUMBER
             "select", "input_select" -> SELECT
-            "button", "input_button", "scene" -> BUTTON
+            "button", "input_button", "scene", "script" -> BUTTON
+            "text", "input_text" -> TEXT
             "sensor", "binary_sensor" -> SENSOR
             else -> null
         }
@@ -100,7 +105,24 @@ data class SmartRelatedEntity(
     val unit: String = "",
     val deviceClass: String = "",
     val controlTemplateId: String = "",
+    val entityCategory: String = "",
+    val multiSelect: Boolean = false,
+    val haSynced: Boolean = false,
+    val haTargetEntityId: String = "",
+    val serviceDomain: String = "",
+    val serviceName: String = "",
+    val serviceParam: String = "",
 ) {
+    fun selectedOptions(): Set<String> {
+        if (!multiSelect) {
+            return state.trim().takeIf { it.isNotEmpty() }?.let(::setOf).orEmpty()
+        }
+        return state.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+    }
+
     fun withOptimisticAction(
         action: SmartActionType,
         value: String? = null,
@@ -124,12 +146,50 @@ data class SmartRelatedEntity(
             SmartRelatedKind.SELECT -> when (action) {
                 SmartActionType.SELECT_OPTION -> {
                     val nextOpt = mode?.trim()?.takeIf { it.isNotEmpty() } ?: return this
-                    copy(state = nextOpt)
+                    if (!multiSelect) {
+                        copy(state = nextOpt)
+                    } else {
+                        val current = selectedOptions().toMutableSet()
+                        val existingMatch = current.firstOrNull { it.equals(nextOpt, ignoreCase = true) }
+                        if (existingMatch != null) {
+                            current.remove(existingMatch)
+                        } else {
+                            current.add(nextOpt)
+                        }
+                        val ordered = if (options.isNotEmpty()) {
+                            options.filter { opt -> current.any { it.equals(opt, ignoreCase = true) } } +
+                                current.filter { sel -> options.none { it.equals(sel, ignoreCase = true) } }
+                        } else {
+                            current.toList()
+                        }
+                        copy(state = ordered.joinToString(", "))
+                    }
+                }
+                else -> this
+            }
+            SmartRelatedKind.COLOR -> when (action) {
+                SmartActionType.SET_COLOR -> {
+                    val hex = normalizeHexColor(value) ?: return this
+                    copy(state = hex, isActive = true)
+                }
+                else -> this
+            }
+            SmartRelatedKind.TEXT -> when (action) {
+                SmartActionType.SET_TEXT -> {
+                    val nextText = value?.trim() ?: return this
+                    copy(state = nextText, isActive = nextText.isNotEmpty())
                 }
                 else -> this
             }
             SmartRelatedKind.BUTTON, SmartRelatedKind.SENSOR -> this
         }
+    }
+
+    private fun normalizeHexColor(raw: String?): String? {
+        val cleaned = raw?.trim()?.removePrefix("#").orEmpty()
+        if (cleaned.length != 6) return null
+        val rgb = cleaned.toIntOrNull(16) ?: return null
+        return String.format("#%06X", rgb and 0xFFFFFF)
     }
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -148,6 +208,13 @@ data class SmartRelatedEntity(
         if (unit.isNotEmpty()) put(KEY_UNIT, unit)
         if (deviceClass.isNotEmpty()) put(KEY_DEVICE_CLASS, deviceClass)
         if (controlTemplateId.isNotEmpty()) put(KEY_CONTROL_TEMPLATE_ID, controlTemplateId)
+        if (entityCategory.isNotEmpty()) put(KEY_ENTITY_CATEGORY, entityCategory)
+        if (multiSelect) put(KEY_MULTI_SELECT, true)
+        if (haSynced) put(KEY_HA_SYNCED, true)
+        if (haTargetEntityId.isNotEmpty()) put(KEY_HA_TARGET_ENTITY_ID, haTargetEntityId)
+        if (serviceDomain.isNotEmpty()) put(KEY_SERVICE_DOMAIN, serviceDomain)
+        if (serviceName.isNotEmpty()) put(KEY_SERVICE_NAME, serviceName)
+        if (serviceParam.isNotEmpty()) put(KEY_SERVICE_PARAM, serviceParam)
     }
 
     companion object {
@@ -166,6 +233,13 @@ data class SmartRelatedEntity(
         private const val KEY_UNIT = "unit"
         private const val KEY_DEVICE_CLASS = "device_class"
         private const val KEY_CONTROL_TEMPLATE_ID = "control_template_id"
+        private const val KEY_ENTITY_CATEGORY = "entity_category"
+        private const val KEY_MULTI_SELECT = "multi_select"
+        private const val KEY_HA_SYNCED = "ha_synced"
+        private const val KEY_HA_TARGET_ENTITY_ID = "ha_target_entity_id"
+        private const val KEY_SERVICE_DOMAIN = "service_domain"
+        private const val KEY_SERVICE_NAME = "service_name"
+        private const val KEY_SERVICE_PARAM = "service_param"
 
         fun fromJson(obj: JSONObject): SmartRelatedEntity? {
             val entityId = obj.optString(KEY_ENTITY_ID).trim()
@@ -202,6 +276,13 @@ data class SmartRelatedEntity(
                 unit = obj.optString(KEY_UNIT).trim(),
                 deviceClass = obj.optString(KEY_DEVICE_CLASS).trim(),
                 controlTemplateId = obj.optString(KEY_CONTROL_TEMPLATE_ID).trim(),
+                entityCategory = obj.optString(KEY_ENTITY_CATEGORY).trim(),
+                multiSelect = obj.optBoolean(KEY_MULTI_SELECT, false),
+                haSynced = obj.optBoolean(KEY_HA_SYNCED, false),
+                haTargetEntityId = obj.optString(KEY_HA_TARGET_ENTITY_ID).trim(),
+                serviceDomain = obj.optString(KEY_SERVICE_DOMAIN).trim(),
+                serviceName = obj.optString(KEY_SERVICE_NAME).trim(),
+                serviceParam = obj.optString(KEY_SERVICE_PARAM).trim(),
             )
         }
     }
@@ -387,6 +468,13 @@ data class SmartDevice(
         private const val KEY_UNIT = "unit"
         private const val KEY_DEVICE_CLASS = "device_class"
         private const val KEY_CONTROL_TEMPLATE_ID = "control_template_id"
+        private const val KEY_ENTITY_CATEGORY = "entity_category"
+        private const val KEY_MULTI_SELECT = "multi_select"
+        private const val KEY_HA_SYNCED = "ha_synced"
+        private const val KEY_HA_TARGET_ENTITY_ID = "ha_target_entity_id"
+        private const val KEY_SERVICE_DOMAIN = "service_domain"
+        private const val KEY_SERVICE_NAME = "service_name"
+        private const val KEY_SERVICE_PARAM = "service_param"
         private const val KEY_HA_DEVICE_ID = "ha_device_id"
         private const val KEY_RELATED_ENTITIES = "related_entities"
         private const val KEY_UPDATED_AT_MS = "updated_at_ms"

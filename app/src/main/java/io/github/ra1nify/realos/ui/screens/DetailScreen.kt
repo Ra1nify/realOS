@@ -380,6 +380,7 @@ private fun ModuleListContent(
                         requiredPackages = setOf(
                             SpecPackages.MY_DEVICES,
                             SpecPackages.SYSTEM,
+                            SpecPackages.HOME_ASSISTANT,
                         ),
                         onClick = onNavigateToMyDevices,
                     )

@@ -344,7 +344,9 @@ object ControlsProviderClient {
             SmartActionType.SET_TEMPERATURE -> FloatAction(tplId, (value ?: 22.0).toFloat())
             SmartActionType.SET_NUMBER -> value?.let { FloatAction(tplId, it.toFloat()) }
             SmartActionType.STOP_COVER, SmartActionType.PRESS -> CommandAction(tplId)
-            SmartActionType.SELECT_OPTION -> null
+            SmartActionType.SELECT_OPTION,
+            SmartActionType.SET_COLOR,
+            SmartActionType.SET_TEXT -> null
             SmartActionType.SET_HVAC_MODE -> {
                 val modeInt = when (mode?.lowercase()) {
                     "heat" -> TemperatureControlTemplate.MODE_HEAT
@@ -380,7 +382,10 @@ object ControlsProviderClient {
                 SmartActionType.PRESS, SmartActionType.TURN_ON -> CommandAction(tplId)
                 else -> null
             }
-            SmartRelatedKind.SELECT, SmartRelatedKind.SENSOR -> null
+            SmartRelatedKind.SELECT,
+            SmartRelatedKind.COLOR,
+            SmartRelatedKind.TEXT,
+            SmartRelatedKind.SENSOR -> null
         }
     }
 
