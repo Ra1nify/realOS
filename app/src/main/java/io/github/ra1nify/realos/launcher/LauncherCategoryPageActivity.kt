@@ -113,6 +113,8 @@ class LauncherCategoryPageActivity : ComponentActivity() {
                 val groupId = intent.getStringExtra(LauncherCategoryContract.EXTRA_GROUP_ID) ?: return
                 config.copy(
                     groups = config.groups.filterNot { it.id == groupId },
+                    layoutOrder = config.layoutOrder.filterNot { it == groupId },
+                    layoutPositions = config.layoutPositions.filterKeys { it != groupId },
                 )
             }
             LauncherCategoryContract.REQUEST_HIDE_GROUP -> {
@@ -149,9 +151,12 @@ class LauncherCategoryPageActivity : ComponentActivity() {
             }
             LauncherCategoryContract.REQUEST_REMOVE_WIDGET -> {
                 val key = intent.getStringExtra(LauncherCategoryContract.EXTRA_WIDGET_KEY) ?: return
+                val rowTypeId = LauncherCategoryContract.WIDGET_ROW_PREFIX + key
                 config.copy(
                     widgets = config.widgets.filterNot { it == key }.toCollection(LinkedHashSet()),
                     widgetSpans = config.widgetSpans.filterKeys { it != key },
+                    layoutOrder = config.layoutOrder.filterNot { it == rowTypeId },
+                    layoutPositions = config.layoutPositions.filterKeys { it != rowTypeId },
                 )
             }
             LauncherCategoryContract.REQUEST_RESIZE_WIDGET -> {
@@ -169,6 +174,42 @@ class LauncherCategoryPageActivity : ComponentActivity() {
                 }
                 orderedWidgets.addAll(config.widgets)
                 config.copy(widgets = orderedWidgets)
+            }
+            LauncherCategoryContract.REQUEST_REORDER_ITEMS -> {
+                val order = intent.getStringArrayListExtra(LauncherCategoryContract.EXTRA_LAYOUT_ORDER)
+                    ?: return
+                val cleanOrder = order.mapNotNull { entry ->
+                    entry.trim().takeIf { it.isNotEmpty() }
+                }.distinct().take(LauncherCategoryConfig.MAX_LAYOUT_ITEMS)
+                val orderedWidgets = LinkedHashSet<String>()
+                cleanOrder.forEach { id ->
+                    if (id.startsWith(LauncherCategoryContract.WIDGET_ROW_PREFIX)) {
+                        val key = id.removePrefix(LauncherCategoryContract.WIDGET_ROW_PREFIX)
+                        if (key in config.widgets) orderedWidgets.add(key)
+                    }
+                }
+                orderedWidgets.addAll(config.widgets)
+                val rawPositions = intent.getStringArrayListExtra(LauncherCategoryContract.EXTRA_LAYOUT_POSITIONS)
+                val nextPositions = if (rawPositions != null) {
+                    val parsed = LinkedHashMap<String, String>()
+                    rawPositions.forEach { entry ->
+                        val sep = entry.lastIndexOf('=')
+                        if (sep <= 0 || sep >= entry.length - 1) return@forEach
+                        val id = entry.substring(0, sep).trim()
+                        val coord = entry.substring(sep + 1).trim()
+                        if (id.isNotEmpty() && LauncherCategoryConfig.parseGridPosition(coord) != null) {
+                            parsed[id] = coord
+                        }
+                    }
+                    parsed
+                } else {
+                    config.layoutPositions
+                }
+                config.copy(
+                    widgets = orderedWidgets,
+                    layoutOrder = cleanOrder,
+                    layoutPositions = nextPositions,
+                )
             }
             else -> return
         }

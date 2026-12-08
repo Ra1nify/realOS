@@ -26,7 +26,8 @@ object LauncherCategoryModeHook {
 
     private const val TAG = "RealOS-LauncherCategory"
     private const val DEFAULT_CATEGORY_ORDER = 200
-    private const val WIDGET_ROW_PREFIX = "realos_widgets_"
+    private const val WIDGET_ROW_PREFIX =
+        io.github.ra1nify.realos.launcher.LauncherCategoryContract.WIDGET_ROW_PREFIX
     private const val WIDGET_CELL_TAG = "realos_widget_cell"
 
     private data class CategoryAliases(
@@ -66,6 +67,51 @@ object LauncherCategoryModeHook {
 
     @Volatile
     private var groupSpans: Map<String, Pair<Int, Int>> = emptyMap()
+
+    @Volatile
+    private var layoutOrder: List<String> = emptyList()
+
+    @Volatile
+    private var layoutPositions: Map<String, LauncherCategory2DLayoutEngine.GridPos> = emptyMap()
+
+    private val scaleToFitMethodCache =
+        java.util.concurrent.ConcurrentHashMap<Class<*>, java.util.Optional<java.lang.reflect.Method>>()
+
+    private val clearMethodCache =
+        java.util.concurrent.ConcurrentHashMap<Class<*>, java.util.Optional<java.lang.reflect.Method>>()
+
+    private val notifyDataSetChangedCache =
+        java.util.concurrent.ConcurrentHashMap<Class<*>, java.util.Optional<java.lang.reflect.Method>>()
+
+    private val appWidgetHostFieldCache =
+        java.util.concurrent.ConcurrentHashMap<Class<*>, java.util.Optional<java.lang.reflect.Field>>()
+
+    /** Live AppWidgetHostView instances owned by combination mode; scoped so desktop widgets stay untouched. */
+    private val managedWidgetHostViews = Collections.synchronizedSet(
+        Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+    )
+
+    @Volatile
+    private var activeHandles: CategoryModeHandles? = null
+
+    @Volatile
+    private var activeModule: XposedModule? = null
+
+    @Volatile
+    private var secondaryExecutor: java.util.concurrent.ExecutorService? = null
+
+    @Volatile
+    private var categoryRefillObserved = false
+
+    private val prewarmScheduled = AtomicBoolean(false)
+
+    private val prewarmAttemptedKeys = Collections.synchronizedSet(HashSet<String>())
+
+    @Volatile
+    private var unifiedCategoryDragActive = false
+
+    @Volatile
+    private var lastCategoryRecyclerRef: java.lang.ref.WeakReference<ViewGroup>? = null
 
     @Volatile
     private var titleEpoch: Long = 0L
@@ -117,16 +163,13 @@ object LauncherCategoryModeHook {
     @Volatile
     private var widgetAppsListRef: java.lang.ref.WeakReference<Any>? = null
 
-    /** Set once the host span-size lookup is hooked, so the widget rows can span the full width. */
-    @Volatile
-    private var spanHookInstalled = false
-
     /** Saved original paddings of recycled category itemViews modified for widget rows. */
     private val savedItemPaddings = Collections.synchronizedMap(java.util.WeakHashMap<ViewGroup, IntArray>())
 
-    /** Intercepts long-press without disturbing short widget taps or RecyclerView vertical scroll. */
+    /** Intercepts short tap (expand secondary page) and long press (pure drag move) without disturbing RecyclerView vertical scroll. */
     private class WidgetDragWrapper(
         context: android.content.Context,
+        private val onTap: (WidgetDragWrapper) -> Unit,
         private val onLongPress: (WidgetDragWrapper, Float, Float) -> Boolean,
     ) : android.widget.FrameLayout(context) {
 
@@ -139,6 +182,7 @@ object LauncherCategoryModeHook {
         private var lastRawY = 0f
         private var pendingLongPress: Runnable? = null
         private var dragIntercepted = false
+        private var tapCandidate = false
 
         private fun cancelPending() {
             pendingLongPress?.let(::removeCallbacks)
@@ -151,14 +195,17 @@ object LauncherCategoryModeHook {
             lastRawX = ev.rawX
             lastRawY = ev.rawY
             dragIntercepted = false
+            tapCandidate = true
             cancelPending()
             val trigger = Runnable {
                 pendingLongPress = null
                 if (!isAttachedToWindow) return@Runnable
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                tapCandidate = false
                 if (onLongPress(this, lastRawX, lastRawY)) {
                     dragIntercepted = true
-                    parent?.requestDisallowInterceptTouchEvent(true)
+                    if (!unifiedCategoryDragActive) {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
                 }
             }
             pendingLongPress = trigger
@@ -168,58 +215,53 @@ object LauncherCategoryModeHook {
         private fun checkMoveCancel(ev: android.view.MotionEvent) {
             lastRawX = ev.rawX
             lastRawY = ev.rawY
-            if (pendingLongPress == null) return
             val dx = ev.x - downX
             val dy = ev.y - downY
             if (dx * dx + dy * dy > touchSlop * touchSlop) {
+                tapCandidate = false
                 cancelPending()
             }
         }
 
-        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
-            when (ev.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> scheduleLongPress(ev)
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    if (dragIntercepted) {
-                        LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
-                        return true
-                    }
-                    checkMoveCancel(ev)
-                }
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> {
-                    cancelPending()
-                    val intercepted = dragIntercepted
-                    dragIntercepted = false
-                    if (intercepted) {
-                        LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
-                        return true
-                    }
-                }
-            }
-            return dragIntercepted
-        }
+        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean = true
 
         override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    if (pendingLongPress == null && !dragIntercepted) scheduleLongPress(ev)
+                    scheduleLongPress(ev)
                     return true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     if (dragIntercepted) {
-                        LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
+                        if (!unifiedCategoryDragActive) {
+                            LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
+                        }
                         return true
                     }
                     checkMoveCancel(ev)
-                    return false
+                    return true
                 }
-                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_UP -> {
+                    cancelPending()
+                    val intercepted = dragIntercepted
+                    val shouldTap = tapCandidate && !intercepted
+                    dragIntercepted = false
+                    tapCandidate = false
+                    if (intercepted) {
+                        if (!unifiedCategoryDragActive) {
+                            LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
+                        }
+                    } else if (shouldTap) {
+                        onTap(this)
+                    }
+                    return true
+                }
                 android.view.MotionEvent.ACTION_CANCEL -> {
                     cancelPending()
                     val intercepted = dragIntercepted
                     dragIntercepted = false
-                    if (intercepted) {
+                    tapCandidate = false
+                    if (intercepted && !unifiedCategoryDragActive) {
                         LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
                     }
                     return true
@@ -230,14 +272,11 @@ object LauncherCategoryModeHook {
 
         override fun onDetachedFromWindow() {
             cancelPending()
-            if (dragIntercepted) {
-                dragIntercepted = false
-                LauncherCategoryDragController.onTouch(
-                    lastRawX,
-                    lastRawY,
-                    android.view.MotionEvent.ACTION_CANCEL,
-                )
-            }
+            tapCandidate = false
+            // Never cancel an active drag synchronously from onDetachedFromWindow: RecyclerView
+            // detaches recycled rows during DecorView.onLayout, and removing overlayRoot there
+            // crashes FrameLayout.layoutChildren. Active drags are driven by OnItemTouchListener.
+            dragIntercepted = false
             super.onDetachedFromWindow()
         }
     }
@@ -273,20 +312,21 @@ object LauncherCategoryModeHook {
 
         installed = true
         runtimeFailureLogged.set(false)
+        categoryRefillObserved = false
+        prewarmScheduled.set(false)
+        prewarmAttemptedKeys.clear()
         appContext = app
+        activeModule = module
         hostVersionCode = runCatching {
             app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
         }.getOrDefault(0L)
+        activeHandles = category
         loadPersistedWidgetIds(app)
         loadSnapshot()
         installRenameHook(module, category, app)
         installRecentInstallHook(module, category)
         val metadataReady = installMetadataHooks(module, category)
         if (metadataReady) {
-            LauncherCategoryPageHook.install(module, category)
-            LauncherCategoryMenuHook.install(module, category)
-            LauncherCategoryEditHook.install(module, category)
-            LauncherWidgetCatalogHook.install(module, category, app)
             val aliases = resolveCategoryAliases(category)
             otherCategoryAlias = aliases?.other
             protectedCategoryAliases = aliases?.protectedAliases.orEmpty()
@@ -295,21 +335,149 @@ object LauncherCategoryModeHook {
             } else {
                 module.log(Log.WARN, TAG, "fail closed: category alias symbols unavailable")
             }
+            // Stage 1: install core data, 2D layout, and widget rendering hooks first.
             installCategoryRefreshHook(module, category, aliases)
-            installStockDragHooks(module, category)
             installWidgetRowBindHook(module, category)
+            installCustomWidgetLayoutHooks(module, category)
+            installCategoryGridSpanHook(module, category)
             LauncherCategoryCardLayoutHelper.install(module, category)
+            LauncherCategory2DGridController.install(module, category)
             installCategoryTitleSyncHooks(module, category)
             installResumeRefreshHook(module, category)
+            installLifecycleHooks(module, category)
+            LauncherWidgetCatalogHook.install(module, category, app)
+
+            schedulePostInstallRefreshIfNeeded(category)
+            scheduleWidgetPrewarm(app)
+
+            // Stage 2: install edit menus, add-group/widget entry, and drag hooks asynchronously.
+            scheduleSecondaryHooks(module, category)
         } else {
             module.log(Log.WARN, TAG, "fail closed: category metadata hooks unavailable")
         }
 
         module.log(
             Log.INFO, TAG,
-            "Combination mode installed: recentInstall=$recentInstallEnabled, " +
+            "Combination mode core installed: recentInstall=$recentInstallEnabled, " +
                 "groups=${groupNames.size}, members=${memberGroups.size}, widgets=$widgetCount"
         )
+    }
+
+    private fun scheduleSecondaryHooks(module: XposedModule, category: CategoryModeHandles) {
+        val executor = secondaryExecutor?.takeIf { !it.isShutdown }
+            ?: java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "realOS-launcher-category-stage2").apply { isDaemon = true }
+            }.also { secondaryExecutor = it }
+        executor.execute {
+            if (!installed) return@execute
+            runCatching {
+                LauncherCategoryPageHook.install(module, category)
+                LauncherCategoryMenuHook.install(module, category)
+                LauncherCategoryEditHook.install(module, category)
+                installStockDragHooks(module, category)
+                installUnifiedTouchDragHooks(module, category)
+                module.log(Log.INFO, TAG, "Combination mode secondary hooks installed")
+            }.onFailure {
+                module.log(Log.WARN, TAG, "Combination mode secondary hook install failed", it)
+            }
+        }
+    }
+
+    private fun schedulePostInstallRefreshIfNeeded(handles: CategoryModeHandles) {
+        val app = appContext ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (!installed || categoryRefillObserved) return@post
+            val launcher = getLauncher(app) as? android.app.Activity ?: return@post
+            if (launcher.isFinishing || launcher.isDestroyed) return@post
+            val appsView = runCatching { handles.appsViewMethod?.invoke(launcher) }.getOrNull() ?: return@post
+            val appsList = runCatching {
+                handles.categoryProviderAppsForCategoryMethod?.invoke(appsView)
+            }.getOrNull() ?: return@post
+            val items = runCatching { handles.categoryItemsField?.get(appsList) as? List<*> }.getOrNull()
+            if (!items.isNullOrEmpty()) {
+                moduleLogInfo("Post-install category reload triggered (${items.size} items)")
+                triggerCategoryReload(launcher, handles)
+            }
+        }
+    }
+
+    private fun moduleLogInfo(message: String) {
+        activeModule?.log(Log.INFO, TAG, message) ?: Log.i(TAG, message)
+    }
+
+    internal fun onWidgetCatalogReady(app: Application) {
+        if (!installed) return
+        scheduleWidgetPrewarm(app)
+    }
+
+    private fun scheduleWidgetPrewarm(app: Application) {
+        if (!installed || widgetKeys.isEmpty()) return
+        val hasPending = widgetKeys.any { key ->
+            !key.startsWith("card:") &&
+                key !in prewarmAttemptedKeys &&
+                liveWidgetBindings[WIDGET_ROW_PREFIX + key] == null &&
+                !bindBlockedProviders.containsKey(WIDGET_ROW_PREFIX + key)
+        }
+        if (!hasPending) return
+        if (!prewarmScheduled.compareAndSet(false, true)) return
+
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.os.Looper.myQueue().addIdleHandler {
+                val handles = activeHandles
+                val module = activeModule
+                if (!installed || handles == null || module == null) {
+                    prewarmScheduled.set(false)
+                    return@addIdleHandler false
+                }
+                val launcher = getLauncher(app) as? android.app.Activity
+                if (launcher == null || launcher.isFinishing || launcher.isDestroyed) {
+                    prewarmScheduled.set(false)
+                    return@addIdleHandler false
+                }
+                val nextKey = widgetKeys.firstOrNull { key ->
+                    !key.startsWith("card:") &&
+                        key !in prewarmAttemptedKeys &&
+                        liveWidgetBindings[WIDGET_ROW_PREFIX + key] == null &&
+                        !bindBlockedProviders.containsKey(WIDGET_ROW_PREFIX + key)
+                }
+                if (nextKey == null) {
+                    prewarmScheduled.set(false)
+                    return@addIdleHandler false
+                }
+                prewarmAttemptedKeys.add(nextKey)
+                val typeId = WIDGET_ROW_PREFIX + nextKey
+                val provider = ComponentName.unflattenFromString(nextKey)
+                if (provider != null) {
+                    runCatching {
+                        val binding = bindLiveWidgetForProvider(
+                            typeId = typeId,
+                            context = launcher,
+                            provider = provider,
+                            widgetItem = widgetRowObjects[typeId],
+                            presetInfo = null,
+                            handles = handles,
+                            module = module,
+                        )
+                        if (binding != null) {
+                            liveWidgetBindings[typeId] = binding
+                            module.log(Log.INFO, TAG, "Prewarmed live widget: $provider")
+                        }
+                    }.onFailure {
+                        logRuntimeFailureOnce(module, "widget prewarm failed for $provider", it)
+                    }
+                }
+                val morePending = widgetKeys.any { key ->
+                    !key.startsWith("card:") &&
+                        key !in prewarmAttemptedKeys &&
+                        liveWidgetBindings[WIDGET_ROW_PREFIX + key] == null &&
+                        !bindBlockedProviders.containsKey(WIDGET_ROW_PREFIX + key)
+                }
+                if (!morePending) {
+                    prewarmScheduled.set(false)
+                }
+                morePending
+            }
+        }
     }
 
     fun reset() {
@@ -324,6 +492,22 @@ object LauncherCategoryModeHook {
         hiddenGroups = emptySet()
         groupTitleOverrides = emptyMap()
         groupSpans = emptyMap()
+        layoutOrder = emptyList()
+        layoutPositions = emptyMap()
+        scaleToFitMethodCache.clear()
+        clearMethodCache.clear()
+        notifyDataSetChangedCache.clear()
+        appWidgetHostFieldCache.clear()
+        managedWidgetHostViews.clear()
+        activeHandles = null
+        activeModule = null
+        secondaryExecutor?.shutdownNow()
+        secondaryExecutor = null
+        categoryRefillObserved = false
+        prewarmScheduled.set(false)
+        prewarmAttemptedKeys.clear()
+        unifiedCategoryDragActive = false
+        lastCategoryRecyclerRef = null
         titleEpoch = 0L
         boundCategoryEpochs.clear()
         bypassTitleOverride.remove()
@@ -333,6 +517,7 @@ object LauncherCategoryModeHook {
         pendingConfigOverride = null
         pendingOverrideUntilMs = 0L
         LauncherCategoryDragController.reset()
+        LauncherWidgetExpandController.reset()
         liveWidgetBindings.values.forEach { binding ->
             (binding.hostView.parent as? ViewGroup)?.removeView(binding.hostView)
         }
@@ -345,8 +530,8 @@ object LauncherCategoryModeHook {
         lastKnownHost = null
         widgetRowObjects.clear()
         widgetAppsListRef = null
-        spanHookInstalled = false
         LauncherCategoryCardLayoutHelper.reset()
+        LauncherCategory2DGridController.reset()
         LauncherCategoryPageHook.reset()
         LauncherCategoryMenuHook.reset()
         LauncherCategoryEditHook.reset()
@@ -373,10 +558,20 @@ object LauncherCategoryModeHook {
         val prevGroupNames = groupNames
         val prevOverrides = groupTitleOverrides
         val prevGroupSpans = groupSpans
+        val prevLayoutOrder = layoutOrder
+        val prevLayoutPositions = layoutPositions
         widgetKeys = config.widgets
         widgetSpans = config.widgetSpans
         hiddenGroups = config.hiddenGroups
         groupTitleOverrides = config.groupTitleOverrides
+        layoutOrder = config.layoutOrder
+        layoutPositions = buildMap {
+            config.layoutPositions.forEach { (id, raw) ->
+                LauncherCategoryConfig.parseGridPosition(raw)?.let { (col, row) ->
+                    put(id, LauncherCategory2DLayoutEngine.GridPos(col, row))
+                }
+            }
+        }
         val enabledGroups = config.groups
             .filter { it.enabled }
             .sortedBy { it.order }
@@ -401,7 +596,9 @@ object LauncherCategoryModeHook {
         }
         if (groupNames != prevGroupNames ||
             groupTitleOverrides != prevOverrides ||
-            groupSpans != prevGroupSpans
+            groupSpans != prevGroupSpans ||
+            layoutOrder != prevLayoutOrder ||
+            layoutPositions != prevLayoutPositions
         ) {
             titleEpoch++
         }
@@ -587,6 +784,7 @@ object LauncherCategoryModeHook {
         }
         runCatching {
             module.hook(refill).intercept { chain ->
+                categoryRefillObserved = true
                 val previousWidgets = widgetCount
                 runCatching { loadSnapshot() }
                     .onFailure { logRuntimeFailureOnce(module, "category config reload failed", it) }
@@ -729,7 +927,11 @@ object LauncherCategoryModeHook {
                 module.hook(onMove).intercept { chain ->
                     val fromHolder = chain.args.getOrNull(0)
                     val targetHolder = chain.args.getOrNull(1)
-                    if (isWidgetHolder(fromHolder) || isWidgetHolder(targetHolder)) {
+                    if (LauncherCategory2DGridController.ready ||
+                        layoutOrder.isNotEmpty() ||
+                        isWidgetHolder(fromHolder) ||
+                        isWidgetHolder(targetHolder)
+                    ) {
                         false
                     } else {
                         chain.proceed()
@@ -744,14 +946,30 @@ object LauncherCategoryModeHook {
             runCatching {
                 module.hook(saveOrder).intercept { chain ->
                     val list = chain.args.getOrNull(0) as? ArrayList<*>
-                    if (list == null || list.none { isWidgetRow(it, handles) }) {
+                    if (list == null) {
                         chain.proceed()
                     } else {
-                        val filtered = ArrayList<Any?>(list.size)
-                        list.forEach { entry ->
-                            if (!isWidgetRow(entry, handles)) filtered.add(entry)
+                        val hasModuleEntry = list.any { entry ->
+                            isWidgetRow(entry, handles) ||
+                                isCustomGroup(
+                                    runCatching { handles.categoryItemTypeField?.get(entry) as? String }
+                                        .getOrNull(),
+                                )
                         }
-                        chain.proceed(arrayOf<Any?>(filtered))
+                        if (!hasModuleEntry) {
+                            chain.proceed()
+                        } else {
+                            val filtered = ArrayList<Any?>(list.size)
+                            list.forEach { entry ->
+                                val typeId = runCatching {
+                                    handles.categoryItemTypeField?.get(entry) as? String
+                                }.getOrNull()
+                                if (!isWidgetRow(entry, handles) && !isCustomGroup(typeId)) {
+                                    filtered.add(entry)
+                                }
+                            }
+                            chain.proceed(arrayOf<Any?>(filtered))
+                        }
                     }
                 }
                 module.log(Log.INFO, TAG, "Installed stock category order filter")
@@ -786,7 +1004,7 @@ object LauncherCategoryModeHook {
                 ) {
                     null
                 } else {
-                    ensureWidgetSpanHook(module, chain.thisObject, handles)
+                    ensureCategoryColumnsInitialized(chain.thisObject, handles)
                     if (holder != null) {
                         holderItemView(holder)?.let { restoreCategoryRow(it) }
                     }
@@ -840,111 +1058,127 @@ object LauncherCategoryModeHook {
     }
 
     /**
-     * Spans widget rows across the full grid width. The hook attaches lazily on the first widget
-     * bind, reading the span lookup instance from the adapter's GridLayoutManager.
+     * Hooks `AllAppsGridAdapter$GridSpanSizer#getSpanSize(int)` upfront at install time so widget
+     * rows and custom 1x1..4x4 groups span across columns without mutating hooks during `onBind`.
      */
-    private fun ensureWidgetSpanHook(
+    private fun installCategoryGridSpanHook(
         module: XposedModule,
+        handles: CategoryModeHandles,
+    ) {
+        val getSpanSize = handles.gridSpanSizerGetSpanSizeMethod
+        val sizerAdapterField = handles.gridSpanSizerAdapterField
+        val adapterAppsField = handles.gridAdapterAppsField
+        val isCategoryPageField = handles.categoryPageField
+        val getLayoutManager = handles.categoryGetLayoutManagerMethod
+        val spanCountMethod = handles.categorySpanCountMethod
+        val itemsField = handles.categoryItemsField
+        val viewTypeField = handles.categoryItemViewTypeField
+        val typeField = handles.categoryItemTypeField
+        if (getSpanSize == null || sizerAdapterField == null || adapterAppsField == null ||
+            isCategoryPageField == null || getLayoutManager == null || spanCountMethod == null ||
+            itemsField == null || viewTypeField == null || typeField == null
+        ) {
+            module.log(Log.WARN, TAG, "fail closed: upfront category GridSpanSizer symbols unavailable")
+            return
+        }
+        runCatching {
+            module.hook(getSpanSize).intercept { chain ->
+                val adapter = runCatching { sizerAdapterField.get(chain.thisObject) }.getOrNull()
+                    ?: return@intercept chain.proceed()
+                val appsList = runCatching { adapterAppsField.get(adapter) }.getOrNull()
+                    ?: return@intercept chain.proceed()
+                if (runCatching { isCategoryPageField.getBoolean(appsList) }.getOrDefault(false) != true) {
+                    return@intercept chain.proceed()
+                }
+                val position = chain.args.getOrNull(0) as? Int ?: return@intercept chain.proceed()
+                @Suppress("UNCHECKED_CAST")
+                val items = runCatching { itemsField.get(appsList) as? List<Any?> }.getOrNull()
+                    ?: return@intercept chain.proceed()
+                val item = items.getOrNull(position) ?: return@intercept chain.proceed()
+                val viewType = runCatching { viewTypeField.getInt(item) }.getOrNull()
+                    ?: return@intercept chain.proceed()
+                val typeId = runCatching { typeField.get(item) as? String }.getOrNull()
+                val manager = runCatching { getLayoutManager.invoke(adapter) }.getOrNull()
+                    ?: return@intercept chain.proceed()
+                val spanCount = runCatching { spanCountMethod.invoke(manager) as? Int }.getOrNull()
+                if (spanCount == null || spanCount <= 0) return@intercept chain.proceed()
+                if (LauncherCategoryCardLayoutHelper.hostColumns(manager) == null) {
+                    LauncherCategoryCardLayoutHelper.recordHostColumns(manager, spanCount)
+                }
+                val hostCols = LauncherCategoryCardLayoutHelper.hostColumns(manager) ?: spanCount
+
+                when {
+                    viewType == 1 && typeId != null && typeId.startsWith(WIDGET_ROW_PREFIX) -> {
+                        val itemSpanX = effectiveWidgetSpan(typeId, widgetRowObjects[typeId], handles).first
+                        if (spanCount == 4) {
+                            itemSpanX.coerceIn(1, spanCount)
+                        } else if (itemSpanX <= 2) {
+                            (spanCount / 2).coerceAtLeast(1)
+                        } else {
+                            spanCount
+                        }
+                    }
+                    viewType == 1 && typeId != null -> {
+                        val hasCustomSpan = groupSpans[typeId] != null
+                        when {
+                            LauncherCategoryCardLayoutHelper.ready &&
+                                ((spanCount == 4 && hostCols == 2) || hasCustomSpan) -> {
+                                groupSpan(typeId).first.coerceIn(1, spanCount)
+                            }
+                            spanCount == 4 && hostCols == 2 -> 2
+                            else -> chain.proceed()
+                        }
+                    }
+                    spanCount == 4 && hostCols == 2 -> {
+                        when (viewType) {
+                            1 -> 2
+                            32 -> {
+                                val raw = chain.proceed() as? Int ?: 2
+                                (raw * 2).coerceIn(2, spanCount)
+                            }
+                            else -> chain.proceed()
+                        }
+                    }
+                    else -> chain.proceed()
+                }
+            }
+            module.log(Log.INFO, TAG, "Installed upfront combination item row span")
+        }.onFailure {
+            module.log(Log.WARN, TAG, "fail closed: upfront category span install failed", it)
+        }
+    }
+
+    private fun ensureCategoryColumnsInitialized(
         provider: Any,
         handles: CategoryModeHandles,
     ) {
-        if (spanHookInstalled) return
         val appsListAdapterField = handles.categoryAppsListAdapterField ?: return
         val getLayoutManager = handles.categoryGetLayoutManagerMethod ?: return
-        val spanLookupField = handles.categorySpanLookupField ?: return
         val spanCountMethod = handles.categorySpanCountMethod ?: return
-        synchronized(this) {
-            if (spanHookInstalled) return
-            val container = runCatching { handles.categoryProviderAppsField!!.get(provider) }
-                .getOrNull() ?: return
-            val appsList = runCatching {
-                handles.categoryProviderAppsForCategoryMethod!!.invoke(container)
-            }.getOrNull() ?: return
-            val adapter = runCatching { appsListAdapterField.get(appsList) }.getOrNull() ?: return
-            val layoutManager = runCatching { getLayoutManager.invoke(adapter) }.getOrNull() ?: return
-            val lookup = runCatching { spanLookupField.get(layoutManager) }.getOrNull() ?: return
-            val getSpanSize = runCatching {
-                lookup.javaClass.declaredMethods.firstOrNull { method ->
-                    method.name == "getSpanSize" &&
-                        method.parameterCount == 1 &&
-                        method.parameterTypes[0] == Integer.TYPE &&
-                        method.returnType == Integer.TYPE
-                }?.apply { isAccessible = true }
-            }.getOrNull() ?: return
-            val appsListRef = java.lang.ref.WeakReference(appsList)
-            val layoutManagerRef = java.lang.ref.WeakReference(layoutManager)
-            val initialSpanCount = runCatching { spanCountMethod.invoke(layoutManager) as? Int }.getOrNull()
-            if (initialSpanCount != null && initialSpanCount > 0 &&
-                LauncherCategoryCardLayoutHelper.hostColumns(layoutManager) == null
-            ) {
-                LauncherCategoryCardLayoutHelper.recordHostColumns(layoutManager, initialSpanCount)
-                if (initialSpanCount == 2 && LauncherCategoryCardLayoutHelper.ready) {
-                    runCatching {
-                        handles.gridLayoutSetSpanCountMethod?.invoke(layoutManager, 4)
-                    }
-                    LauncherCategoryCardLayoutHelper.invalidateSpanCache(layoutManager, handles)
+        val container = runCatching { handles.categoryProviderAppsField?.get(provider) }
+            .getOrNull() ?: return
+        val appsList = runCatching {
+            handles.categoryProviderAppsForCategoryMethod?.invoke(container)
+        }.getOrNull() ?: return
+        val adapter = runCatching { appsListAdapterField.get(appsList) }.getOrNull() ?: return
+        val layoutManager = runCatching { getLayoutManager.invoke(adapter) }.getOrNull() ?: return
+        val recyclerView = runCatching {
+            handles.categoryAdapterRecyclerViewField?.get(adapter) as? ViewGroup
+        }.getOrNull()
+        if (recyclerView != null) {
+            lastCategoryRecyclerRef = java.lang.ref.WeakReference(recyclerView)
+            LauncherCategory2DGridController.registerRecyclerView(recyclerView, adapter, handles)
+        }
+        val initialSpanCount = runCatching { spanCountMethod.invoke(layoutManager) as? Int }.getOrNull()
+        if (initialSpanCount != null && initialSpanCount > 0 &&
+            LauncherCategoryCardLayoutHelper.hostColumns(layoutManager) == null
+        ) {
+            LauncherCategoryCardLayoutHelper.recordHostColumns(layoutManager, initialSpanCount)
+            if (initialSpanCount == 2 && LauncherCategoryCardLayoutHelper.ready) {
+                runCatching {
+                    handles.gridLayoutSetSpanCountMethod?.invoke(layoutManager, 4)
                 }
-            }
-            runCatching {
-                module.hook(getSpanSize).intercept { chain ->
-                    // Only the lookup instance this hook was installed for answers.
-                    if (chain.thisObject !== lookup) return@intercept chain.proceed()
-                    val position = chain.args.getOrNull(0) as? Int
-                        ?: return@intercept chain.proceed()
-                    val item = categoryItemAt(position, handles, appsListRef)
-                        ?: return@intercept chain.proceed()
-                    val viewType = handles.categoryItemViewTypeField?.getInt(item)
-                        ?: return@intercept chain.proceed()
-                    val typeId = handles.categoryItemTypeField?.get(item) as? String
-                    // Read the span count per call: it changes with rotation and layout profile.
-                    val manager = layoutManagerRef.get()
-                    val spanCount = manager?.let {
-                        runCatching { spanCountMethod.invoke(it) as? Int }.getOrNull()
-                    }
-                    if (spanCount == null || spanCount <= 0) return@intercept chain.proceed()
-                    val hostCols = LauncherCategoryCardLayoutHelper.hostColumns(manager) ?: spanCount
-
-                    when {
-                        viewType == 1 && typeId != null && typeId.startsWith(WIDGET_ROW_PREFIX) -> {
-                            val itemSpanX = effectiveWidgetSpan(typeId, widgetRowObjects[typeId], handles).first
-                            if (itemSpanX in 1..2) {
-                                (spanCount / 2).coerceAtLeast(1)
-                            } else {
-                                spanCount
-                            }
-                        }
-                        viewType == 1 && typeId != null -> {
-                            val hasCustomSpan = groupSpans[typeId] != null
-                            when {
-                                LauncherCategoryCardLayoutHelper.ready &&
-                                    ((spanCount == 4 && hostCols == 2) || hasCustomSpan) -> {
-                                    groupSpan(typeId).first.coerceIn(1, spanCount)
-                                }
-                                spanCount == 4 && hostCols == 2 -> 2
-                                else -> chain.proceed()
-                            }
-                        }
-                        spanCount == 4 && hostCols == 2 -> {
-                            when (viewType) {
-                                1 -> 2
-                                32 -> {
-                                    val raw = chain.proceed() as? Int ?: 2
-                                    (raw * 2).coerceIn(2, spanCount)
-                                }
-                                else -> chain.proceed()
-                            }
-                        }
-                        else -> chain.proceed()
-                    }
-                }
-                spanHookInstalled = true
                 LauncherCategoryCardLayoutHelper.invalidateSpanCache(layoutManager, handles)
-                (handles.categoryAdapterRecyclerViewField?.get(adapter) as? View)?.let { rv ->
-                    rv.post { rv.requestLayout() }
-                }
-                module.log(Log.INFO, TAG, "Installed combination item row span")
-            }.onFailure {
-                module.log(Log.WARN, TAG, "fail closed: widget span install failed", it)
             }
         }
     }
@@ -978,8 +1212,7 @@ object LauncherCategoryModeHook {
         }
         val rawSpanX = (handles.widgetCatalogWidgetSpanXField?.getInt(widget) ?: 4).coerceIn(1, 4)
         val rawSpanY = (handles.widgetCatalogWidgetSpanYField?.getInt(widget) ?: 1).coerceIn(1, 4)
-        val effX = if (rawSpanX <= 2) 2 else 4
-        return effX to rawSpanY
+        return rawSpanX to rawSpanY
     }
 
     private fun installResumeRefreshHook(module: XposedModule, handles: CategoryModeHandles) {
@@ -991,7 +1224,12 @@ object LauncherCategoryModeHook {
             module.hook(onResume).intercept { chain ->
                 val result = chain.proceed()
                 runCatching {
-                    if (!loadSnapshot()) return@runCatching
+                    if (!loadSnapshot()) {
+                        if (widgetKeys.isNotEmpty()) {
+                            appContext?.let(::scheduleWidgetPrewarm)
+                        }
+                        return@runCatching
+                    }
                     (chain.thisObject as? android.app.Activity)?.let { activity ->
                         invalidateCategorySpanCache(activity, handles)
                     }
@@ -1024,6 +1262,51 @@ object LauncherCategoryModeHook {
         }
     }
 
+    private fun installLifecycleHooks(module: XposedModule, handles: CategoryModeHandles) {
+        handles.launcherPauseMethod?.let { onPause ->
+            runCatching {
+                module.hook(onPause).intercept { chain ->
+                    unifiedCategoryDragActive = false
+                    LauncherCategoryDragController.cancelActiveDrag()
+                    LauncherCategoryDragController.dismissOpenMenu()
+                    LauncherCategoryLayoutPanel.dismiss()
+                    chain.proceed()
+                }
+                module.log(Log.INFO, TAG, "Installed launcher onPause overlay cleanup")
+            }.onFailure {
+                module.log(Log.WARN, TAG, "fail closed: launcher onPause hook failed", it)
+            }
+        }
+        handles.launcherStopMethod?.let { onStop ->
+            runCatching {
+                module.hook(onStop).intercept { chain ->
+                    LauncherWidgetExpandController.dismissImmediate()
+                    chain.proceed()
+                }
+                module.log(Log.INFO, TAG, "Installed launcher onStop widget overlay cleanup")
+            }.onFailure {
+                module.log(Log.WARN, TAG, "fail closed: launcher onStop hook failed", it)
+            }
+        }
+        handles.launcherBackPressedMethod?.let { onBackPressed ->
+            runCatching {
+                module.hook(onBackPressed).intercept { chain ->
+                    if (LauncherCategoryDragController.cancelActiveDrag()) {
+                        unifiedCategoryDragActive = false
+                        return@intercept null
+                    }
+                    if (LauncherWidgetExpandController.close(animate = true)) {
+                        return@intercept null
+                    }
+                    chain.proceed()
+                }
+                module.log(Log.INFO, TAG, "Installed launcher onBackPressed widget overlay intercept")
+            }.onFailure {
+                module.log(Log.WARN, TAG, "fail closed: launcher onBackPressed hook failed", it)
+            }
+        }
+    }
+
     private fun bindWidgetRow(
         provider: Any,
         holder: Any,
@@ -1047,7 +1330,7 @@ object LauncherCategoryModeHook {
         val cachedLive = liveWidgetBindings[typeId]
         if (cachedLive != null) {
             restoreCategoryRow(itemView)
-            ensureWidgetSpanHook(module, provider, handles)
+            ensureCategoryColumnsInitialized(provider, handles)
             val attached = runCatching {
                 attachLiveWidgetView(itemView, cachedLive, handles)
             }.onFailure {
@@ -1063,7 +1346,7 @@ object LauncherCategoryModeHook {
         // A recycled row may still carry the cell from the previous bind; clear it before
         // installing a new one so rows never accumulate duplicate widget cells.
         restoreCategoryRow(itemView)
-        ensureWidgetSpanHook(module, provider, handles)
+        ensureCategoryColumnsInitialized(provider, handles)
         if (widget is StaticWidgetPreview) {
             return bindStaticWidgetRow(itemView, typeId, widget, handles, module)
         }
@@ -1133,9 +1416,22 @@ object LauncherCategoryModeHook {
         runCatching {
             prepareWidgetItemView(itemView)
             ensureRecyclerBottomClearance(itemView)
-            val wrapper = WidgetDragWrapper(itemView.context) { dragView, rawX, rawY ->
-                startCombinationDrag(itemView, dragView, typeId, removable = true, rawX, rawY, handles)
-            }.apply {
+            val wrapper = WidgetDragWrapper(
+                context = itemView.context,
+                onTap = { tapWrapper ->
+                    openWidgetExpandOverlay(
+                        itemView = itemView,
+                        wrapper = tapWrapper,
+                        contentView = cell,
+                        typeId = typeId,
+                        isLiveHostView = false,
+                        handles = handles,
+                    )
+                },
+                onLongPress = { dragView, rawX, rawY ->
+                    startCombinationDrag(itemView, dragView, typeId, removable = true, rawX, rawY, handles)
+                },
+            ).apply {
                 tag = WIDGET_CELL_TAG
                 addView(
                     cell,
@@ -1221,62 +1517,91 @@ object LauncherCategoryModeHook {
         handles: CategoryModeHandles,
     ) {
         val hostView = binding.hostView
-        (hostView.parent as? ViewGroup)?.removeView(hostView)
-        hostView.tag = null
+        managedWidgetHostViews.add(hostView)
+        val expandedNow = LauncherWidgetExpandController.activeTypeId() == binding.typeId
+        if (!expandedNow) {
+            (hostView.parent as? ViewGroup)?.removeView(hostView)
+            hostView.tag = null
+            resetHostWidgetScale(hostView)
+        }
         val context = itemView.context
         val density = context.resources.displayMetrics.density
-        val verticalPadding = (6 * density).toInt()
+        val catPad = (handles.categoryDimenFolderPaddingMethod?.invoke(null, context.resources) as? Int)
+            ?: (8 * density).toInt()
+        val horizontalPadding = if (LauncherCategory2DGridController.ready) catPad / 2 else (4 * density).toInt()
+        val verticalPadding = if (LauncherCategory2DGridController.ready) 0 else (6 * density).toInt()
         prepareWidgetItemView(itemView)
         ensureRecyclerBottomClearance(itemView)
-        val container = WidgetDragWrapper(context) { dragView, rawX, rawY ->
-            startCombinationDrag(itemView, dragView, binding.typeId, removable = true, rawX, rawY, handles)
-        }.apply {
+        val container = WidgetDragWrapper(
+            context = context,
+            onTap = { tapWrapper ->
+                openWidgetExpandOverlay(
+                    itemView = itemView,
+                    wrapper = tapWrapper,
+                    contentView = hostView,
+                    typeId = binding.typeId,
+                    isLiveHostView = true,
+                    handles = handles,
+                )
+            },
+            onLongPress = { dragView, rawX, rawY ->
+                startCombinationDrag(itemView, dragView, binding.typeId, removable = true, rawX, rawY, handles)
+            },
+        ).apply {
             tag = WIDGET_CELL_TAG
             clipChildren = false
             clipToPadding = false
-            // Keep horizontal padding at 0: apps_list_view_work already insets rows to match the
-            // category cards, and CustomLauncherAppWidgetHostView adds its own default widget inset.
-            setPadding(0, verticalPadding, 0, verticalPadding)
-            addView(
-                hostView,
-                android.widget.FrameLayout.LayoutParams(
-                    binding.widthPx,
-                    binding.heightPx,
-                    android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL,
-                ),
-            )
+            setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+            if (!expandedNow) {
+                addView(
+                    hostView,
+                    android.widget.FrameLayout.LayoutParams(
+                        binding.widthPx,
+                        binding.heightPx,
+                        android.view.Gravity.CENTER,
+                    ),
+                )
+            }
+        }
+        val containerHeight = if (LauncherCategory2DGridController.ready) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            ViewGroup.LayoutParams.WRAP_CONTENT
         }
         itemView.addView(
             container,
             ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                containerHeight,
             ),
         )
         for (index in 0 until itemView.childCount) {
             val child = itemView.getChildAt(index)
             if (child !== container) child.visibility = View.GONE
         }
-        itemView.post {
-            if (container.parent !== itemView || hostView.parent !== container) return@post
-            ensureRecyclerBottomClearance(itemView)
-            val availableWidth = (itemView.width - itemView.paddingLeft - itemView.paddingRight)
-                .coerceAtLeast(0)
-            if (availableWidth > 0 && kotlin.math.abs(availableWidth - binding.widthPx) > 4) {
-                binding.widthPx = availableWidth
-                val lp = hostView.layoutParams
-                if (lp != null) {
-                    lp.width = availableWidth
-                    hostView.layoutParams = lp
+        if (!LauncherCategory2DGridController.ready) {
+            itemView.post {
+                if (container.parent !== itemView || hostView.parent !== container) return@post
+                ensureRecyclerBottomClearance(itemView)
+                resetHostWidgetScale(hostView)
+                val availableWidth = (itemView.width - itemView.paddingLeft - itemView.paddingRight -
+                    container.paddingLeft - container.paddingRight).coerceAtLeast(0)
+                if (availableWidth > 0 && kotlin.math.abs(availableWidth - binding.widthPx) > 2) {
+                    binding.widthPx = availableWidth
+                    hostView.layoutParams = android.widget.FrameLayout.LayoutParams(
+                        binding.widthPx,
+                        binding.heightPx,
+                        android.view.Gravity.CENTER,
+                    )
+                    val hostContext = (getLauncher(context) as? android.content.Context) ?: context
+                    updateExactWidgetSizeOptions(
+                        hostView,
+                        hostContext,
+                        binding.provider,
+                        binding.widthPx,
+                        binding.heightPx,
+                    )
                 }
-                val hostContext = (getLauncher(context) as? android.content.Context) ?: context
-                updateExactWidgetSizeOptions(
-                    hostView,
-                    hostContext,
-                    binding.provider,
-                    availableWidth,
-                    binding.heightPx,
-                )
             }
         }
     }
@@ -1292,7 +1617,26 @@ object LauncherCategoryModeHook {
         val providerField = handles.widgetCatalogProviderField
         val provider = providerField?.get(widgetInfo) as? android.content.ComponentName
             ?: return null
+        return bindLiveWidgetForProvider(
+            typeId = typeId,
+            context = context,
+            provider = provider,
+            widgetItem = widget,
+            presetInfo = widgetInfo as? android.appwidget.AppWidgetProviderInfo,
+            handles = handles,
+            module = module,
+        )
+    }
 
+    private fun bindLiveWidgetForProvider(
+        typeId: String,
+        context: android.content.Context,
+        provider: ComponentName,
+        widgetItem: Any?,
+        presetInfo: android.appwidget.AppWidgetProviderInfo?,
+        handles: CategoryModeHandles,
+        module: XposedModule,
+    ): LiveWidgetBinding? {
         val hostContext = (getLauncher(context) as? android.content.Context) ?: context
         val host = getLauncherAppWidgetHost(context) ?: getLauncherAppWidgetHost(hostContext) ?: run {
             module.log(
@@ -1354,7 +1698,7 @@ object LauncherCategoryModeHook {
         if (info.configure != null && !reusedPersisted) {
             module.log(Log.INFO, TAG, "Phase3: widget has configure activity: ${info.configure}")
         }
-        val launcherInfo = (widgetInfo as? android.appwidget.AppWidgetProviderInfo)
+        val launcherInfo = presetInfo
             ?.takeIf { it.javaClass.name.endsWith("LauncherAppWidgetProviderInfo") }
             ?: toLauncherProviderInfo(hostContext, info)
             ?: info
@@ -1379,10 +1723,11 @@ object LauncherCategoryModeHook {
             return null
         }
 
-        val (effectiveSpanX, spanY) = effectiveWidgetSpan(typeId, widget, handles)
-        val size = resolveLauncherWidgetSize(hostContext, widget, launcherInfo, effectiveSpanX, spanY)
+        val (effectiveSpanX, spanY) = effectiveWidgetSpan(typeId, widgetItem, handles)
+        val size = resolveLauncherWidgetSize(hostContext, widgetItem, launcherInfo, effectiveSpanX, spanY)
         val widthPx = size.width
         val heightPx = size.height
+        managedWidgetHostViews.add(view)
         updateExactWidgetSizeOptions(view, hostContext, provider, widthPx, heightPx)
 
         module.log(
@@ -1405,7 +1750,7 @@ object LauncherCategoryModeHook {
 
     private fun resolveLauncherWidgetSize(
         hostContext: android.content.Context,
-        widgetItem: Any,
+        widgetItem: Any?,
         info: android.appwidget.AppWidgetProviderInfo,
         effectiveSpanX: Int,
         spanY: Int,
@@ -1448,14 +1793,16 @@ object LauncherCategoryModeHook {
                         baseSize.height + rect.top + rect.bottom,
                     )
                 }
-                val itemSize = widgetSizesClass.getMethod(
-                    "getWidgetItemSizePx",
-                    android.content.Context::class.java,
-                    deviceProfile.javaClass,
-                    widgetItem.javaClass,
-                ).invoke(null, hostContext, deviceProfile, widgetItem) as? android.util.Size
-                if (itemSize != null && itemSize.width > 0 && itemSize.height > 0) {
-                    return itemSize
+                if (widgetItem != null) {
+                    val itemSize = widgetSizesClass.getMethod(
+                        "getWidgetItemSizePx",
+                        android.content.Context::class.java,
+                        deviceProfile.javaClass,
+                        widgetItem.javaClass,
+                    ).invoke(null, hostContext, deviceProfile, widgetItem) as? android.util.Size
+                    if (itemSize != null && itemSize.width > 0 && itemSize.height > 0) {
+                        return itemSize
+                    }
                 }
             }
         }
@@ -1472,6 +1819,93 @@ object LauncherCategoryModeHook {
         return android.util.Size(widthPx, heightPx)
     }
 
+    private fun installCustomWidgetLayoutHooks(
+        module: XposedModule,
+        handles: CategoryModeHandles,
+    ) {
+        val onMeasure = handles.customWidgetOnMeasureMethod
+        val onLayout = handles.customWidgetOnLayoutMethod
+        if (onMeasure == null || onLayout == null) {
+            module.log(Log.WARN, TAG, "fail closed: custom widget measure/layout symbols unavailable")
+            return
+        }
+        runCatching {
+            module.hook(onMeasure).intercept { chain ->
+                val view = chain.thisObject as? ViewGroup
+                val result = chain.proceed()
+                if (view == null || view !in managedWidgetHostViews) return@intercept result
+                runCatching {
+                    if (view.paddingLeft != 0 || view.paddingTop != 0 ||
+                        view.paddingRight != 0 || view.paddingBottom != 0
+                    ) {
+                        view.setPadding(0, 0, 0, 0)
+                    }
+                    val w = view.measuredWidth
+                    val h = view.measuredHeight
+                    if (w > 0 && h > 0) {
+                        (handles.customWidgetCornerRectField?.get(view) as? android.graphics.Rect)
+                            ?.set(0, 0, w, h)
+                        val child = if (view.childCount > 0) view.getChildAt(0) else null
+                        if (child != null && child.visibility != View.GONE) {
+                            child.measure(
+                                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
+                            )
+                        }
+                    }
+                }
+                result
+            }
+            module.hook(onLayout).intercept { chain ->
+                val view = chain.thisObject as? ViewGroup
+                val result = chain.proceed()
+                if (view == null || view !in managedWidgetHostViews) return@intercept result
+                runCatching {
+                    val l = chain.args.getOrNull(1) as? Int ?: return@runCatching
+                    val t = chain.args.getOrNull(2) as? Int ?: return@runCatching
+                    val r = chain.args.getOrNull(3) as? Int ?: return@runCatching
+                    val b = chain.args.getOrNull(4) as? Int ?: return@runCatching
+                    val w = r - l
+                    val h = b - t
+                    if (w <= 0 || h <= 0) return@runCatching
+                    handles.customWidgetChildScaleXField?.set(view, java.lang.Float.valueOf(1.0f))
+                    handles.customWidgetChildScaleYField?.set(view, java.lang.Float.valueOf(1.0f))
+                    (handles.customWidgetCornerRectField?.get(view) as? android.graphics.Rect)
+                        ?.set(0, 0, w, h)
+                    val child = if (view.childCount > 0) view.getChildAt(0) else null
+                    if (child != null && child.visibility != View.GONE) {
+                        if (child.scaleX != 1f) child.scaleX = 1f
+                        if (child.scaleY != 1f) child.scaleY = 1f
+                        if (child.translationX != 0f) child.translationX = 0f
+                        if (child.translationY != 0f) child.translationY = 0f
+                        if (child.left != 0 || child.top != 0 || child.right != w || child.bottom != h) {
+                            child.layout(0, 0, w, h)
+                        }
+                    }
+                }
+                result
+            }
+            module.log(Log.INFO, TAG, "Installed combination custom widget measure/layout hooks")
+        }.onFailure {
+            module.log(Log.WARN, TAG, "fail closed: custom widget layout hooks failed", it)
+        }
+    }
+
+    private fun resetHostWidgetScale(hostView: android.appwidget.AppWidgetHostView) {
+        if (hostView.scaleX != 1f) hostView.scaleX = 1f
+        if (hostView.scaleY != 1f) hostView.scaleY = 1f
+        val clazz = hostView.javaClass
+        val cached = scaleToFitMethodCache.computeIfAbsent(clazz) {
+            val resolved = runCatching {
+                clazz.getMethod("setScaleToFit", Float::class.javaPrimitiveType)
+            }.getOrNull()
+            java.util.Optional.ofNullable(resolved)
+        }
+        if (cached.isPresent) {
+            runCatching { cached.get().invoke(hostView, 1.0f) }
+        }
+    }
+
     private fun updateExactWidgetSizeOptions(
         view: android.appwidget.AppWidgetHostView,
         hostContext: android.content.Context,
@@ -1480,25 +1914,24 @@ object LauncherCategoryModeHook {
         heightPx: Int,
     ) {
         val density = hostContext.resources.displayMetrics.density.coerceAtLeast(1f)
-        val rect = android.graphics.Rect()
-        runCatching {
-            android.appwidget.AppWidgetHostView.getDefaultPaddingForWidget(hostContext, provider, rect)
-        }
-        val innerWidthDp = ((widthPx - rect.left - rect.right).coerceAtLeast(widthPx / 2) / density)
-            .toInt().coerceAtLeast(1)
-        val innerHeightDp = ((heightPx - rect.top - rect.bottom).coerceAtLeast(heightPx / 2) / density)
-            .toInt().coerceAtLeast(1)
+        val innerWidthDp = (widthPx / density).toInt().coerceAtLeast(1)
+        val innerHeightDp = (heightPx / density).toInt().coerceAtLeast(1)
+        val sizeList = arrayListOf(android.util.SizeF(innerWidthDp.toFloat(), innerHeightDp.toFloat()))
         val options = android.os.Bundle().apply {
             putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, innerWidthDp)
             putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, innerWidthDp)
             putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, innerHeightDp)
             putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, innerHeightDp)
-            putParcelableArrayList(
-                "appWidgetSizes",
-                arrayListOf(android.util.SizeF(innerWidthDp.toFloat(), innerHeightDp.toFloat())),
-            )
+            putParcelableArrayList("appWidgetSizes", sizeList)
         }
-        val updated = runCatching {
+        var updatedViaApi31 = false
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            updatedViaApi31 = runCatching {
+                view.updateAppWidgetSize(options, sizeList)
+                true
+            }.getOrDefault(false)
+        }
+        val updatedManager = runCatching {
             val id = view.appWidgetId
             if (id > 0) {
                 android.appwidget.AppWidgetManager.getInstance(hostContext)
@@ -1508,11 +1941,15 @@ object LauncherCategoryModeHook {
                 false
             }
         }.getOrDefault(false)
-        if (!updated) {
+        if (!updatedViaApi31 && !updatedManager) {
             runCatching {
+                @Suppress("DEPRECATION")
                 view.updateAppWidgetSize(null, innerWidthDp, innerHeightDp, innerWidthDp, innerHeightDp)
             }
         }
+        resetHostWidgetScale(view)
+        view.forceLayout()
+        view.requestLayout()
     }
 
     private fun requestWidgetBind(context: android.content.Context, provider: ComponentName): Boolean {
@@ -1594,18 +2031,45 @@ object LauncherCategoryModeHook {
         return findAppWidgetHostField(current)
     }
 
-    private fun findAppWidgetHostField(owner: Any?): Any? {
-        var clazz = owner?.javaClass
-        while (clazz != null && clazz != Any::class.java) {
-            val host = runCatching {
-                val field = clazz.getDeclaredField("mAppWidgetHost")
-                field.isAccessible = true
-                field.get(owner)
-            }.getOrNull()
-            if (host != null) return host
-            clazz = clazz.superclass
+    private fun invokeClearMethod(target: View) {
+        val clazz = target.javaClass
+        val cached = clearMethodCache.computeIfAbsent(clazz) {
+            java.util.Optional.ofNullable(runCatching { clazz.getMethod("clear") }.getOrNull())
         }
-        return null
+        if (cached.isPresent) {
+            runCatching { cached.get().invoke(target) }
+        }
+    }
+
+    private fun invokeNotifyDataSetChanged(adapter: Any?) {
+        if (adapter == null) return
+        val clazz = adapter.javaClass
+        val cached = notifyDataSetChangedCache.computeIfAbsent(clazz) {
+            java.util.Optional.ofNullable(
+                runCatching { clazz.getMethod("notifyDataSetChanged") }.getOrNull()
+            )
+        }
+        if (cached.isPresent) {
+            runCatching { cached.get().invoke(adapter) }
+        }
+    }
+
+    private fun findAppWidgetHostField(owner: Any?): Any? {
+        if (owner == null) return null
+        val ownerClass = owner.javaClass
+        val cached = appWidgetHostFieldCache.computeIfAbsent(ownerClass) {
+            var clazz: Class<*>? = ownerClass
+            var found: java.lang.reflect.Field? = null
+            while (clazz != null && clazz != Any::class.java) {
+                found = runCatching {
+                    clazz.getDeclaredField("mAppWidgetHost").apply { isAccessible = true }
+                }.getOrNull()
+                if (found != null) break
+                clazz = clazz.superclass
+            }
+            java.util.Optional.ofNullable(found)
+        }
+        return if (cached.isPresent) runCatching { cached.get().get(owner) }.getOrNull() else null
     }
 
     private fun ensureHostListening(host: Any) {
@@ -1715,9 +2179,22 @@ object LauncherCategoryModeHook {
             restoreCategoryRow(itemView)
             prepareWidgetItemView(itemView)
             ensureRecyclerBottomClearance(itemView)
-            val wrapper = WidgetDragWrapper(itemView.context) { dragView, rawX, rawY ->
-                startCombinationDrag(itemView, dragView, typeId, removable = true, rawX, rawY, handles)
-            }.apply {
+            val wrapper = WidgetDragWrapper(
+                context = itemView.context,
+                onTap = { tapWrapper ->
+                    openWidgetExpandOverlay(
+                        itemView = itemView,
+                        wrapper = tapWrapper,
+                        contentView = container,
+                        typeId = typeId,
+                        isLiveHostView = false,
+                        handles = handles,
+                    )
+                },
+                onLongPress = { dragView, rawX, rawY ->
+                    startCombinationDrag(itemView, dragView, typeId, removable = true, rawX, rawY, handles)
+                },
+            ).apply {
                 tag = WIDGET_CELL_TAG
                 addView(
                     container,
@@ -1814,9 +2291,22 @@ object LauncherCategoryModeHook {
             restoreCategoryRow(itemView)
             prepareWidgetItemView(itemView)
             ensureRecyclerBottomClearance(itemView)
-            val wrapper = WidgetDragWrapper(itemView.context) { dragView, rawX, rawY ->
-                startCombinationDrag(itemView, dragView, typeId, removable = true, rawX, rawY, handles)
-            }.apply {
+            val wrapper = WidgetDragWrapper(
+                context = itemView.context,
+                onTap = { tapWrapper ->
+                    openWidgetExpandOverlay(
+                        itemView = itemView,
+                        wrapper = tapWrapper,
+                        contentView = container,
+                        typeId = typeId,
+                        isLiveHostView = false,
+                        handles = handles,
+                    )
+                },
+                onLongPress = { dragView, rawX, rawY ->
+                    startCombinationDrag(itemView, dragView, typeId, removable = true, rawX, rawY, handles)
+                },
+            ).apply {
                 tag = WIDGET_CELL_TAG
                 addView(
                     container,
@@ -1854,7 +2344,7 @@ object LauncherCategoryModeHook {
             for (i in 0 until cell.childCount) {
                 val inner = cell.getChildAt(i)
                 if (inner !is android.appwidget.AppWidgetHostView) {
-                    runCatching { inner.javaClass.getMethod("clear").invoke(inner) }
+                    invokeClearMethod(inner)
                 }
             }
             // Detach the live AppWidgetHostView without clearing or deleting its appWidgetId so
@@ -1863,7 +2353,7 @@ object LauncherCategoryModeHook {
         } else {
             // WidgetCell#clear() cancels the pending preview request and detaches the host view; without
             // it a recycled row keeps loading into a view that is no longer on screen.
-            runCatching { cell.javaClass.getMethod("clear").invoke(cell) }
+            invokeClearMethod(cell)
         }
         itemView.removeView(cell)
         savedItemPaddings.remove(itemView)?.let { saved ->
@@ -1891,7 +2381,7 @@ object LauncherCategoryModeHook {
         @Suppress("UNCHECKED_CAST")
         val items = handles.categoryItemsField?.get(appsList) as? MutableList<Any?> ?: return false
         val adapter = handles.categoryAppsListAdapterField?.get(appsList) ?: return false
-        return LauncherCategoryDragController.startDrag(
+        val started = LauncherCategoryDragController.startDrag(
             activity = activity,
             itemView = itemView,
             snapshotTarget = snapshotTarget,
@@ -1902,12 +2392,147 @@ object LauncherCategoryModeHook {
             items = items,
             adapter = adapter,
             handles = handles,
-            editMenuSpec = buildWidgetEditMenuSpec(activity, typeId, removable, items, adapter, handles),
-            disallowItemParentIntercept = true,
-            onReorder = { orderedWidgetKeys -> applyWidgetReorder(activity, orderedWidgetKeys) },
+            disallowItemParentIntercept = false,
+            onReorder = { orderedIds, positions -> applyLayoutReorder(activity, orderedIds, positions) },
             onRemove = { removedId, removedPos ->
                 handleWidgetRemove(activity, items, adapter, removedId, removedPos)
             },
+        )
+        if (started) {
+            unifiedCategoryDragActive = true
+        }
+        return started
+    }
+
+    internal fun syncExpandedWidgetSize(typeId: String, widthPx: Int, heightPx: Int) {
+        val binding = liveWidgetBindings[typeId] ?: return
+        val hostView = binding.hostView
+        val context = hostView.context ?: return
+        val hostContext = (getLauncher(context) as? android.content.Context) ?: context
+        resetHostWidgetScale(hostView)
+        updateExactWidgetSizeOptions(hostView, hostContext, binding.provider, widthPx, heightPx)
+    }
+
+    private fun openWidgetExpandOverlay(
+        itemView: ViewGroup,
+        wrapper: ViewGroup,
+        contentView: View,
+        typeId: String,
+        isLiveHostView: Boolean,
+        handles: CategoryModeHandles,
+    ) {
+        if (LauncherCategoryDragController.isDragging()) return
+        val activity = (getLauncher(itemView.context) as? android.app.Activity)
+            ?: (itemView.context as? android.app.Activity)
+            ?: return
+        val appsList = widgetAppsListRef?.get() ?: return
+        @Suppress("UNCHECKED_CAST")
+        val items = handles.categoryItemsField?.get(appsList) as? MutableList<Any?> ?: return
+        val adapter = handles.categoryAppsListAdapterField?.get(appsList) ?: return
+        val recyclerView = (itemView.parent as? ViewGroup) ?: lastCategoryRecyclerRef?.get()
+        val widget = widgetRowObjects[typeId]
+        val (spanX, spanY) = effectiveWidgetSpan(typeId, widget, handles)
+        val liveBinding = liveWidgetBindings[typeId]
+        val appWidgetInfo = liveBinding?.let { binding ->
+            binding.hostView.appWidgetInfo
+                ?: runCatching {
+                    android.appwidget.AppWidgetManager.getInstance(activity)
+                        .getAppWidgetInfo(binding.appWidgetId)
+                }.getOrNull()
+        }
+        val title = when {
+            appWidgetInfo != null -> runCatching {
+                appWidgetInfo.loadLabel(activity.packageManager)
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+            widget is StaticWidgetPreview -> runCatching {
+                widget.info.loadLabel(activity.packageManager)
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+            widget is StaticCardPreview -> widget.label.takeIf { it.isNotBlank() }
+            else -> runCatching {
+                handles.widgetCatalogWidgetLabelField?.get(widget) as? String
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+        } ?: ModuleResources.string(activity, R.string.launcher_widget_page_title)
+
+        val configureComponent = appWidgetInfo?.configure
+        val onConfigure: (() -> Unit)? = if (configureComponent != null && liveBinding != null) {
+            { launchWidgetConfigure(activity, configureComponent, liveBinding.appWidgetId) }
+        } else {
+            null
+        }
+
+        val targetPackage = when {
+            liveBinding != null -> liveBinding.provider.packageName
+            widget is StaticWidgetPreview -> widget.info.provider.packageName
+            widget is StaticCardPreview -> widget.packageName
+            widget != null -> widgetPackageName(widget, handles)
+            else -> null
+        }
+        val blockedProvider = bindBlockedProviders[typeId]
+        val onOpenApp: (() -> Unit)? = if (blockedProvider != null || !targetPackage.isNullOrBlank()) {
+            {
+                if (blockedProvider == null || !requestWidgetBind(activity, blockedProvider)) {
+                    val intent = targetPackage?.let {
+                        activity.packageManager.getLaunchIntentForPackage(it)
+                    }
+                    if (intent != null) {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { activity.startActivity(intent) }
+                    }
+                }
+            }
+        } else {
+            null
+        }
+
+        LauncherWidgetExpandController.open(
+            LauncherWidgetExpandController.ExpandSpec(
+                activity = activity,
+                typeId = typeId,
+                title = title,
+                spanX = spanX,
+                spanY = spanY,
+                anchorWrapper = wrapper,
+                contentView = contentView,
+                isLiveHostView = isLiveHostView,
+                recyclerView = recyclerView,
+                handles = handles,
+                onResize = { newX, newY ->
+                    applyWidgetResize(activity, typeId, newX, newY, adapter, handles)
+                },
+                onConfigure = onConfigure,
+                onOpenApp = onOpenApp,
+                onRemove = {
+                    val pos = currentItemIndex(items, typeId, handles)
+                    if (pos >= 0) handleWidgetRemove(activity, items, adapter, typeId, pos)
+                },
+                onRestoreContent = { restoredView, resized ->
+                    if (isLiveHostView && liveBinding != null) {
+                        liveBinding.widthPx = 0
+                        liveBinding.heightPx = 0
+                    }
+                    var attachedDirectly = false
+                    if (wrapper.isAttachedToWindow && wrapper.parent === itemView) {
+                        (restoredView.parent as? ViewGroup)?.removeView(restoredView)
+                        wrapper.addView(
+                            restoredView,
+                            android.widget.FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.Gravity.CENTER,
+                            ),
+                        )
+                        if (itemView.width > 0 && itemView.height > 0) {
+                            syncWidgetSlotSize(itemView, typeId, itemView.width, itemView.height)
+                        }
+                        wrapper.requestLayout()
+                        itemView.requestLayout()
+                        attachedDirectly = restoredView.parent === wrapper
+                    }
+                    if (!attachedDirectly || resized) {
+                        invokeNotifyDataSetChanged(adapter)
+                    }
+                },
+            ),
         )
     }
 
@@ -1933,6 +2558,256 @@ object LauncherCategoryModeHook {
     internal fun groupSpan(groupId: String?): Pair<Int, Int> =
         groupId?.let(groupSpans::get)
             ?: (LauncherCategoryConfig.DEFAULT_GROUP_SPAN to LauncherCategoryConfig.DEFAULT_GROUP_SPAN)
+
+    internal fun itemSpan(typeId: String): Pair<Int, Int> {
+        if (typeId.startsWith(WIDGET_ROW_PREFIX)) {
+            val handles = activeHandles ?: return 4 to 2
+            return effectiveWidgetSpan(typeId, widgetRowObjects[typeId], handles)
+        }
+        return groupSpan(typeId)
+    }
+
+    internal fun itemPosition(typeId: String): LauncherCategory2DLayoutEngine.GridPos? =
+        layoutPositions[typeId]
+
+    internal fun syncWidgetSlotSize(
+        itemView: ViewGroup,
+        typeId: String,
+        slotW: Int,
+        slotH: Int,
+    ) {
+        if (LauncherWidgetExpandController.activeTypeId() == typeId) return
+        val wrapper = itemView.findViewWithTag<ViewGroup>(WIDGET_CELL_TAG) ?: return
+        val wLp = wrapper.layoutParams
+        if (wLp != null && (wLp.width != slotW || wLp.height != slotH)) {
+            wLp.width = slotW
+            wLp.height = slotH
+            wrapper.layoutParams = wLp
+        }
+        val targetW = (slotW - itemView.paddingLeft - itemView.paddingRight -
+            wrapper.paddingLeft - wrapper.paddingRight).coerceAtLeast(1)
+        val targetH = (slotH - itemView.paddingTop - itemView.paddingBottom -
+            wrapper.paddingTop - wrapper.paddingBottom).coerceAtLeast(1)
+        val binding = liveWidgetBindings[typeId]
+        if (binding != null && binding.hostView.parent === wrapper) {
+            val hostView = binding.hostView
+            resetHostWidgetScale(hostView)
+            val hLp = hostView.layoutParams
+            val sizeMismatch = hLp == null ||
+                hLp.width != targetW ||
+                hLp.height != targetH ||
+                kotlin.math.abs(targetW - binding.widthPx) > 2 ||
+                kotlin.math.abs(targetH - binding.heightPx) > 2
+            if (sizeMismatch) {
+                binding.widthPx = targetW
+                binding.heightPx = targetH
+                hostView.layoutParams = android.widget.FrameLayout.LayoutParams(
+                    targetW,
+                    targetH,
+                    android.view.Gravity.CENTER,
+                )
+                val hostContext = (getLauncher(itemView.context) as? android.content.Context) ?: itemView.context
+                updateExactWidgetSizeOptions(
+                    hostView,
+                    hostContext,
+                    binding.provider,
+                    targetW,
+                    targetH,
+                )
+            }
+            return
+        }
+        val inner = if (wrapper.childCount > 0) wrapper.getChildAt(0) else null
+        if (inner != null) {
+            val iLp = inner.layoutParams
+            if (iLp == null || iLp.width != targetW || iLp.height != targetH) {
+                inner.layoutParams = android.widget.FrameLayout.LayoutParams(
+                    targetW,
+                    targetH,
+                    android.view.Gravity.CENTER,
+                )
+            }
+            if (inner is android.widget.LinearLayout && inner.childCount > 0) {
+                val preview = inner.getChildAt(0)
+                if (preview is android.widget.ImageView) {
+                    val pLp = preview.layoutParams as? android.widget.LinearLayout.LayoutParams
+                    if (pLp != null && (pLp.height != 0 || pLp.weight != 1f)) {
+                        pLp.height = 0
+                        pLp.weight = 1f
+                        preview.layoutParams = pLp
+                    }
+                }
+            }
+        }
+    }
+
+    private fun installUnifiedTouchDragHooks(
+        module: XposedModule,
+        handles: CategoryModeHandles,
+    ) {
+        val longPressMethod = handles.itemTouchGestureOnLongPressMethod
+        val interceptMethod = handles.itemTouchListenerInterceptMethod
+        val touchMethod = handles.itemTouchListenerTouchMethod
+        if (longPressMethod == null || interceptMethod == null || touchMethod == null) {
+            module.log(Log.WARN, TAG, "fail closed: unified touch drag symbols unavailable")
+            return
+        }
+        runCatching {
+            module.hook(interceptMethod).intercept { chain ->
+                val rv = chain.args.getOrNull(0) as? ViewGroup
+                if (rv != null) {
+                    val appsList = widgetAppsListRef?.get()
+                    val adapter = appsList?.let {
+                        runCatching { handles.categoryAppsListAdapterField?.get(it) }.getOrNull()
+                    }
+                    val categoryRv = adapter?.let {
+                        runCatching { handles.categoryAdapterRecyclerViewField?.get(it) as? ViewGroup }
+                            .getOrNull()
+                    }
+                    if (categoryRv === rv) {
+                        lastCategoryRecyclerRef = java.lang.ref.WeakReference(rv)
+                        LauncherCategory2DGridController.registerRecyclerView(rv, adapter, handles)
+                    }
+                }
+                val ev = chain.args.getOrNull(1) as? android.view.MotionEvent
+                if (unifiedCategoryDragActive) {
+                    if (!LauncherCategoryDragController.isDragging()) {
+                        unifiedCategoryDragActive = false
+                    } else if (ev != null) {
+                        LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
+                        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                            ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL
+                        ) {
+                            unifiedCategoryDragActive = false
+                        }
+                        return@intercept true
+                    }
+                }
+                chain.proceed()
+            }
+
+            module.hook(touchMethod).intercept { chain ->
+                val ev = chain.args.getOrNull(1) as? android.view.MotionEvent
+                if (unifiedCategoryDragActive) {
+                    if (!LauncherCategoryDragController.isDragging()) {
+                        unifiedCategoryDragActive = false
+                    } else if (ev != null) {
+                        LauncherCategoryDragController.onTouch(ev.rawX, ev.rawY, ev.actionMasked)
+                        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                            ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL
+                        ) {
+                            unifiedCategoryDragActive = false
+                        }
+                        return@intercept null
+                    }
+                }
+                chain.proceed()
+            }
+
+            module.hook(longPressMethod).intercept { chain ->
+                val ev = chain.args.getOrNull(0) as? android.view.MotionEvent
+                    ?: return@intercept chain.proceed()
+                if (LauncherCategoryDragController.isDragging() ||
+                    LauncherWidgetExpandController.isOpen()
+                ) {
+                    return@intercept null
+                }
+                val outer = handles.itemTouchGestureOuterField?.get(chain.thisObject)
+                val rv = (handles.itemTouchRecyclerViewField?.get(outer) as? ViewGroup)
+                    ?: lastCategoryRecyclerRef?.get()
+                    ?: return@intercept chain.proceed()
+                val appsList = widgetAppsListRef?.get() ?: return@intercept chain.proceed()
+                val adapter = runCatching { handles.categoryAppsListAdapterField?.get(appsList) }
+                    .getOrNull() ?: return@intercept chain.proceed()
+                val categoryRv = runCatching {
+                    handles.categoryAdapterRecyclerViewField?.get(adapter) as? ViewGroup
+                }.getOrNull()
+                if (categoryRv !== rv) {
+                    return@intercept chain.proceed()
+                }
+                val lm = runCatching { handles.categoryGetLayoutManagerMethod?.invoke(adapter) }
+                    .getOrNull() ?: return@intercept chain.proceed()
+                if (runCatching { handles.appsGridIsCategoryField?.getBoolean(lm) }.getOrDefault(false) != true) {
+                    return@intercept chain.proceed()
+                }
+                val child = findChildViewAt(rv, ev.x, ev.y) ?: return@intercept chain.proceed()
+                if (isWidgetHolder(child) || child !is ViewGroup) {
+                    return@intercept null
+                }
+                val getPos = handles.layoutMgrGetPositionMethod
+                val pos = if (getPos != null) {
+                    runCatching { getPos.invoke(lm, child) as? Int }.getOrNull()
+                } else {
+                    runCatching {
+                        rv.javaClass.getMethod("getChildAdapterPosition", View::class.java)
+                            .invoke(rv, child) as? Int
+                    }.getOrNull()
+                } ?: return@intercept chain.proceed()
+                @Suppress("UNCHECKED_CAST")
+                val items = handles.categoryItemsField?.get(appsList) as? MutableList<Any?>
+                    ?: return@intercept chain.proceed()
+                val item = items.getOrNull(pos) ?: return@intercept chain.proceed()
+                val viewType = handles.categoryItemViewTypeField?.getInt(item) ?: -1
+                val typeId = handles.categoryItemTypeField?.get(item) as? String
+                    ?: return@intercept chain.proceed()
+                if (viewType != 1 || typeId.startsWith(WIDGET_ROW_PREFIX)) {
+                    return@intercept null
+                }
+                val activity = (getLauncher(rv.context) as? android.app.Activity)
+                    ?: (rv.context as? android.app.Activity)
+                    ?: return@intercept chain.proceed()
+                if (startCategoryCardDrag(activity, child, typeId, ev.rawX, ev.rawY, items, adapter, handles)) {
+                    unifiedCategoryDragActive = true
+                    null
+                } else {
+                    chain.proceed()
+                }
+            }
+            module.log(Log.INFO, TAG, "Installed unified touch drag hooks")
+        }.onFailure {
+            module.log(Log.WARN, TAG, "fail closed: unified touch drag hooks failed", it)
+        }
+    }
+
+    private fun findChildViewAt(parent: ViewGroup, x: Float, y: Float): View? {
+        for (i in parent.childCount - 1 downTo 0) {
+            val child = parent.getChildAt(i) ?: continue
+            if (child.visibility == View.VISIBLE &&
+                x >= child.left && x <= child.right &&
+                y >= child.top && y <= child.bottom
+            ) {
+                return child
+            }
+        }
+        return null
+    }
+
+    private fun startCategoryCardDrag(
+        activity: android.app.Activity,
+        itemView: ViewGroup,
+        typeId: String,
+        rawX: Float,
+        rawY: Float,
+        items: MutableList<Any?>,
+        adapter: Any,
+        handles: CategoryModeHandles,
+    ): Boolean {
+        return LauncherCategoryDragController.startDrag(
+            activity = activity,
+            itemView = itemView,
+            snapshotTarget = itemView,
+            typeId = typeId,
+            removable = false,
+            rawX = rawX,
+            rawY = rawY,
+            items = items,
+            adapter = adapter,
+            handles = handles,
+            disallowItemParentIntercept = false,
+            onReorder = { orderedIds, positions -> applyLayoutReorder(activity, orderedIds, positions) },
+            onRemove = { _, _ -> },
+        )
+    }
 
     internal fun resizeGroup(
         activity: android.app.Activity,
@@ -2209,6 +3084,7 @@ object LauncherCategoryModeHook {
         if (!isRemovableGroup(groupId) || isCustomGroup(groupId)) return
         val nextHidden = hiddenGroups + groupId
         hiddenGroups = nextHidden
+        layoutPositions = layoutPositions - groupId
         lastConfigSnapshot?.let { current ->
             val nextNames = if (displayTitle.isNotBlank()) {
                 current.hiddenGroupNames + (groupId to displayTitle)
@@ -2219,6 +3095,7 @@ object LauncherCategoryModeHook {
                 current.copy(
                     hiddenGroups = nextHidden,
                     hiddenGroupNames = nextNames,
+                    layoutPositions = current.layoutPositions - groupId,
                 )
             )
         }
@@ -2241,9 +3118,13 @@ object LauncherCategoryModeHook {
         groupNames = groupNames - groupId
         groupOrders = groupOrders - groupId
         memberGroups = memberGroups.filterValues { it != groupId }
+        layoutPositions = layoutPositions - groupId
         lastConfigSnapshot?.let { current ->
             recordPendingOverride(
-                current.copy(groups = current.groups.filterNot { it.id == groupId })
+                current.copy(
+                    groups = current.groups.filterNot { it.id == groupId },
+                    layoutPositions = current.layoutPositions - groupId,
+                )
             )
         }
         persistGroupRequest(activity, LauncherCategoryContract.REQUEST_DELETE, groupId)
@@ -2342,56 +3223,6 @@ object LauncherCategoryModeHook {
             .onFailure { Log.w(TAG, "Failed to persist group change ($request)", it) }
     }
 
-    private fun buildWidgetEditMenuSpec(
-        activity: android.app.Activity,
-        typeId: String,
-        removable: Boolean,
-        items: MutableList<Any?>,
-        adapter: Any,
-        handles: CategoryModeHandles,
-    ): LauncherCategoryDragController.EditMenuSpec {
-        val (currentSpanX, currentSpanY) = effectiveWidgetSpan(typeId, widgetRowObjects[typeId], handles)
-        val presets = listOf(2 to 1, 2 to 2, 4 to 1, 4 to 2, 4 to 3)
-        val sizeOptions = presets.map { (sx, sy) ->
-            LauncherCategoryDragController.SizeOption(
-                spanX = sx,
-                spanY = sy,
-                selected = sx == currentSpanX && sy == currentSpanY,
-            )
-        }
-        val actions = ArrayList<LauncherCategoryDragController.MenuAction>()
-        val binding = liveWidgetBindings[typeId]
-        val configure = binding?.let {
-            runCatching {
-                android.appwidget.AppWidgetManager.getInstance(activity)
-                    .getAppWidgetInfo(it.appWidgetId)?.configure
-            }.getOrNull()
-        }
-        if (configure != null && binding != null) {
-            actions += LauncherCategoryDragController.MenuAction(
-                label = ModuleResources.string(activity, R.string.launcher_widget_configure),
-                iconName = "popup_item_setting",
-                onClick = { launchWidgetConfigure(activity, configure, binding.appWidgetId) },
-            )
-        }
-        if (removable) {
-            actions += LauncherCategoryDragController.MenuAction(
-                label = ModuleResources.string(activity, R.string.launcher_category_remove),
-                iconName = "launcher_system_shortcut_ic_remove",
-                isDestructive = true,
-                onClick = {
-                    val pos = currentItemIndex(items, typeId, handles)
-                    if (pos >= 0) handleWidgetRemove(activity, items, adapter, typeId, pos)
-                },
-            )
-        }
-        return LauncherCategoryDragController.EditMenuSpec(
-            sizeOptions = sizeOptions,
-            onSelectSize = { spanX, spanY -> applyWidgetResize(activity, typeId, spanX, spanY, adapter) },
-            actions = actions,
-        )
-    }
-
     private fun currentItemIndex(
         items: List<Any?>,
         typeId: String,
@@ -2407,6 +3238,7 @@ object LauncherCategoryModeHook {
         targetSpanX: Int,
         targetSpanY: Int,
         adapter: Any,
+        handles: CategoryModeHandles,
     ) {
         val widgetKey = typeId.removePrefix(WIDGET_ROW_PREFIX)
         val encodedSpan = "${targetSpanX}x$targetSpanY"
@@ -2417,36 +3249,46 @@ object LauncherCategoryModeHook {
 
         val binding = liveWidgetBindings[typeId]
         if (binding != null) {
-            val hostContext = (getLauncher(activity) as? android.content.Context) ?: activity
-            val info = binding.hostView.appWidgetInfo
-                ?: android.appwidget.AppWidgetManager.getInstance(hostContext).getAppWidgetInfo(binding.appWidgetId)
             binding.effectiveSpanX = targetSpanX
             binding.spanY = targetSpanY
-            if (info != null) {
-                val widgetItem = widgetRowObjects[typeId] ?: binding.hostView
-                val size = resolveLauncherWidgetSize(
-                    hostContext = hostContext,
-                    widgetItem = widgetItem,
-                    info = info,
-                    effectiveSpanX = targetSpanX,
-                    spanY = targetSpanY,
-                )
-                binding.widthPx = size.width
-                binding.heightPx = size.height
-                binding.hostView.layoutParams?.let { lp ->
-                    lp.width = size.width
-                    lp.height = size.height
-                    binding.hostView.layoutParams = lp
+            if (LauncherCategory2DGridController.ready) {
+                // Force the next 2D layout pass to apply exact slot dimensions and re-push options.
+                binding.widthPx = 0
+                binding.heightPx = 0
+                resetHostWidgetScale(binding.hostView)
+                binding.hostView.forceLayout()
+                binding.hostView.requestLayout()
+            } else {
+                val hostContext = (getLauncher(activity) as? android.content.Context) ?: activity
+                val info = binding.hostView.appWidgetInfo
+                    ?: android.appwidget.AppWidgetManager.getInstance(hostContext).getAppWidgetInfo(binding.appWidgetId)
+                if (info != null) {
+                    val widgetItem = widgetRowObjects[typeId] ?: binding.hostView
+                    val size = resolveLauncherWidgetSize(
+                        hostContext = hostContext,
+                        widgetItem = widgetItem,
+                        info = info,
+                        effectiveSpanX = targetSpanX,
+                        spanY = targetSpanY,
+                    )
+                    binding.widthPx = size.width
+                    binding.heightPx = size.height
+                    binding.hostView.layoutParams = android.widget.FrameLayout.LayoutParams(
+                        size.width,
+                        size.height,
+                        android.view.Gravity.CENTER,
+                    )
+                    updateExactWidgetSizeOptions(
+                        binding.hostView,
+                        hostContext,
+                        binding.provider,
+                        size.width,
+                        size.height,
+                    )
                 }
-                updateExactWidgetSizeOptions(
-                    binding.hostView,
-                    hostContext,
-                    binding.provider,
-                    size.width,
-                    size.height,
-                )
             }
         }
+        invalidateCategorySpanCache(activity, handles)
         runCatching {
             adapter.javaClass.getMethod("notifyDataSetChanged").invoke(adapter)
         }
@@ -2472,18 +3314,44 @@ object LauncherCategoryModeHook {
         pendingOverrideUntilMs = android.os.SystemClock.uptimeMillis() + 2500L
     }
 
-    private fun applyWidgetReorder(context: android.content.Context, orderedKeys: List<String>) {
+    private fun applyLayoutReorder(
+        context: android.content.Context,
+        orderedIds: List<String>,
+        positions: Map<String, LauncherCategory2DLayoutEngine.GridPos> = emptyMap(),
+    ) {
+        val cleanOrder = orderedIds.mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }
+            .distinct()
+            .take(LauncherCategoryConfig.MAX_LAYOUT_ITEMS)
         val nextWidgets = LinkedHashSet<String>()
-        orderedKeys.forEach { key ->
-            if (key in widgetKeys) nextWidgets.add(key)
+        cleanOrder.forEach { id ->
+            if (id.startsWith(WIDGET_ROW_PREFIX)) {
+                val key = id.removePrefix(WIDGET_ROW_PREFIX)
+                if (key in widgetKeys) nextWidgets.add(key)
+            }
         }
         nextWidgets.addAll(widgetKeys)
-        widgetKeys = nextWidgets
-        lastConfigSnapshot?.let { current ->
-            recordPendingOverride(current.copy(widgets = nextWidgets))
+        val nextPositions = if (positions.isNotEmpty()) {
+            LinkedHashMap(positions)
+        } else {
+            layoutPositions
         }
-        requestWidgetReorderPersist(context, nextWidgets.toList())
-        Log.i(TAG, "Reordered combination widgets: $nextWidgets")
+        val encodedPositions = nextPositions.mapValues { (_, pos) ->
+            LauncherCategoryConfig.encodeGridPosition(pos.col, pos.row)
+        }
+        widgetKeys = nextWidgets
+        layoutOrder = cleanOrder
+        layoutPositions = nextPositions
+        lastConfigSnapshot?.let { current ->
+            recordPendingOverride(
+                current.copy(
+                    widgets = nextWidgets,
+                    layoutOrder = cleanOrder,
+                    layoutPositions = encodedPositions,
+                )
+            )
+        }
+        requestLayoutReorderPersist(context, cleanOrder, encodedPositions)
+        Log.i(TAG, "Reordered combination items: ${cleanOrder.size} items, ${encodedPositions.size} positions")
     }
 
     private fun handleWidgetRemove(
@@ -2512,31 +3380,46 @@ object LauncherCategoryModeHook {
         bindBlockedProviders.remove(removedTypeId)
         val nextWidgets = widgetKeys.filterNot { it == widgetKey }.toCollection(LinkedHashSet())
         val nextSpans = widgetSpans - widgetKey
+        val nextOrder = layoutOrder.filterNot { it == removedTypeId }
+        val nextPositions = layoutPositions - removedTypeId
         widgetKeys = nextWidgets
         widgetSpans = nextSpans
+        layoutOrder = nextOrder
+        layoutPositions = nextPositions
         widgetCount = nextWidgets.size
         recordPendingOverride(
             lastConfigSnapshot?.copy(
                 widgets = nextWidgets,
                 widgetSpans = nextSpans,
+                layoutOrder = nextOrder,
+                layoutPositions = lastConfigSnapshot?.layoutPositions.orEmpty() - removedTypeId,
             )
         )
         requestRemoveWidgetPersist(context, widgetKey)
         Log.i(TAG, "Removed widget from combination page: $widgetKey")
     }
 
-    private fun requestWidgetReorderPersist(context: android.content.Context, order: List<String>) {
+    private fun requestLayoutReorderPersist(
+        context: android.content.Context,
+        order: List<String>,
+        positions: Map<String, String> = emptyMap(),
+    ) {
         val launchContext = (getLauncher(context) as? android.content.Context) ?: context
         val intent = Intent(LauncherCategoryContract.ACTION_MANAGE_GROUPS)
             .setClassName(BuildConfig.APPLICATION_ID, LauncherCategoryPageActivity::class.java.name)
-            .putExtra(LauncherCategoryContract.EXTRA_REQUEST, LauncherCategoryContract.REQUEST_REORDER_WIDGETS)
-            .putStringArrayListExtra(LauncherCategoryContract.EXTRA_WIDGET_ORDER, ArrayList(order))
+            .putExtra(LauncherCategoryContract.EXTRA_REQUEST, LauncherCategoryContract.REQUEST_REORDER_ITEMS)
+            .putStringArrayListExtra(LauncherCategoryContract.EXTRA_LAYOUT_ORDER, ArrayList(order))
             .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        if (positions.isNotEmpty()) {
+            val encoded = ArrayList<String>(positions.size)
+            positions.forEach { (id, pos) -> encoded += "$id=$pos" }
+            intent.putStringArrayListExtra(LauncherCategoryContract.EXTRA_LAYOUT_POSITIONS, encoded)
+        }
         if (launchContext !is android.app.Activity) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { launchContext.startActivity(intent) }
-            .onFailure { Log.w(TAG, "Failed to persist widget order", it) }
+            .onFailure { Log.w(TAG, "Failed to persist unified layout order", it) }
     }
 
     private fun requestRemoveWidgetPersist(context: android.content.Context, widgetKey: String) {
@@ -2643,18 +3526,36 @@ object LauncherCategoryModeHook {
         if (persistedChanged) savePersistedWidgetIds()
         bindBlockedProviders.keys.removeIf { it !in activeTypeIds }
 
-        val widgetItems = ArrayList<Any>(rows.size)
+        val widgetById = LinkedHashMap<String, Any>(rows.size)
+        val widgetIds = ArrayList<String>(rows.size)
         rows.forEach { (key, widget) ->
             val typeId = WIDGET_ROW_PREFIX + key
             val item = handles.categoryItemConstructor!!.newInstance(1, typeId)
             widgetRowObjects[typeId] = widget
-            widgetItems += item
+            widgetById[typeId] = item
+            widgetIds += typeId
         }
 
-        // Fixed top widget partition followed by stock-ordered app category folders.
-        items.addAll(widgetItems)
-        items.addAll(categoryRowsByTypeId.values)
+        val mergedOrder = LauncherCategory2DLayoutEngine.mergeLayoutOrder(
+            savedOrder = layoutOrder,
+            widgetRowIds = widgetIds,
+            categoryIds = categoryRowsByTypeId.keys.toList(),
+        )
+        mergedOrder.forEachIndexed { index, id ->
+            val entry = widgetById[id] ?: categoryRowsByTypeId[id] ?: return@forEachIndexed
+            runCatching { handles.categoryItemOrderField?.setInt(entry, index) }
+            items.add(entry)
+        }
         items.addAll(footerItems)
+
+        runCatching {
+            val adapter = handles.categoryAppsListAdapterField?.get(source)
+            val rv = adapter?.let { handles.categoryAdapterRecyclerViewField?.get(it) as? ViewGroup }
+            if (rv != null) {
+                lastCategoryRecyclerRef = java.lang.ref.WeakReference(rv)
+                LauncherCategory2DGridController.registerRecyclerView(rv, adapter, handles)
+            }
+        }
 
         Log.i(
             TAG,

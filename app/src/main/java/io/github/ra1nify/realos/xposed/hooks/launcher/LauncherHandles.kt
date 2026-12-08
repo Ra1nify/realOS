@@ -173,7 +173,89 @@ data class CategoryModeHandles(
     val categoryDimenFolderPaddingMethod: Method? = null,
     val drawerPoolObtainPreviewChildMethod: Method? = null,
     val categoryStackedTextViewClass: Class<*>? = null,
-)
+    val gridSpanSizerGetSpanSizeMethod: Method? = null,
+    val gridSpanSizerAdapterField: Field? = null,
+    val categoryTouchGetMovementFlagsMethod: Method? = null,
+    val appsGridLayoutManagerClass: Class<*>? = null,
+    val appsGridIsCategoryField: Field? = null,
+    val appsGridInDragStateField: Field? = null,
+    val appsGridAdapterField: Field? = null,
+    val gridOnLayoutChildrenMethod: Method? = null,
+    val gridScrollVerticallyByMethod: Method? = null,
+    val gridSupportsPredictiveAnimMethod: Method? = null,
+    val linearComputeVerticalOffsetMethod: Method? = null,
+    val linearComputeVerticalExtentMethod: Method? = null,
+    val linearComputeVerticalRangeMethod: Method? = null,
+    val linearScrollToPositionMethod: Method? = null,
+    val linearScrollToPositionWithOffsetMethod: Method? = null,
+    val recyclerGetViewForPositionMethod: Method? = null,
+    val stateGetItemCountMethod: Method? = null,
+    val layoutMgrDetachAndScrapMethod: Method? = null,
+    val layoutMgrRemoveAndRecycleMethod: Method? = null,
+    val layoutMgrAddViewMethod: Method? = null,
+    val layoutMgrLayoutDecoratedMethod: Method? = null,
+    val layoutMgrOffsetChildrenVerticalMethod: Method? = null,
+    val layoutMgrGetPositionMethod: Method? = null,
+    val layoutMgrGetChildCountMethod: Method? = null,
+    val layoutMgrGetChildAtMethod: Method? = null,
+    val layoutMgrGetWidthMethod: Method? = null,
+    val layoutMgrGetHeightMethod: Method? = null,
+    val layoutMgrGetPaddingLeftMethod: Method? = null,
+    val layoutMgrGetPaddingTopMethod: Method? = null,
+    val layoutMgrGetPaddingRightMethod: Method? = null,
+    val layoutMgrGetPaddingBottomMethod: Method? = null,
+    val itemTouchHelperClass: Class<*>? = null,
+    val itemTouchRecyclerViewField: Field? = null,
+    val itemTouchGestureOnLongPressMethod: Method? = null,
+    val itemTouchGestureOuterField: Field? = null,
+    val itemTouchListenerInterceptMethod: Method? = null,
+    val itemTouchListenerTouchMethod: Method? = null,
+    val launcherPauseMethod: Method? = null,
+    val launcherStopMethod: Method? = null,
+    val launcherBackPressedMethod: Method? = null,
+    val launcherGetDragLayerMethod: Method? = null,
+    val allAppsShowFolderBlurMethod: Method? = null,
+    val allAppsHideFolderBlurMethod: Method? = null,
+    val customWidgetHostViewClass: Class<*>? = null,
+    val customWidgetOnMeasureMethod: Method? = null,
+    val customWidgetOnLayoutMethod: Method? = null,
+    val customWidgetCornerRectField: Field? = null,
+    val customWidgetChildScaleXField: Field? = null,
+    val customWidgetChildScaleYField: Field? = null,
+) {
+    val isCategory2DLayoutReady: Boolean
+        get() = appsGridLayoutManagerClass != null &&
+            appsGridIsCategoryField != null &&
+            appsGridAdapterField != null &&
+            gridAdapterAppsField != null &&
+            categoryItemsField != null &&
+            categoryItemTypeField != null &&
+            categoryItemViewTypeField != null &&
+            gridOnLayoutChildrenMethod != null &&
+            gridScrollVerticallyByMethod != null &&
+            gridSupportsPredictiveAnimMethod != null &&
+            linearComputeVerticalOffsetMethod != null &&
+            linearComputeVerticalExtentMethod != null &&
+            linearComputeVerticalRangeMethod != null &&
+            linearScrollToPositionMethod != null &&
+            linearScrollToPositionWithOffsetMethod != null &&
+            recyclerGetViewForPositionMethod != null &&
+            stateGetItemCountMethod != null &&
+            layoutMgrDetachAndScrapMethod != null &&
+            layoutMgrRemoveAndRecycleMethod != null &&
+            layoutMgrAddViewMethod != null &&
+            layoutMgrLayoutDecoratedMethod != null &&
+            layoutMgrOffsetChildrenVerticalMethod != null &&
+            layoutMgrGetPositionMethod != null &&
+            layoutMgrGetChildCountMethod != null &&
+            layoutMgrGetChildAtMethod != null &&
+            layoutMgrGetWidthMethod != null &&
+            layoutMgrGetHeightMethod != null &&
+            layoutMgrGetPaddingLeftMethod != null &&
+            layoutMgrGetPaddingTopMethod != null &&
+            layoutMgrGetPaddingRightMethod != null &&
+            layoutMgrGetPaddingBottomMethod != null
+}
 
 /** Reflection handles for the hotseat background layer. */
 data class DockerBgHandles(
@@ -966,6 +1048,202 @@ data class LauncherHandles(
                     KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS,
                     symbols.categoryStackedTextViewClass
                 ) { it.restore(classLoader) },
+                gridSpanSizerGetSpanSizeMethod = method(
+                    KEY_CATEGORY_GRID_SPAN_SIZER_GET,
+                    symbols.gridSpanSizerGetSpanSizeMethod
+                ),
+                gridSpanSizerAdapterField = field(
+                    KEY_CATEGORY_GRID_SPAN_SIZER_ADAPTER,
+                    symbols.gridSpanSizerAdapterField
+                ),
+                categoryTouchGetMovementFlagsMethod = method(
+                    KEY_CATEGORY_TOUCH_MOVEMENT_FLAGS,
+                    symbols.categoryTouchGetMovementFlagsMethod
+                ),
+                appsGridLayoutManagerClass = restore(
+                    KEY_CATEGORY_2D_LM_CLASS,
+                    symbols.appsGridLayoutManagerClass
+                ) { it.restore(classLoader) },
+                appsGridIsCategoryField = field(
+                    KEY_CATEGORY_2D_IS_CATEGORY,
+                    symbols.appsGridIsCategoryField
+                ),
+                appsGridInDragStateField = field(
+                    KEY_CATEGORY_2D_IN_DRAG_STATE,
+                    symbols.appsGridInDragStateField
+                ),
+                appsGridAdapterField = field(
+                    KEY_CATEGORY_2D_ADAPTER_FIELD,
+                    symbols.appsGridAdapterField
+                ),
+                gridOnLayoutChildrenMethod = method(
+                    KEY_CATEGORY_2D_ON_LAYOUT_CHILDREN,
+                    symbols.gridOnLayoutChildrenMethod
+                ),
+                gridScrollVerticallyByMethod = method(
+                    KEY_CATEGORY_2D_SCROLL_VERTICALLY,
+                    symbols.gridScrollVerticallyByMethod
+                ),
+                gridSupportsPredictiveAnimMethod = method(
+                    KEY_CATEGORY_2D_PREDICTIVE_ANIM,
+                    symbols.gridSupportsPredictiveAnimMethod
+                ),
+                linearComputeVerticalOffsetMethod = method(
+                    KEY_CATEGORY_2D_COMPUTE_OFFSET,
+                    symbols.linearComputeVerticalOffsetMethod
+                ),
+                linearComputeVerticalExtentMethod = method(
+                    KEY_CATEGORY_2D_COMPUTE_EXTENT,
+                    symbols.linearComputeVerticalExtentMethod
+                ),
+                linearComputeVerticalRangeMethod = method(
+                    KEY_CATEGORY_2D_COMPUTE_RANGE,
+                    symbols.linearComputeVerticalRangeMethod
+                ),
+                linearScrollToPositionMethod = method(
+                    KEY_CATEGORY_2D_SCROLL_TO_POS,
+                    symbols.linearScrollToPositionMethod
+                ),
+                linearScrollToPositionWithOffsetMethod = method(
+                    KEY_CATEGORY_2D_SCROLL_TO_POS_OFFSET,
+                    symbols.linearScrollToPositionWithOffsetMethod
+                ),
+                recyclerGetViewForPositionMethod = method(
+                    KEY_CATEGORY_2D_RECYCLER_GET_VIEW,
+                    symbols.recyclerGetViewForPositionMethod
+                ),
+                stateGetItemCountMethod = method(
+                    KEY_CATEGORY_2D_STATE_GET_COUNT,
+                    symbols.stateGetItemCountMethod
+                ),
+                layoutMgrDetachAndScrapMethod = method(
+                    KEY_CATEGORY_2D_DETACH_AND_SCRAP,
+                    symbols.layoutMgrDetachAndScrapMethod
+                ),
+                layoutMgrRemoveAndRecycleMethod = method(
+                    KEY_CATEGORY_2D_REMOVE_AND_RECYCLE,
+                    symbols.layoutMgrRemoveAndRecycleMethod
+                ),
+                layoutMgrAddViewMethod = method(
+                    KEY_CATEGORY_2D_ADD_VIEW,
+                    symbols.layoutMgrAddViewMethod
+                ),
+                layoutMgrLayoutDecoratedMethod = method(
+                    KEY_CATEGORY_2D_LAYOUT_DECORATED,
+                    symbols.layoutMgrLayoutDecoratedMethod
+                ),
+                layoutMgrOffsetChildrenVerticalMethod = method(
+                    KEY_CATEGORY_2D_OFFSET_VERTICAL,
+                    symbols.layoutMgrOffsetChildrenVerticalMethod
+                ),
+                layoutMgrGetPositionMethod = method(
+                    KEY_CATEGORY_2D_GET_POSITION,
+                    symbols.layoutMgrGetPositionMethod
+                ),
+                layoutMgrGetChildCountMethod = method(
+                    KEY_CATEGORY_2D_GET_CHILD_COUNT,
+                    symbols.layoutMgrGetChildCountMethod
+                ),
+                layoutMgrGetChildAtMethod = method(
+                    KEY_CATEGORY_2D_GET_CHILD_AT,
+                    symbols.layoutMgrGetChildAtMethod
+                ),
+                layoutMgrGetWidthMethod = method(
+                    KEY_CATEGORY_2D_GET_WIDTH,
+                    symbols.layoutMgrGetWidthMethod
+                ),
+                layoutMgrGetHeightMethod = method(
+                    KEY_CATEGORY_2D_GET_HEIGHT,
+                    symbols.layoutMgrGetHeightMethod
+                ),
+                layoutMgrGetPaddingLeftMethod = method(
+                    KEY_CATEGORY_2D_GET_PADDING_LEFT,
+                    symbols.layoutMgrGetPaddingLeftMethod
+                ),
+                layoutMgrGetPaddingTopMethod = method(
+                    KEY_CATEGORY_2D_GET_PADDING_TOP,
+                    symbols.layoutMgrGetPaddingTopMethod
+                ),
+                layoutMgrGetPaddingRightMethod = method(
+                    KEY_CATEGORY_2D_GET_PADDING_RIGHT,
+                    symbols.layoutMgrGetPaddingRightMethod
+                ),
+                layoutMgrGetPaddingBottomMethod = method(
+                    KEY_CATEGORY_2D_GET_PADDING_BOTTOM,
+                    symbols.layoutMgrGetPaddingBottomMethod
+                ),
+                itemTouchHelperClass = restore(
+                    KEY_CATEGORY_TOUCH_HELPER_CLASS,
+                    symbols.itemTouchHelperClass
+                ) { it.restore(classLoader) },
+                itemTouchRecyclerViewField = field(
+                    KEY_CATEGORY_TOUCH_HELPER_RV,
+                    symbols.itemTouchRecyclerViewField
+                ),
+                itemTouchGestureOnLongPressMethod = method(
+                    KEY_CATEGORY_TOUCH_GESTURE_LONG_PRESS,
+                    symbols.itemTouchGestureOnLongPressMethod
+                ),
+                itemTouchGestureOuterField = field(
+                    KEY_CATEGORY_TOUCH_GESTURE_OUTER,
+                    symbols.itemTouchGestureOuterField
+                ),
+                itemTouchListenerInterceptMethod = method(
+                    KEY_CATEGORY_TOUCH_LISTENER_INTERCEPT,
+                    symbols.itemTouchListenerInterceptMethod
+                ),
+                itemTouchListenerTouchMethod = method(
+                    KEY_CATEGORY_TOUCH_LISTENER_TOUCH,
+                    symbols.itemTouchListenerTouchMethod
+                ),
+                launcherPauseMethod = method(
+                    KEY_CATEGORY_LAUNCHER_PAUSE,
+                    symbols.launcherPauseMethod
+                ),
+                launcherStopMethod = method(
+                    KEY_CATEGORY_LAUNCHER_STOP,
+                    symbols.launcherStopMethod
+                ),
+                launcherBackPressedMethod = method(
+                    KEY_CATEGORY_LAUNCHER_BACK_PRESSED,
+                    symbols.launcherBackPressedMethod
+                ),
+                launcherGetDragLayerMethod = method(
+                    KEY_CATEGORY_LAUNCHER_GET_DRAG_LAYER,
+                    symbols.launcherGetDragLayerMethod
+                ),
+                allAppsShowFolderBlurMethod = method(
+                    KEY_CATEGORY_ALLAPPS_SHOW_FOLDER_BLUR,
+                    symbols.allAppsShowFolderBlurMethod
+                ),
+                allAppsHideFolderBlurMethod = method(
+                    KEY_CATEGORY_ALLAPPS_HIDE_FOLDER_BLUR,
+                    symbols.allAppsHideFolderBlurMethod
+                ),
+                customWidgetHostViewClass = restore(
+                    KEY_CATEGORY_CUSTOM_WIDGET_CLASS,
+                    symbols.customWidgetHostViewClass
+                ) { it.restore(classLoader) },
+                customWidgetOnMeasureMethod = method(
+                    KEY_CATEGORY_CUSTOM_WIDGET_ON_MEASURE,
+                    symbols.customWidgetOnMeasureMethod
+                ),
+                customWidgetOnLayoutMethod = method(
+                    KEY_CATEGORY_CUSTOM_WIDGET_ON_LAYOUT,
+                    symbols.customWidgetOnLayoutMethod
+                ),
+                customWidgetCornerRectField = field(
+                    KEY_CATEGORY_CUSTOM_WIDGET_CORNER_RECT,
+                    symbols.customWidgetCornerRectField
+                ),
+                customWidgetChildScaleXField = field(
+                    KEY_CATEGORY_CUSTOM_WIDGET_SCALE_X,
+                    symbols.customWidgetChildScaleXField
+                ),
+                customWidgetChildScaleYField = field(
+                    KEY_CATEGORY_CUSTOM_WIDGET_SCALE_Y,
+                    symbols.customWidgetChildScaleYField
+                ),
             )
         }
 

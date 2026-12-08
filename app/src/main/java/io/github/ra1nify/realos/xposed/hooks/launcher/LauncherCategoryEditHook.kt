@@ -13,6 +13,7 @@ import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -53,11 +54,14 @@ object LauncherCategoryEditHook {
     private var installed = false
 
     private val activeMoveContext = ThreadLocal<MoveInvocation?>()
-    private val pendingMoves = WeakHashMap<Any, PendingMove>()
+    private val pendingMoves = Collections.synchronizedMap(WeakHashMap<Any, PendingMove>())
     private val closingFolders = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     )
-    private val folderMirrorListeners = WeakHashMap<View, Pair<View, ViewTreeObserver.OnPreDrawListener>>()
+    private val folderMirrorListeners = Collections.synchronizedMap(
+        WeakHashMap<View, Pair<View, ViewTreeObserver.OnPreDrawListener>>()
+    )
+    private val activeAnimMaxChildCount = ThreadLocal<Int?>()
 
     fun install(module: XposedModule, handles: CategoryModeHandles) {
         if (installed) return
@@ -170,6 +174,7 @@ object LauncherCategoryEditHook {
                 }
             }
             installMoveCategoryHooks(module, handles)
+            installFolderAnimWaveHook(module, handles, folderInflate.declaringClass.classLoader)
             module.log(Log.INFO, TAG, "Installed folder header menu and MoveCategory hooks")
         }.onFailure {
             installed = false
@@ -184,6 +189,70 @@ object LauncherCategoryEditHook {
         synchronized(pendingMoves) { pendingMoves.clear() }
         closingFolders.clear()
         folderMirrorListeners.clear()
+        activeAnimMaxChildCount.remove()
+    }
+
+    private fun installFolderAnimWaveHook(
+        module: XposedModule,
+        handles: CategoryModeHandles,
+        classLoader: ClassLoader?,
+    ) {
+        val managerClass = runCatching {
+            Class.forName(
+                "com.android.launcher3.allapps.categoryfolder.CategoryFolderManager",
+                false,
+                classLoader,
+            )
+        }.getOrNull()
+        val showAnimMethod = runCatching {
+            managerClass?.getDeclaredMethod(
+                "showCategoryAnimation",
+                java.lang.Boolean.TYPE,
+                java.lang.Boolean.TYPE,
+            )
+        }.getOrNull()
+        val handleWaveMethod = runCatching {
+            managerClass?.getDeclaredMethod(
+                "handleOldTabletLayout",
+                Integer.TYPE,
+                Integer.TYPE,
+                Integer.TYPE,
+                Integer.TYPE,
+                Integer.TYPE,
+            )
+        }.getOrNull()
+        val folderIconField = runCatching {
+            managerClass?.getDeclaredField("mFolderIcon")?.apply { isAccessible = true }
+        }.getOrNull()
+        if (showAnimMethod == null || handleWaveMethod == null || folderIconField == null) {
+            module.log(Log.WARN, TAG, "fail closed: CategoryFolderManager animation hooks unavailable")
+            return
+        }
+
+        module.hook(showAnimMethod).intercept { chain ->
+            val maxChild = runCatching {
+                val iconContainer = folderIconField.get(chain.thisObject) ?: return@runCatching null
+                (handles.categoryIconGetMaxChildMethod?.invoke(iconContainer) as? Int)?.coerceAtLeast(1)
+            }.getOrNull()
+            val prev = activeAnimMaxChildCount.get()
+            activeAnimMaxChildCount.set(maxChild)
+            try {
+                chain.proceed()
+            } finally {
+                if (prev == null) activeAnimMaxChildCount.remove() else activeAnimMaxChildCount.set(prev)
+            }
+        }
+
+        module.hook(handleWaveMethod).intercept { chain ->
+            val result = (chain.proceed() as? Int) ?: return@intercept 0
+            if (result != 0) return@intercept result
+            val index = chain.args.getOrNull(1) as? Int ?: return@intercept result
+            val maxChild = activeAnimMaxChildCount.get() ?: return@intercept result
+            // Non-preview icons must not get wave 0, otherwise CategoryFolderManager sets
+            // textAlpha=0f and skips both open and close displacement/alpha animations.
+            val normalPreviewCount = (maxChild - 1).coerceAtLeast(1)
+            if (index >= normalPreviewCount) 1 else 0
+        }
     }
 
     internal fun syncOpenFolderHeader(activity: Activity?, handles: CategoryModeHandles) {

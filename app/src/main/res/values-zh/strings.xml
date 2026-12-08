@@ -419,6 +419,8 @@
     <string name="launcher_category_page_title">管理分组</string>
     <string name="launcher_category_manage_groups">分组管理</string>
     <string name="launcher_category_add_widget">添加组件</string>
+    <string name="launcher_category_widgets_summary">已添加 %1$d 个组件</string>
+    <string name="launcher_category_widgets_empty_summary">管理组合分页内展示的桌面小组件</string>
     <string name="launcher_widget_page_title">组件</string>
     <string name="launcher_widget_loading">正在加载组件…</string>
     <string name="launcher_widget_empty">没有可用组件</string>
@@ -441,6 +443,7 @@
     <string name="launcher_category_delete">删除</string>
     <string name="launcher_category_remove">移除</string>
     <string name="launcher_widget_configure">组件设置</string>
+    <string name="launcher_widget_open_app">打开应用</string>
     <string name="launcher_category_member_title">组内应用</string>
     <string name="launcher_category_name_dialog_title">分组名称</string>
     <string name="launcher_category_name_dialog_placeholder">输入分组名称</string>

@@ -420,6 +420,8 @@
     <string name="launcher_category_page_title">Manage groups</string>
     <string name="launcher_category_manage_groups">Manage groups</string>
     <string name="launcher_category_add_widget">Add widget</string>
+    <string name="launcher_category_widgets_summary">%1$d widgets added</string>
+    <string name="launcher_category_widgets_empty_summary">Manage widgets shown on the drawer page</string>
     <string name="launcher_widget_page_title">Widgets</string>
     <string name="launcher_widget_loading">Loading widgets…</string>
     <string name="launcher_widget_empty">No widgets available</string>
@@ -442,6 +444,7 @@
     <string name="launcher_category_delete">Delete</string>
     <string name="launcher_category_remove">Remove</string>
     <string name="launcher_widget_configure">Settings</string>
+    <string name="launcher_widget_open_app">Open app</string>
     <string name="launcher_category_member_title">Group apps</string>
     <string name="launcher_category_name_dialog_title">Group name</string>
     <string name="launcher_category_name_dialog_placeholder">Enter a group name</string>

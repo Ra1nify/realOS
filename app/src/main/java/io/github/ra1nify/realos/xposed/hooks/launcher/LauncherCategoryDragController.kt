@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -19,7 +20,6 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewParent
 import android.view.animation.DecelerateInterpolator
@@ -32,16 +32,16 @@ import io.github.ra1nify.realos.R
 import io.github.ra1nify.realos.util.ModuleResources
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import kotlin.math.abs
-import kotlin.math.hypot
 
 /**
- * Two-phase combination grid controller: long press lifts the item, dragging promotes it
- * into drag-and-drop with the remove bar, releasing settles it or activates the COUI popup.
+ * Pure drag-and-drop controller for combination-page cards and widgets, plus shared COUI
+ * popup menu helpers used by expanded folder and widget header menus.
  */
 internal object LauncherCategoryDragController {
 
     private const val TAG = "RealOS-LauncherCategoryDrag"
-    private const val WIDGET_ROW_PREFIX = "realos_widgets_"
+    private const val WIDGET_ROW_PREFIX =
+        io.github.ra1nify.realos.launcher.LauncherCategoryContract.WIDGET_ROW_PREFIX
     private const val SWAP_COOLDOWN_MS = 180L
     private const val DROP_SETTLE_DURATION_MS = 140L
     private const val EDGE_SCROLL_INTERVAL_MS = 16L
@@ -84,32 +84,34 @@ internal object LauncherCategoryDragController {
         val adapter: Any,
         val decorView: ViewGroup,
         val overlayRoot: FrameLayout,
+        val dropPreviewView: View,
         val dragView: ImageView,
         val dragBitmap: Bitmap,
-        val couiPopup: PopupWindow?,
         val removeBar: FrameLayout?,
         val removeLabel: TextView?,
         val removeZoneTopPx: Int,
         val startRawX: Float,
         val startRawY: Float,
-        val dragPromoteThresholdPx: Float,
         val touchOffsetX: Float,
         val touchOffsetY: Float,
         val initialOrder: List<String>,
+        val initialPositions: Map<String, LauncherCategory2DLayoutEngine.GridPos>,
+        val handles: CategoryModeHandles,
+        val notifyDataSetChanged: java.lang.reflect.Method?,
         val getChildAdapterPosition: java.lang.reflect.Method,
         val notifyItemMoved: java.lang.reflect.Method,
         val typeField: java.lang.reflect.Field,
         val viewTypeField: java.lang.reflect.Field,
-        val onReorder: (List<String>) -> Unit,
+        val onReorder: (List<String>, Map<String, LauncherCategory2DLayoutEngine.GridPos>) -> Unit,
         val onRemove: (String, Int) -> Unit,
     ) {
         var lastRawX = startRawX
         var lastRawY = startRawY
         var lastSwapAt = 0L
-        var promotedToDrag = false
         var inRemoveZone = false
         var edgeScrollDelta = 0
         var finished = false
+        var cleanedUp = false
     }
 
     @Volatile
@@ -119,7 +121,7 @@ internal object LauncherCategoryDragController {
     private var activeCouiPopup: PopupWindow? = null
 
     @Volatile
-    private var settlingOverlay: Pair<ViewGroup, View>? = null
+    private var settlingSession: DragSession? = null
 
     @Volatile
     private var couiMissingLogged = false
@@ -127,7 +129,7 @@ internal object LauncherCategoryDragController {
     private val edgeScrollTask = object : Runnable {
         override fun run() {
             val current = session ?: return
-            if (current.finished || !current.promotedToDrag || current.edgeScrollDelta == 0) return
+            if (current.finished || current.edgeScrollDelta == 0) return
             current.recyclerView.scrollBy(0, current.edgeScrollDelta)
             handleDragMove(current, current.lastRawX, current.lastRawY)
             current.overlayRoot.postDelayed(this, EDGE_SCROLL_INTERVAL_MS)
@@ -173,11 +175,13 @@ internal object LauncherCategoryDragController {
         items: MutableList<Any?>,
         adapter: Any,
         handles: CategoryModeHandles,
-        editMenuSpec: EditMenuSpec? = null,
         disallowItemParentIntercept: Boolean = true,
-        onReorder: (List<String>) -> Unit,
+        onReorder: (List<String>, Map<String, LauncherCategory2DLayoutEngine.GridPos>) -> Unit,
         onRemove: (String, Int) -> Unit,
     ): Boolean {
+        if (activity.isFinishing || activity.isDestroyed || !itemView.isAttachedToWindow) {
+            return false
+        }
         session?.let { existing ->
             if (existing.finished || !existing.decorView.isAttachedToWindow || !existing.itemView.isAttachedToWindow) {
                 forceClearSession(existing)
@@ -201,8 +205,12 @@ internal object LauncherCategoryDragController {
                 Int::class.javaPrimitiveType,
             )
         }.getOrNull() ?: return false
+        val notifyDataSetChanged = runCatching {
+            adapter.javaClass.getMethod("notifyDataSetChanged")
+        }.getOrNull()
+        LauncherCategory2DGridController.registerRecyclerView(recyclerView, adapter, handles)
 
-        val bitmap = captureSnapshot(snapshotTarget) ?: return false
+        val bitmap = captureSnapshot(snapshotTarget, handles) ?: return false
         val decorLoc = IntArray(2)
         val targetLoc = IntArray(2)
         decorView.getLocationOnScreen(decorLoc)
@@ -262,29 +270,31 @@ internal object LauncherCategoryDragController {
             removeLabel = label
         }
 
+        val dropPreviewView = View(activity).apply {
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f * density
+                setColor(Color.argb(0x1C, 0xFF, 0xFF, 0xFF))
+                setStroke((1.5f * density).toInt().coerceAtLeast(1), Color.argb(0x55, 0xFF, 0xFF, 0xFF))
+            }
+        }
+        overlayRoot.addView(
+            dropPreviewView,
+            FrameLayout.LayoutParams(snapshotTarget.width, snapshotTarget.height),
+        )
         val dragView = ImageView(activity).apply {
             setImageBitmap(bitmap)
             x = initialX
             y = initialY
-            scaleX = 1.03f
-            scaleY = 1.03f
+            scaleX = 1.04f
+            scaleY = 1.04f
             alpha = 0.96f
         }
         overlayRoot.addView(
             dragView,
             FrameLayout.LayoutParams(snapshotTarget.width, snapshotTarget.height),
         )
-
-        val couiPopup = editMenuSpec
-            ?.takeIf { it.sizeOptions.isNotEmpty() || it.actions.isNotEmpty() }
-            ?.let { spec ->
-                showCouiPopupMenu(
-                    activity = activity,
-                    anchor = snapshotTarget,
-                    spec = spec,
-                    handles = handles,
-                )
-            }
 
         decorView.addView(
             overlayRoot,
@@ -294,15 +304,15 @@ internal object LauncherCategoryDragController {
             ),
         )
 
+        itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         itemView.setHasTransientState(true)
         itemView.alpha = 0f
         // Interception anchors on the item view; blocking the RecyclerView swallows MOVE/UP.
         val interceptAnchor: View = if (disallowItemParentIntercept) itemView else recyclerView
         setAncestorsDisallowIntercept(interceptAnchor, true)
 
-        val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
-        val promoteThreshold = (touchSlop * 1.35f).coerceAtLeast(12f * density)
-        val initialOrder = extractWidgetOrder(items, typeField, viewTypeField)
+        val initialOrder = extractUnifiedOrder(items, typeField, viewTypeField)
+        val initialPositions = LauncherCategory2DGridController.currentPositions(recyclerView)
         val newSession = DragSession(
             typeId = typeId,
             removable = removable,
@@ -314,18 +324,20 @@ internal object LauncherCategoryDragController {
             adapter = adapter,
             decorView = decorView,
             overlayRoot = overlayRoot,
+            dropPreviewView = dropPreviewView,
             dragView = dragView,
             dragBitmap = bitmap,
-            couiPopup = couiPopup,
             removeBar = removeBar,
             removeLabel = removeLabel,
             removeZoneTopPx = removeZoneTopPx,
             startRawX = rawX,
             startRawY = rawY,
-            dragPromoteThresholdPx = promoteThreshold,
             touchOffsetX = touchOffsetX,
             touchOffsetY = touchOffsetY,
             initialOrder = initialOrder,
+            initialPositions = initialPositions,
+            handles = handles,
+            notifyDataSetChanged = notifyDataSetChanged,
             getChildAdapterPosition = getChildAdapterPosition,
             notifyItemMoved = notifyItemMoved,
             typeField = typeField,
@@ -334,6 +346,12 @@ internal object LauncherCategoryDragController {
             onRemove = onRemove,
         )
         session = newSession
+        removeBar?.let { bar ->
+            bar.visibility = View.VISIBLE
+            bar.animate().alpha(1f).setDuration(140L).start()
+        }
+        LauncherCategory2DGridController.beginFreeDrag(recyclerView)
+        updateDropPreview(newSession)
         return true
     }
 
@@ -342,16 +360,6 @@ internal object LauncherCategoryDragController {
         if (current.finished) return
         when (actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                current.lastRawX = rawX
-                current.lastRawY = rawY
-                if (!current.promotedToDrag) {
-                    val dist = hypot(
-                        (rawX - current.startRawX).toDouble(),
-                        (rawY - current.startRawY).toDouble(),
-                    ).toFloat()
-                    if (dist < current.dragPromoteThresholdPx) return
-                    promoteToDrag(current)
-                }
                 handleDragMove(current, rawX, rawY)
             }
             MotionEvent.ACTION_UP -> finishDrag(current, cancelled = false)
@@ -359,26 +367,25 @@ internal object LauncherCategoryDragController {
         }
     }
 
+    fun cancelActiveDrag(): Boolean {
+        val current = session
+        if (current != null && !current.finished) {
+            finishDrag(current, cancelled = true)
+            return true
+        }
+        clearSettlingOverlay()
+        return false
+    }
+
     fun reset() {
         dismissOpenMenu()
+        clearSettlingOverlay()
         val current = session ?: return
         session = null
         current.finished = true
         current.overlayRoot.removeCallbacks(edgeScrollTask)
-        dismissCouiPopup(current.couiPopup)
+        LauncherCategory2DGridController.endFreeDrag(current.recyclerView, commit = false)
         cleanupDragVisuals(current)
-    }
-
-    private fun promoteToDrag(current: DragSession) {
-        current.promotedToDrag = true
-        if (activeCouiPopup === current.couiPopup) {
-            activeCouiPopup = null
-        }
-        dismissCouiPopup(current.couiPopup)
-        current.removeBar?.let { bar ->
-            bar.visibility = View.VISIBLE
-            bar.animate().alpha(1f).setDuration(140L).start()
-        }
     }
 
     private fun handleDragMove(current: DragSession, rawX: Float, rawY: Float) {
@@ -399,6 +406,7 @@ internal object LauncherCategoryDragController {
             updateRemoveZoneVisual(current, inRemove)
         }
         if (inRemove) {
+            current.dropPreviewView.visibility = View.GONE
             updateEdgeScroll(current, 0)
             return
         }
@@ -419,6 +427,7 @@ internal object LauncherCategoryDragController {
         updateEdgeScroll(current, nextScrollDelta)
 
         val now = SystemClock.uptimeMillis()
+        if (handleDragMove2D(current, decorLoc, recyclerLoc, now)) return
         if (now - current.lastSwapAt < SWAP_COOLDOWN_MS) return
         val targetChild = findChildAt(current.recyclerView, localX, localY) ?: return
         if (targetChild === current.itemView) return
@@ -431,7 +440,7 @@ internal object LauncherCategoryDragController {
         if (targetViewType != 1) return
         val targetTypeId = runCatching { current.typeField.get(targetItem) as? String }.getOrNull()
             ?: return
-        if (!targetTypeId.startsWith(WIDGET_ROW_PREFIX)) return
+        // Unified 1D fallback allows swapping across both widget rows and category cards.
 
         val fromPos = findPositionByTypeId(current.items, current.typeField, current.typeId)
         if (fromPos in current.items.indices && fromPos != targetPos) {
@@ -447,88 +456,45 @@ internal object LauncherCategoryDragController {
         current.finished = true
         current.overlayRoot.removeCallbacks(edgeScrollTask)
 
-        // Released before the drag threshold: restore the host row, re-enable the COUI popup,
-        // fade out the lift overlay.
-        if (!cancelled && !current.promotedToDrag && current.couiPopup != null) {
-            current.couiPopup.isTouchable = true
-            current.couiPopup.isFocusable = true
-            current.couiPopup.isOutsideTouchable = true
-            runCatching { current.couiPopup.update() }
-            current.itemView.alpha = 1f
-            current.itemView.setHasTransientState(false)
-            val interceptAnchor: View =
-                if (current.disallowItemParentIntercept) current.itemView else current.recyclerView
-            setAncestorsDisallowIntercept(interceptAnchor, false)
-            if (session === current) session = null
-
-            val decorLoc = IntArray(2)
-            val targetLoc = IntArray(2)
-            current.decorView.getLocationOnScreen(decorLoc)
-            current.snapshotTarget.getLocationOnScreen(targetLoc)
-            val targetX = (targetLoc[0] - decorLoc[0]).toFloat()
-            val targetY = (targetLoc[1] - decorLoc[1]).toFloat()
-            settlingOverlay = current.decorView to current.overlayRoot
-            current.dragView.animate()
-                .x(targetX)
-                .y(targetY)
-                .scaleX(1f)
-                .scaleY(1f)
-                .alpha(0f)
-                .setDuration(110L)
-                .setInterpolator(DecelerateInterpolator())
-                .setListener(object : AnimatorListenerAdapter() {
-                    private var cleaned = false
-                    private fun finishSettle() {
-                        if (cleaned) return
-                        cleaned = true
-                        cleanupDragVisuals(current)
-                        if (settlingOverlay?.second === current.overlayRoot) {
-                            settlingOverlay = null
-                        }
-                    }
-
-                    override fun onAnimationEnd(animation: Animator) = finishSettle()
-                    override fun onAnimationCancel(animation: Animator) = finishSettle()
-                })
-                .start()
-            return
-        }
-
         if (cancelled) {
-            if (activeCouiPopup === current.couiPopup) activeCouiPopup = null
-            dismissCouiPopup(current.couiPopup)
+            LauncherCategory2DGridController.endFreeDrag(current.recyclerView, commit = false)
+            runCatching { current.notifyDataSetChanged?.invoke(current.adapter) }
             cleanupDragVisuals(current)
-            session = null
+            if (session === current) session = null
             return
         }
 
         if (current.inRemoveZone && current.removable) {
+            LauncherCategory2DGridController.endFreeDrag(current.recyclerView, commit = false)
+            current.dropPreviewView.visibility = View.GONE
             val pos = findPositionByTypeId(current.items, current.typeField, current.typeId)
             cleanupDragVisuals(current)
             runCatching { current.onRemove(current.typeId, pos) }
                 .onFailure { Log.w(TAG, "Failed to handle drag remove", it) }
-            session = null
+            if (session === current) session = null
             return
         }
 
-        val finalOrder = extractWidgetOrder(current.items, current.typeField, current.viewTypeField)
-        if (finalOrder != current.initialOrder) {
-            runCatching { current.onReorder(finalOrder) }
+        current.dropPreviewView.visibility = View.GONE
+        val finalOrder = extractUnifiedOrder(current.items, current.typeField, current.viewTypeField)
+        val finalPositions = LauncherCategory2DGridController.endFreeDrag(
+            current.recyclerView,
+            commit = true,
+        ).orEmpty()
+        if (finalOrder != current.initialOrder ||
+            (finalPositions.isNotEmpty() && finalPositions != current.initialPositions)
+        ) {
+            runCatching { current.onReorder(finalOrder, finalPositions) }
                 .onFailure { Log.w(TAG, "Failed to persist widget order", it) }
         }
 
-        val decorLoc = IntArray(2)
-        val targetLoc = IntArray(2)
-        current.decorView.getLocationOnScreen(decorLoc)
-        current.snapshotTarget.getLocationOnScreen(targetLoc)
-        val targetX = (targetLoc[0] - decorLoc[0]).toFloat()
-        val targetY = (targetLoc[1] - decorLoc[1]).toFloat()
+        val (targetX, targetY) = resolveLiveTargetScreenPosition(current)
         if (abs(current.dragView.x - targetX) < 2f && abs(current.dragView.y - targetY) < 2f) {
             cleanupDragVisuals(current)
-            session = null
+            if (session === current) session = null
             return
         }
-        settlingOverlay = current.decorView to current.overlayRoot
+        settlingSession = current
         current.dragView.animate()
             .x(targetX)
             .y(targetY)
@@ -538,14 +504,11 @@ internal object LauncherCategoryDragController {
             .setDuration(DROP_SETTLE_DURATION_MS)
             .setInterpolator(DecelerateInterpolator())
             .setListener(object : AnimatorListenerAdapter() {
-                private var cleaned = false
                 private fun finishDrop() {
-                    if (cleaned) return
-                    cleaned = true
-                    cleanupDragVisuals(current)
-                    if (settlingOverlay?.second === current.overlayRoot) {
-                        settlingOverlay = null
+                    if (settlingSession === current) {
+                        settlingSession = null
                     }
+                    cleanupDragVisuals(current)
                     if (session === current) session = null
                 }
 
@@ -562,6 +525,9 @@ internal object LauncherCategoryDragController {
         handles: CategoryModeHandles,
         interactiveImmediately: Boolean = false,
     ): PopupWindow? {
+        if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow) {
+            return null
+        }
         val popupClass = handles.couiPopupWindowClass
         val setItems = handles.couiPopupSetItemListMethod
         val setClick = handles.couiPopupSetItemClickMethod
@@ -737,16 +703,16 @@ internal object LauncherCategoryDragController {
         if (session === existing) session = null
         existing.finished = true
         existing.overlayRoot.removeCallbacks(edgeScrollTask)
-        existing.dragView.animate().cancel()
-        if (activeCouiPopup === existing.couiPopup) activeCouiPopup = null
-        dismissCouiPopup(existing.couiPopup)
+        LauncherCategory2DGridController.endFreeDrag(existing.recyclerView, commit = false)
+        existing.dragView.animate().setListener(null).cancel()
         cleanupDragVisuals(existing)
     }
 
     private fun clearSettlingOverlay() {
-        val pair = settlingOverlay ?: return
-        settlingOverlay = null
-        runCatching { pair.first.removeView(pair.second) }
+        val settling = settlingSession ?: return
+        settlingSession = null
+        settling.dragView.animate().setListener(null).cancel()
+        cleanupDragVisuals(settling)
     }
 
     private fun setAncestorsDisallowIntercept(view: View, disallow: Boolean) {
@@ -758,15 +724,27 @@ internal object LauncherCategoryDragController {
     }
 
     private fun cleanupDragVisuals(current: DragSession) {
+        if (current.cleanedUp) return
+        current.cleanedUp = true
         runCatching {
             val interceptAnchor: View =
                 if (current.disallowItemParentIntercept) current.itemView else current.recyclerView
             setAncestorsDisallowIntercept(interceptAnchor, false)
             current.itemView.alpha = 1f
             current.itemView.setHasTransientState(false)
+            revealDraggedChildren(current)
+            current.dropPreviewView.visibility = View.GONE
+            current.overlayRoot.visibility = View.GONE
+            current.overlayRoot.removeView(current.dropPreviewView)
             current.dragView.animate().setListener(null).cancel()
             current.overlayRoot.removeView(current.dragView)
-            current.decorView.removeView(current.overlayRoot)
+            if (current.decorView.isInLayout) {
+                current.decorView.post {
+                    runCatching { current.decorView.removeView(current.overlayRoot) }
+                }
+            } else {
+                current.decorView.removeView(current.overlayRoot)
+            }
             if (!current.dragBitmap.isRecycled) current.dragBitmap.recycle()
         }
     }
@@ -802,14 +780,67 @@ internal object LauncherCategoryDragController {
         }
     }
 
-    private fun captureSnapshot(view: View): Bitmap? {
+    @Volatile
+    private var cachedCategoryCornerRadius: Float? = null
+
+    private fun resolveCategoryCornerRadius(container: View): Float {
+        cachedCategoryCornerRadius?.let { return it }
+        val res = container.resources
+        val resId = res.getIdentifier("category_bg_radius_corner", "dimen", container.context.packageName)
+        val radius = if (resId != 0) {
+            runCatching { res.getDimension(resId) }.getOrNull()
+        } else {
+            null
+        } ?: (20f * res.displayMetrics.density)
+        cachedCategoryCornerRadius = radius
+        return radius
+    }
+
+    private fun captureSnapshot(view: View, handles: CategoryModeHandles): Bitmap? {
         val w = view.width
         val h = view.height
         if (w <= 0 || h <= 0) return null
+        val iconBindClass = handles.categoryIconBindMethod?.declaringClass
         return runCatching {
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bitmap ->
                 val canvas = Canvas(bitmap)
-                view.draw(canvas)
+                if (view is ViewGroup && iconBindClass != null &&
+                    (0 until view.childCount).any { iconBindClass.isInstance(view.getChildAt(it)) }
+                ) {
+                    view.background?.draw(canvas)
+                    val clipPath = Path()
+                    for (i in 0 until view.childCount) {
+                        val child = view.getChildAt(i) ?: continue
+                        if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) {
+                            continue
+                        }
+                        val save = canvas.save()
+                        canvas.translate(child.left.toFloat(), child.top.toFloat())
+                        if (iconBindClass.isInstance(child)) {
+                            val isTablet = runCatching {
+                                handles.categoryIconTabletLayoutField?.getBoolean(child) == true
+                            }.getOrDefault(false)
+                            val catPad = runCatching {
+                                handles.categoryDimenFolderPaddingMethod?.invoke(null, child.resources) as? Int
+                            }.getOrNull() ?: 0
+                            val insetX = if (isTablet) 0f else catPad / 2f
+                            val cardRect = RectF(
+                                insetX,
+                                0f,
+                                (child.width - insetX).coerceAtLeast(insetX + 1f),
+                                child.height.toFloat(),
+                            )
+                            val radius = resolveCategoryCornerRadius(child)
+                            clipPath.reset()
+                            clipPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW)
+                            canvas.clipPath(clipPath)
+                        }
+                        child.draw(canvas)
+                        canvas.restoreToCount(save)
+                    }
+                } else {
+                    view.draw(canvas)
+                }
             }
         }.getOrNull()
     }
@@ -841,7 +872,152 @@ internal object LauncherCategoryDragController {
         item != null && runCatching { typeField.get(item) == typeId }.getOrDefault(false)
     }
 
-    private fun extractWidgetOrder(
+    private fun handleDragMove2D(
+        current: DragSession,
+        decorLoc: IntArray,
+        recyclerLoc: IntArray,
+        now: Long,
+    ): Boolean {
+        if (!LauncherCategory2DGridController.isActiveForRecyclerView(current.recyclerView)) {
+            return false
+        }
+        if (now - current.lastSwapAt >= 90L) {
+            val dragLeftLocalX = (decorLoc[0] + current.dragView.x) - recyclerLoc[0]
+            val dragTopLocalY = (decorLoc[1] + current.dragView.y) - recyclerLoc[1]
+            val freeResult = LauncherCategory2DGridController.updateFreeDragTarget(
+                recyclerView = current.recyclerView,
+                draggedKey = current.typeId,
+                dragLeftLocalX = dragLeftLocalX,
+                dragTopLocalY = dragTopLocalY,
+            )
+            if (freeResult != null) {
+                applyGridOrderToItems(
+                    current.items,
+                    freeResult.orderedKeys,
+                    current.typeField,
+                    current.viewTypeField,
+                )
+                LauncherCategory2DGridController.snapshotForAnimatedRelayout(
+                    current.recyclerView,
+                    current.items,
+                    current.handles,
+                )
+                runCatching { current.notifyDataSetChanged?.invoke(current.adapter) }
+                current.lastSwapAt = now
+            }
+        }
+        updateDropPreview(current)
+        return true
+    }
+
+    private fun updateDropPreview(current: DragSession) {
+        if (!LauncherCategory2DGridController.isActiveForRecyclerView(current.recyclerView)) {
+            current.dropPreviewView.visibility = View.GONE
+            return
+        }
+        val placedRect = LauncherCategory2DGridController.findPlacedRectInRecycler(
+            current.recyclerView,
+            current.typeId,
+        )
+        if (placedRect == null || placedRect.width() <= 0 || placedRect.height() <= 0) {
+            current.dropPreviewView.visibility = View.GONE
+            return
+        }
+        val decorLoc = IntArray(2)
+        val recyclerLoc = IntArray(2)
+        current.decorView.getLocationOnScreen(decorLoc)
+        current.recyclerView.getLocationOnScreen(recyclerLoc)
+        val x = (recyclerLoc[0] - decorLoc[0] + placedRect.left).toFloat()
+        val y = (recyclerLoc[1] - decorLoc[1] + placedRect.top).toFloat()
+        val lp = current.dropPreviewView.layoutParams
+        if (lp != null && (lp.width != placedRect.width() || lp.height != placedRect.height())) {
+            lp.width = placedRect.width()
+            lp.height = placedRect.height()
+            current.dropPreviewView.layoutParams = lp
+        }
+        current.dropPreviewView.x = x
+        current.dropPreviewView.y = y
+        if (current.dropPreviewView.visibility != View.VISIBLE) {
+            current.dropPreviewView.visibility = View.VISIBLE
+        }
+    }
+
+    private fun resolveLiveTargetScreenPosition(current: DragSession): Pair<Float, Float> {
+        val decorLoc = IntArray(2)
+        current.decorView.getLocationOnScreen(decorLoc)
+        if (LauncherCategory2DGridController.isActiveForRecyclerView(current.recyclerView)) {
+            val placed = LauncherCategory2DGridController.findPlacedRectInRecycler(
+                current.recyclerView,
+                current.typeId,
+            )
+            if (placed != null) {
+                val recyclerLoc = IntArray(2)
+                current.recyclerView.getLocationOnScreen(recyclerLoc)
+                return (recyclerLoc[0] - decorLoc[0] + placed.left).toFloat() to
+                    (recyclerLoc[1] - decorLoc[1] + placed.top).toFloat()
+            }
+        }
+        val targetPos = findPositionByTypeId(current.items, current.typeField, current.typeId)
+        for (i in 0 until current.recyclerView.childCount) {
+            val child = current.recyclerView.getChildAt(i) ?: continue
+            val childPos = runCatching {
+                current.getChildAdapterPosition.invoke(current.recyclerView, child) as? Int
+            }.getOrNull()
+            if (childPos == targetPos) {
+                val childLoc = IntArray(2)
+                child.getLocationOnScreen(childLoc)
+                return (childLoc[0] - decorLoc[0]).toFloat() to (childLoc[1] - decorLoc[1]).toFloat()
+            }
+        }
+        val targetLoc = IntArray(2)
+        current.snapshotTarget.getLocationOnScreen(targetLoc)
+        return (targetLoc[0] - decorLoc[0]).toFloat() to (targetLoc[1] - decorLoc[1]).toFloat()
+    }
+
+    private fun revealDraggedChildren(current: DragSession) {
+        val targetPos = findPositionByTypeId(current.items, current.typeField, current.typeId)
+        for (i in 0 until current.recyclerView.childCount) {
+            val child = current.recyclerView.getChildAt(i) ?: continue
+            val childPos = runCatching {
+                current.getChildAdapterPosition.invoke(current.recyclerView, child) as? Int
+            }.getOrNull()
+            if (childPos == targetPos) {
+                child.alpha = 1f
+            }
+        }
+    }
+
+    private fun applyGridOrderToItems(
+        items: MutableList<Any?>,
+        orderedKeys: List<String>,
+        typeField: java.lang.reflect.Field,
+        viewTypeField: java.lang.reflect.Field,
+    ): Boolean {
+        val slotIndices = ArrayList<Int>(orderedKeys.size)
+        val byKey = HashMap<String, Any>(orderedKeys.size)
+        items.forEachIndexed { index, item ->
+            if (item == null) return@forEachIndexed
+            val vt = runCatching { viewTypeField.getInt(item) }.getOrDefault(-1)
+            val key = runCatching { typeField.get(item) as? String }.getOrNull()
+            if (vt == 1 && !key.isNullOrBlank()) {
+                slotIndices += index
+                byKey[key] = item
+            }
+        }
+        if (slotIndices.size != orderedKeys.size) return false
+        var changed = false
+        for (i in orderedKeys.indices) {
+            val item = byKey[orderedKeys[i]] ?: return false
+            val slot = slotIndices[i]
+            if (items[slot] !== item) {
+                items[slot] = item
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    private fun extractUnifiedOrder(
         items: List<Any?>,
         typeField: java.lang.reflect.Field,
         viewTypeField: java.lang.reflect.Field,
@@ -849,9 +1025,7 @@ internal object LauncherCategoryDragController {
         if (item == null) return@mapNotNull null
         val viewType = runCatching { viewTypeField.getInt(item) }.getOrDefault(-1)
         if (viewType != 1) return@mapNotNull null
-        val typeId = runCatching { typeField.get(item) as? String }.getOrNull()
-            ?: return@mapNotNull null
-        if (!typeId.startsWith(WIDGET_ROW_PREFIX)) return@mapNotNull null
-        typeId.removePrefix(WIDGET_ROW_PREFIX)
+        runCatching { typeField.get(item) as? String }.getOrNull()?.takeIf { it.isNotBlank() }
     }
+
 }

@@ -172,6 +172,55 @@ data class CategoryModeSymbols(
     val categoryDimenFolderPaddingMethod: MethodDescriptor? = null,
     val drawerPoolObtainPreviewChildMethod: MethodDescriptor? = null,
     val categoryStackedTextViewClass: ClassDescriptor? = null,
+    val gridSpanSizerGetSpanSizeMethod: MethodDescriptor? = null,
+    val gridSpanSizerAdapterField: FieldDescriptor? = null,
+    val categoryTouchGetMovementFlagsMethod: MethodDescriptor? = null,
+    val appsGridLayoutManagerClass: ClassDescriptor? = null,
+    val appsGridIsCategoryField: FieldDescriptor? = null,
+    val appsGridInDragStateField: FieldDescriptor? = null,
+    val appsGridAdapterField: FieldDescriptor? = null,
+    val gridOnLayoutChildrenMethod: MethodDescriptor? = null,
+    val gridScrollVerticallyByMethod: MethodDescriptor? = null,
+    val gridSupportsPredictiveAnimMethod: MethodDescriptor? = null,
+    val linearComputeVerticalOffsetMethod: MethodDescriptor? = null,
+    val linearComputeVerticalExtentMethod: MethodDescriptor? = null,
+    val linearComputeVerticalRangeMethod: MethodDescriptor? = null,
+    val linearScrollToPositionMethod: MethodDescriptor? = null,
+    val linearScrollToPositionWithOffsetMethod: MethodDescriptor? = null,
+    val recyclerGetViewForPositionMethod: MethodDescriptor? = null,
+    val stateGetItemCountMethod: MethodDescriptor? = null,
+    val layoutMgrDetachAndScrapMethod: MethodDescriptor? = null,
+    val layoutMgrRemoveAndRecycleMethod: MethodDescriptor? = null,
+    val layoutMgrAddViewMethod: MethodDescriptor? = null,
+    val layoutMgrLayoutDecoratedMethod: MethodDescriptor? = null,
+    val layoutMgrOffsetChildrenVerticalMethod: MethodDescriptor? = null,
+    val layoutMgrGetPositionMethod: MethodDescriptor? = null,
+    val layoutMgrGetChildCountMethod: MethodDescriptor? = null,
+    val layoutMgrGetChildAtMethod: MethodDescriptor? = null,
+    val layoutMgrGetWidthMethod: MethodDescriptor? = null,
+    val layoutMgrGetHeightMethod: MethodDescriptor? = null,
+    val layoutMgrGetPaddingLeftMethod: MethodDescriptor? = null,
+    val layoutMgrGetPaddingTopMethod: MethodDescriptor? = null,
+    val layoutMgrGetPaddingRightMethod: MethodDescriptor? = null,
+    val layoutMgrGetPaddingBottomMethod: MethodDescriptor? = null,
+    val itemTouchHelperClass: ClassDescriptor? = null,
+    val itemTouchRecyclerViewField: FieldDescriptor? = null,
+    val itemTouchGestureOnLongPressMethod: MethodDescriptor? = null,
+    val itemTouchGestureOuterField: FieldDescriptor? = null,
+    val itemTouchListenerInterceptMethod: MethodDescriptor? = null,
+    val itemTouchListenerTouchMethod: MethodDescriptor? = null,
+    val launcherPauseMethod: MethodDescriptor? = null,
+    val launcherStopMethod: MethodDescriptor? = null,
+    val launcherBackPressedMethod: MethodDescriptor? = null,
+    val launcherGetDragLayerMethod: MethodDescriptor? = null,
+    val allAppsShowFolderBlurMethod: MethodDescriptor? = null,
+    val allAppsHideFolderBlurMethod: MethodDescriptor? = null,
+    val customWidgetHostViewClass: ClassDescriptor? = null,
+    val customWidgetOnMeasureMethod: MethodDescriptor? = null,
+    val customWidgetOnLayoutMethod: MethodDescriptor? = null,
+    val customWidgetCornerRectField: FieldDescriptor? = null,
+    val customWidgetChildScaleXField: FieldDescriptor? = null,
+    val customWidgetChildScaleYField: FieldDescriptor? = null,
 )
 
 /** Symbols that create the round background drawn behind the hotseat icons. */
@@ -572,6 +621,55 @@ const val KEY_CATEGORY_ICON_TABLET_LAYOUT = "category_icon_tablet_layout"
 const val KEY_CATEGORY_DIMEN_FOLDER_PADDING = "category_dimen_folder_padding"
 const val KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD = "category_pool_obtain_preview_child"
 const val KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS = "category_stacked_text_view_class"
+const val KEY_CATEGORY_GRID_SPAN_SIZER_GET = "category_grid_span_sizer_get"
+const val KEY_CATEGORY_GRID_SPAN_SIZER_ADAPTER = "category_grid_span_sizer_adapter"
+const val KEY_CATEGORY_TOUCH_MOVEMENT_FLAGS = "category_touch_movement_flags"
+const val KEY_CATEGORY_2D_LM_CLASS = "category_2d_lm_class"
+const val KEY_CATEGORY_2D_IS_CATEGORY = "category_2d_is_category"
+const val KEY_CATEGORY_2D_IN_DRAG_STATE = "category_2d_in_drag_state"
+const val KEY_CATEGORY_2D_ADAPTER_FIELD = "category_2d_adapter_field"
+const val KEY_CATEGORY_2D_ON_LAYOUT_CHILDREN = "category_2d_on_layout_children"
+const val KEY_CATEGORY_2D_SCROLL_VERTICALLY = "category_2d_scroll_vertically"
+const val KEY_CATEGORY_2D_PREDICTIVE_ANIM = "category_2d_predictive_anim"
+const val KEY_CATEGORY_2D_COMPUTE_OFFSET = "category_2d_compute_offset"
+const val KEY_CATEGORY_2D_COMPUTE_EXTENT = "category_2d_compute_extent"
+const val KEY_CATEGORY_2D_COMPUTE_RANGE = "category_2d_compute_range"
+const val KEY_CATEGORY_2D_SCROLL_TO_POS = "category_2d_scroll_to_pos"
+const val KEY_CATEGORY_2D_SCROLL_TO_POS_OFFSET = "category_2d_scroll_to_pos_offset"
+const val KEY_CATEGORY_2D_RECYCLER_GET_VIEW = "category_2d_recycler_get_view"
+const val KEY_CATEGORY_2D_STATE_GET_COUNT = "category_2d_state_get_count"
+const val KEY_CATEGORY_2D_DETACH_AND_SCRAP = "category_2d_detach_and_scrap"
+const val KEY_CATEGORY_2D_REMOVE_AND_RECYCLE = "category_2d_remove_and_recycle"
+const val KEY_CATEGORY_2D_ADD_VIEW = "category_2d_add_view"
+const val KEY_CATEGORY_2D_LAYOUT_DECORATED = "category_2d_layout_decorated"
+const val KEY_CATEGORY_2D_OFFSET_VERTICAL = "category_2d_offset_vertical"
+const val KEY_CATEGORY_2D_GET_POSITION = "category_2d_get_position"
+const val KEY_CATEGORY_2D_GET_CHILD_COUNT = "category_2d_get_child_count"
+const val KEY_CATEGORY_2D_GET_CHILD_AT = "category_2d_get_child_at"
+const val KEY_CATEGORY_2D_GET_WIDTH = "category_2d_get_width"
+const val KEY_CATEGORY_2D_GET_HEIGHT = "category_2d_get_height"
+const val KEY_CATEGORY_2D_GET_PADDING_LEFT = "category_2d_get_padding_left"
+const val KEY_CATEGORY_2D_GET_PADDING_TOP = "category_2d_get_padding_top"
+const val KEY_CATEGORY_2D_GET_PADDING_RIGHT = "category_2d_get_padding_right"
+const val KEY_CATEGORY_2D_GET_PADDING_BOTTOM = "category_2d_get_padding_bottom"
+const val KEY_CATEGORY_TOUCH_HELPER_CLASS = "category_touch_helper_class"
+const val KEY_CATEGORY_TOUCH_HELPER_RV = "category_touch_helper_rv"
+const val KEY_CATEGORY_TOUCH_GESTURE_LONG_PRESS = "category_touch_gesture_long_press"
+const val KEY_CATEGORY_TOUCH_GESTURE_OUTER = "category_touch_gesture_outer"
+const val KEY_CATEGORY_TOUCH_LISTENER_INTERCEPT = "category_touch_listener_intercept"
+const val KEY_CATEGORY_TOUCH_LISTENER_TOUCH = "category_touch_listener_touch"
+const val KEY_CATEGORY_LAUNCHER_PAUSE = "category_launcher_pause"
+const val KEY_CATEGORY_LAUNCHER_STOP = "category_launcher_stop"
+const val KEY_CATEGORY_LAUNCHER_BACK_PRESSED = "category_launcher_back_pressed"
+const val KEY_CATEGORY_LAUNCHER_GET_DRAG_LAYER = "category_launcher_get_drag_layer"
+const val KEY_CATEGORY_ALLAPPS_SHOW_FOLDER_BLUR = "category_allapps_show_folder_blur"
+const val KEY_CATEGORY_ALLAPPS_HIDE_FOLDER_BLUR = "category_allapps_hide_folder_blur"
+const val KEY_CATEGORY_CUSTOM_WIDGET_CLASS = "category_custom_widget_class"
+const val KEY_CATEGORY_CUSTOM_WIDGET_ON_MEASURE = "category_custom_widget_on_measure"
+const val KEY_CATEGORY_CUSTOM_WIDGET_ON_LAYOUT = "category_custom_widget_on_layout"
+const val KEY_CATEGORY_CUSTOM_WIDGET_CORNER_RECT = "category_custom_widget_corner_rect"
+const val KEY_CATEGORY_CUSTOM_WIDGET_SCALE_X = "category_custom_widget_scale_x"
+const val KEY_CATEGORY_CUSTOM_WIDGET_SCALE_Y = "category_custom_widget_scale_y"
 
 val CATEGORY_MODE_HOOK_KEYS: List<String> = listOf(
     KEY_CATEGORY_RECENT_GATE,
@@ -717,6 +815,55 @@ val CATEGORY_MODE_HOOK_KEYS: List<String> = listOf(
     KEY_CATEGORY_DIMEN_FOLDER_PADDING,
     KEY_CATEGORY_POOL_OBTAIN_PREVIEW_CHILD,
     KEY_CATEGORY_STACKED_TEXT_VIEW_CLASS,
+    KEY_CATEGORY_GRID_SPAN_SIZER_GET,
+    KEY_CATEGORY_GRID_SPAN_SIZER_ADAPTER,
+    KEY_CATEGORY_TOUCH_MOVEMENT_FLAGS,
+    KEY_CATEGORY_2D_LM_CLASS,
+    KEY_CATEGORY_2D_IS_CATEGORY,
+    KEY_CATEGORY_2D_IN_DRAG_STATE,
+    KEY_CATEGORY_2D_ADAPTER_FIELD,
+    KEY_CATEGORY_2D_ON_LAYOUT_CHILDREN,
+    KEY_CATEGORY_2D_SCROLL_VERTICALLY,
+    KEY_CATEGORY_2D_PREDICTIVE_ANIM,
+    KEY_CATEGORY_2D_COMPUTE_OFFSET,
+    KEY_CATEGORY_2D_COMPUTE_EXTENT,
+    KEY_CATEGORY_2D_COMPUTE_RANGE,
+    KEY_CATEGORY_2D_SCROLL_TO_POS,
+    KEY_CATEGORY_2D_SCROLL_TO_POS_OFFSET,
+    KEY_CATEGORY_2D_RECYCLER_GET_VIEW,
+    KEY_CATEGORY_2D_STATE_GET_COUNT,
+    KEY_CATEGORY_2D_DETACH_AND_SCRAP,
+    KEY_CATEGORY_2D_REMOVE_AND_RECYCLE,
+    KEY_CATEGORY_2D_ADD_VIEW,
+    KEY_CATEGORY_2D_LAYOUT_DECORATED,
+    KEY_CATEGORY_2D_OFFSET_VERTICAL,
+    KEY_CATEGORY_2D_GET_POSITION,
+    KEY_CATEGORY_2D_GET_CHILD_COUNT,
+    KEY_CATEGORY_2D_GET_CHILD_AT,
+    KEY_CATEGORY_2D_GET_WIDTH,
+    KEY_CATEGORY_2D_GET_HEIGHT,
+    KEY_CATEGORY_2D_GET_PADDING_LEFT,
+    KEY_CATEGORY_2D_GET_PADDING_TOP,
+    KEY_CATEGORY_2D_GET_PADDING_RIGHT,
+    KEY_CATEGORY_2D_GET_PADDING_BOTTOM,
+    KEY_CATEGORY_TOUCH_HELPER_CLASS,
+    KEY_CATEGORY_TOUCH_HELPER_RV,
+    KEY_CATEGORY_TOUCH_GESTURE_LONG_PRESS,
+    KEY_CATEGORY_TOUCH_GESTURE_OUTER,
+    KEY_CATEGORY_TOUCH_LISTENER_INTERCEPT,
+    KEY_CATEGORY_TOUCH_LISTENER_TOUCH,
+    KEY_CATEGORY_LAUNCHER_PAUSE,
+    KEY_CATEGORY_LAUNCHER_STOP,
+    KEY_CATEGORY_LAUNCHER_BACK_PRESSED,
+    KEY_CATEGORY_LAUNCHER_GET_DRAG_LAYER,
+    KEY_CATEGORY_ALLAPPS_SHOW_FOLDER_BLUR,
+    KEY_CATEGORY_ALLAPPS_HIDE_FOLDER_BLUR,
+    KEY_CATEGORY_CUSTOM_WIDGET_CLASS,
+    KEY_CATEGORY_CUSTOM_WIDGET_ON_MEASURE,
+    KEY_CATEGORY_CUSTOM_WIDGET_ON_LAYOUT,
+    KEY_CATEGORY_CUSTOM_WIDGET_CORNER_RECT,
+    KEY_CATEGORY_CUSTOM_WIDGET_SCALE_X,
+    KEY_CATEGORY_CUSTOM_WIDGET_SCALE_Y,
 )
 
 const val KEY_DOCKER_BG_HOTSEAT = "docker_bg_hotseat"

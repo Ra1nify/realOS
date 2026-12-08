@@ -46,8 +46,37 @@ object LauncherCategoryMenuHook {
             module.log(Log.WARN, TAG, "fail closed: host menu symbols unavailable")
             return
         }
-        val clickMethod = runCatching { findPopupClickMethod(popupField.type) }.getOrNull()
-        if (clickMethod == null) {
+        handles.couiPopupSetItemClickMethod?.let { setClick ->
+            runCatching {
+                module.hook(setClick).intercept { chain ->
+                    val popup = chain.thisObject
+                    val original = chain.args.getOrNull(0) as? android.widget.AdapterView.OnItemClickListener
+                    if (original == null) {
+                        chain.proceed()
+                    } else {
+                        val wrapped = android.widget.AdapterView.OnItemClickListener { parent, view, position, id ->
+                            if (handleMenuClick(popup, position, popupField, itemsField)) {
+                                (popup as? android.widget.PopupWindow)?.let { window ->
+                                    if (window.isShowing) runCatching { window.dismiss() }
+                                }
+                                return@OnItemClickListener
+                            }
+                            original.onItemClick(parent, view, position, id)
+                        }
+                        chain.proceed(arrayOf<Any?>(wrapped))
+                    }
+                }
+                module.log(Log.INFO, TAG, "Installed COUI popup click wrapper")
+            }.onFailure {
+                module.log(Log.WARN, TAG, "fail closed: COUI popup click wrapper failed", it)
+            }
+        }
+        val clickMethod = if (handles.couiPopupSetItemClickMethod == null) {
+            runCatching { findPopupClickMethod(popupField.type) }.getOrNull()
+        } else {
+            null
+        }
+        if (handles.couiPopupSetItemClickMethod == null && clickMethod == null) {
             module.log(Log.WARN, TAG, "fail closed: popup click method unavailable")
             return
         }
@@ -56,7 +85,7 @@ object LauncherCategoryMenuHook {
         runCatching {
             module.hook(dataMethod).intercept { chain ->
                 val result = chain.proceed()
-                val added = runCatching { appendControlItems(chain.thisObject, itemsField) }
+                val added = runCatching { appendControlItems(chain.thisObject, itemsField, popupField) }
                     .onFailure { Log.w(TAG, "Failed to append the menu entries", it) }
                     .getOrDefault(false)
                 if (!added && !appendFailureLogged) {
@@ -69,11 +98,13 @@ object LauncherCategoryMenuHook {
                 }
                 result
             }
-            module.hook(clickMethod).intercept { chain ->
-                val position = chain.args.getOrNull(2) as? Int
-                val handled = position != null &&
-                    handleMenuClick(chain.thisObject, position, popupField, itemsField)
-                if (handled) null else chain.proceed()
+            clickMethod?.let { method ->
+                module.hook(method).intercept { chain ->
+                    val position = chain.args.getOrNull(2) as? Int
+                    val handled = position != null &&
+                        handleMenuClick(chain.thisObject, position, popupField, itemsField)
+                    if (handled) null else chain.proceed()
+                }
             }
             module.log(Log.INFO, TAG, "Installed add-group and add-widget menu entries")
         }.onFailure {
@@ -85,6 +116,7 @@ object LauncherCategoryMenuHook {
     fun reset() {
         installed = false
         containerRef = null
+        popupContainers.clear()
         itemIdField = null
         appendFailureLogged = false
     }
@@ -100,7 +132,7 @@ object LauncherCategoryMenuHook {
                 it.returnType == Void.TYPE
         }?.apply { isAccessible = true }
 
-    private fun appendControlItems(container: Any, itemsField: Field): Boolean {
+    private fun appendControlItems(container: Any, itemsField: Field, popupField: Field): Boolean {
         val view = container as? View ?: return false
         @Suppress("UNCHECKED_CAST")
         val list = itemsField.get(container) as? MutableList<Any?> ?: return false
@@ -133,6 +165,9 @@ object LauncherCategoryMenuHook {
 
         itemIdField = idField
         containerRef = WeakReference(container)
+        runCatching { popupField.get(container) }.getOrNull()?.let { popup ->
+            popupContainers[popup] = WeakReference(container)
+        }
 
         fun append(id: Int, label: String) {
             if (list.any { item ->
@@ -159,13 +194,17 @@ object LauncherCategoryMenuHook {
         return true
     }
 
+    private val popupContainers = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<Any, WeakReference<View>>()
+    )
+
     private fun handleMenuClick(
         popup: Any,
         position: Int,
         popupField: Field,
         itemsField: Field,
     ): Boolean {
-        val container = containerRef?.get() as? View ?: return false
+        val container = popupContainers[popup]?.get() ?: (containerRef?.get() as? View) ?: return false
         val hostPopup = runCatching { popupField.get(container) }.getOrNull() ?: return false
         if (hostPopup !== popup) return false
         @Suppress("UNCHECKED_CAST")
@@ -182,17 +221,30 @@ object LauncherCategoryMenuHook {
         return true
     }
 
+    private fun startRealOSActivity(context: Context, intent: Intent, failureMessage: String) {
+        var current: Context? = context
+        while (current is android.content.ContextWrapper && current !is android.app.Activity) {
+            current = current.baseContext
+        }
+        val targetContext = (current as? android.app.Activity) ?: context.applicationContext ?: context
+        if (targetContext !is android.app.Activity) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            Log.i(TAG, "Launching ${intent.component?.className ?: intent.action}")
+            targetContext.startActivity(intent)
+        }.onFailure { Log.w(TAG, failureMessage, it) }
+    }
+
     private fun openGroupPage(context: Context) {
         val intent = Intent(LauncherCategoryContract.ACTION_MANAGE_GROUPS)
             .setClassName(BuildConfig.APPLICATION_ID, LauncherCategoryPageActivity::class.java.name)
-        runCatching { context.startActivity(intent) }
-            .onFailure { Log.w(TAG, "Failed to open the group page", it) }
+        startRealOSActivity(context, intent, "Failed to open the group page")
     }
 
     private fun openWidgetPage(context: Context) {
         val intent = Intent()
             .setClassName(BuildConfig.APPLICATION_ID, LauncherWidgetPageActivity::class.java.name)
-        runCatching { context.startActivity(intent) }
-            .onFailure { Log.w(TAG, "Failed to open the widget page", it) }
+        startRealOSActivity(context, intent, "Failed to open the widget page")
     }
 }
