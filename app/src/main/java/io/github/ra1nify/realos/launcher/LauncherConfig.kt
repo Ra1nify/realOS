@@ -114,7 +114,7 @@ object LauncherConfig {
     /** OVERLAY default: mid grey is the identity of the overlay formula. */
     const val DEFAULT_MASK_OVERLAY = "#FF808080"
     const val DEFAULT_MEMORY_HOOKS_ENABLED = true
-    const val DEFAULT_RECENTS_EXTRA_STYLES_ENABLED = true
+    const val DEFAULT_RECENTS_EXTRA_STYLES_ENABLED = false
     const val DEFAULT_COLOR_FILTER_ENABLED = true
     const val DEFAULT_CATEGORY_MODE_ENABLED = false
     const val DEFAULT_CATEGORY_RECENT_INSTALL_ENABLED = true
@@ -196,8 +196,7 @@ object LauncherConfig {
     fun isMemoryHooksEnabled(): Boolean =
         readRemoteBoolean(KEY_MEMORY_HOOKS_ENABLED, DEFAULT_MEMORY_HOOKS_ENABLED)
 
-    fun isRecentsExtraStylesEnabled(): Boolean =
-        readRemoteBoolean(KEY_RECENTS_EXTRA_STYLES_ENABLED, DEFAULT_RECENTS_EXTRA_STYLES_ENABLED)
+    fun isRecentsExtraStylesEnabled(): Boolean = false
 
     fun isColorFilterEnabled(): Boolean =
         readRemoteBoolean(KEY_COLOR_FILTER_ENABLED, DEFAULT_COLOR_FILTER_ENABLED)
@@ -212,12 +211,7 @@ object LauncherConfig {
     fun isMemoryHooksEnabledForUi(context: Context): Boolean =
         readModuleBoolean(context, KEY_MEMORY_HOOKS_ENABLED, DEFAULT_MEMORY_HOOKS_ENABLED)
 
-    fun isRecentsExtraStylesEnabledForUi(context: Context): Boolean =
-        readModuleBoolean(
-            context,
-            KEY_RECENTS_EXTRA_STYLES_ENABLED,
-            DEFAULT_RECENTS_EXTRA_STYLES_ENABLED
-        )
+    fun isRecentsExtraStylesEnabledForUi(context: Context): Boolean = false
 
     fun isColorFilterEnabledForUi(context: Context): Boolean =
         readModuleBoolean(context, KEY_COLOR_FILTER_ENABLED, DEFAULT_COLOR_FILTER_ENABLED)
@@ -237,7 +231,7 @@ object LauncherConfig {
         writeFeatureSwitch(context, KEY_MEMORY_HOOKS_ENABLED, enabled)
 
     fun setRecentsExtraStylesEnabled(context: Context, enabled: Boolean) =
-        writeFeatureSwitch(context, KEY_RECENTS_EXTRA_STYLES_ENABLED, enabled)
+        writeFeatureSwitch(context, KEY_RECENTS_EXTRA_STYLES_ENABLED, false)
 
     fun setColorFilterEnabled(context: Context, enabled: Boolean) =
         writeFeatureSwitch(context, KEY_COLOR_FILTER_ENABLED, enabled)
@@ -423,10 +417,7 @@ object LauncherConfig {
     /** Pushes existing local values into remote preferences (page entry / migration). */
     fun syncToRemote(context: Context) {
         pushRemoteBoolean(KEY_MEMORY_HOOKS_ENABLED, isMemoryHooksEnabledForUi(context))
-        pushRemoteBoolean(
-            KEY_RECENTS_EXTRA_STYLES_ENABLED,
-            isRecentsExtraStylesEnabledForUi(context)
-        )
+        writeFeatureSwitch(context, KEY_RECENTS_EXTRA_STYLES_ENABLED, false)
         pushRemoteBoolean(KEY_COLOR_FILTER_ENABLED, isColorFilterEnabledForUi(context))
         pushRemoteBoolean(KEY_CATEGORY_MODE_ENABLED, isCategoryModeEnabledForUi(context))
         pushRemoteString(KEY_CATEGORY_CONFIG, categoryConfigForUi(context).toJson())

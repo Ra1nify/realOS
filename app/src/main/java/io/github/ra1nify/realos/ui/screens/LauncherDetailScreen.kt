@@ -44,9 +44,6 @@ fun LauncherDetailScreen(
     var memoryHooksEnabled by remember {
         mutableStateOf(LauncherConfig.isMemoryHooksEnabledForUi(context))
     }
-    var recentsExtraStylesEnabled by remember {
-        mutableStateOf(LauncherConfig.isRecentsExtraStylesEnabledForUi(context))
-    }
     var colorFilterEnabled by remember {
         mutableStateOf(LauncherConfig.isColorFilterEnabledForUi(context))
     }
@@ -86,11 +83,9 @@ fun LauncherDetailScreen(
                 title = stringResource(R.string.launcher_recents_extra_styles_title),
                 summary = stringResource(R.string.launcher_recents_extra_styles_summary),
                 startAction = { Icon(Icons.Outlined.Dashboard, null) },
-                checked = recentsExtraStylesEnabled,
-                onCheckedChange = { enabled ->
-                    recentsExtraStylesEnabled = enabled
-                    LauncherConfig.setRecentsExtraStylesEnabled(context, enabled)
-                }
+                checked = false,
+                enabled = false,
+                onCheckedChange = {},
             )
             HorizontalDivider()
             SwitchPreference(
