@@ -155,7 +155,7 @@ fun DetailScreen(
                     modifier = modifier
                 )
             }
-            DetailSubPage.SYSTEM_FRAMEWORK -> if (BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE) {
+            DetailSubPage.SYSTEM_FRAMEWORK -> if (BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE || BuildConfig.SCOPE_MY_DEVICES) {
                 SystemFrameworkDetailScreen(
                     onNavigateBack = { currentPage = DetailSubPage.LIST },
                     modifier = modifier
@@ -313,7 +313,7 @@ private fun ModuleListContent(
         when (entry.packageName) {
             keyboardPkg -> BuildConfig.SCOPE_OPLUS_KEYBOARD
             SpecPackages.SYSTEMUI -> BuildConfig.SCOPE_NAVIGATION
-            SpecPackages.SYSTEM -> BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE
+            SpecPackages.SYSTEM -> BuildConfig.SCOPE_FIDO || BuildConfig.SCOPE_INTENTROUTE || BuildConfig.SCOPE_MY_DEVICES
             SpecPackages.OPLUS_CAMERA -> BuildConfig.SCOPE_CAMERA
             SpecPackages.LAUNCHER -> BuildConfig.SCOPE_LAUNCHER
             SpecPackages.WALLET -> BuildConfig.SCOPE_WALLET

@@ -2,7 +2,6 @@ package io.github.ra1nify.realos.mydevices
 
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
 /** V1 supported Home Assistant domains. */
 enum class SmartDeviceDomain(
@@ -46,6 +45,9 @@ enum class SmartActionType(val wireName: String) {
     SET_POSITION("set_position"),
     LOCK("lock"),
     UNLOCK("unlock"),
+    SET_NUMBER("set_number"),
+    SELECT_OPTION("select_option"),
+    PRESS("press"),
     ;
 
     companion object {
@@ -54,22 +56,156 @@ enum class SmartActionType(val wireName: String) {
     }
 }
 
-enum class HaConnectionStage {
-    IDLE,
-    CONNECTING,
-    CONNECTED,
-    AUTH_ERROR,
-    CLEARTEXT_BLOCKED,
-    NETWORK_ERROR,
+/** Control/display category for sibling controls aggregated under a primary [SmartDevice]. */
+enum class SmartRelatedKind(val wireName: String) {
+    SWITCH("switch"),
+    NUMBER("number"),
+    SELECT("select"),
+    BUTTON("button"),
+    SENSOR("sensor"),
+    ;
+
+    val isControllable: Boolean
+        get() = this != SENSOR
+
+    companion object {
+        fun fromWire(value: String?): SmartRelatedKind? =
+            entries.firstOrNull { it.wireName.equals(value?.trim(), ignoreCase = true) }
+
+        fun fromHaDomain(haDomain: String): SmartRelatedKind? = when (haDomain.trim().lowercase()) {
+            "switch", "light", "fan", "input_boolean" -> SWITCH
+            "number", "input_number" -> NUMBER
+            "select", "input_select" -> SELECT
+            "button", "input_button", "scene" -> BUTTON
+            "sensor", "binary_sensor" -> SENSOR
+            else -> null
+        }
+    }
 }
 
-data class HaConnectionStatus(
-    val stage: HaConnectionStage = HaConnectionStage.IDLE,
-    val haVersion: String = "",
-    val locationName: String = "",
-    val message: String = "",
-    val updatedAtMs: Long = 0L,
-)
+/** Sibling entity belonging to the same HA physical device as a primary [SmartDevice]. */
+data class SmartRelatedEntity(
+    val entityId: String,
+    val name: String,
+    val kind: SmartRelatedKind,
+    val haDomain: String,
+    val state: String,
+    val isOnline: Boolean,
+    val isActive: Boolean,
+    val numericValue: Double? = null,
+    val minValue: Double? = null,
+    val maxValue: Double? = null,
+    val step: Double? = null,
+    val options: List<String> = emptyList(),
+    val unit: String = "",
+    val deviceClass: String = "",
+    val controlTemplateId: String = "",
+) {
+    fun withOptimisticAction(
+        action: SmartActionType,
+        value: String? = null,
+        mode: String? = null,
+    ): SmartRelatedEntity {
+        if (!isOnline || !kind.isControllable) return this
+        return when (kind) {
+            SmartRelatedKind.SWITCH -> when (action) {
+                SmartActionType.TURN_ON -> copy(state = "on", isActive = true)
+                SmartActionType.TURN_OFF -> copy(state = "off", isActive = false)
+                SmartActionType.TOGGLE -> copy(state = if (isActive) "off" else "on", isActive = !isActive)
+                else -> this
+            }
+            SmartRelatedKind.NUMBER -> when (action) {
+                SmartActionType.SET_NUMBER -> {
+                    val parsed = value?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return this
+                    copy(state = MyDevicesStatusFormatter.formatDecimal(parsed), numericValue = parsed)
+                }
+                else -> this
+            }
+            SmartRelatedKind.SELECT -> when (action) {
+                SmartActionType.SELECT_OPTION -> {
+                    val nextOpt = mode?.trim()?.takeIf { it.isNotEmpty() } ?: return this
+                    copy(state = nextOpt)
+                }
+                else -> this
+            }
+            SmartRelatedKind.BUTTON, SmartRelatedKind.SENSOR -> this
+        }
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put(KEY_ENTITY_ID, entityId)
+        put(KEY_NAME, name)
+        put(KEY_KIND, kind.wireName)
+        put(KEY_HA_DOMAIN, haDomain)
+        put(KEY_STATE, state)
+        put(KEY_ONLINE, isOnline)
+        put(KEY_ACTIVE, isActive)
+        if (numericValue != null) put(KEY_NUMERIC_VALUE, numericValue)
+        if (minValue != null) put(KEY_MIN_VALUE, minValue)
+        if (maxValue != null) put(KEY_MAX_VALUE, maxValue)
+        if (step != null) put(KEY_STEP, step)
+        if (options.isNotEmpty()) put(KEY_OPTIONS, JSONArray(options))
+        if (unit.isNotEmpty()) put(KEY_UNIT, unit)
+        if (deviceClass.isNotEmpty()) put(KEY_DEVICE_CLASS, deviceClass)
+        if (controlTemplateId.isNotEmpty()) put(KEY_CONTROL_TEMPLATE_ID, controlTemplateId)
+    }
+
+    companion object {
+        private const val KEY_ENTITY_ID = "entity_id"
+        private const val KEY_NAME = "name"
+        private const val KEY_KIND = "kind"
+        private const val KEY_HA_DOMAIN = "ha_domain"
+        private const val KEY_STATE = "state"
+        private const val KEY_ONLINE = "is_online"
+        private const val KEY_ACTIVE = "is_active"
+        private const val KEY_NUMERIC_VALUE = "numeric_value"
+        private const val KEY_MIN_VALUE = "min_value"
+        private const val KEY_MAX_VALUE = "max_value"
+        private const val KEY_STEP = "step"
+        private const val KEY_OPTIONS = "options"
+        private const val KEY_UNIT = "unit"
+        private const val KEY_DEVICE_CLASS = "device_class"
+        private const val KEY_CONTROL_TEMPLATE_ID = "control_template_id"
+
+        fun fromJson(obj: JSONObject): SmartRelatedEntity? {
+            val entityId = obj.optString(KEY_ENTITY_ID).trim()
+            if (entityId.isEmpty() || '.' !in entityId) return null
+            val haDomain = obj.optString(KEY_HA_DOMAIN).trim().ifEmpty {
+                entityId.substringBefore('.').lowercase()
+            }
+            val kind = SmartRelatedKind.fromWire(obj.optString(KEY_KIND))
+                ?: SmartRelatedKind.fromHaDomain(haDomain)
+                ?: return null
+            val optsArray = obj.optJSONArray(KEY_OPTIONS)
+            val opts = if (optsArray != null) {
+                buildList {
+                    for (i in 0 until minOf(optsArray.length(), 24)) {
+                        optsArray.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
+                    }
+                }
+            } else {
+                emptyList()
+            }
+            return SmartRelatedEntity(
+                entityId = entityId,
+                name = obj.optString(KEY_NAME).trim().ifEmpty { entityId },
+                kind = kind,
+                haDomain = haDomain,
+                state = obj.optString(KEY_STATE).trim(),
+                isOnline = obj.optBoolean(KEY_ONLINE, true),
+                isActive = obj.optBoolean(KEY_ACTIVE, false),
+                numericValue = if (obj.has(KEY_NUMERIC_VALUE)) obj.optDouble(KEY_NUMERIC_VALUE).takeIf { it.isFinite() } else null,
+                minValue = if (obj.has(KEY_MIN_VALUE)) obj.optDouble(KEY_MIN_VALUE).takeIf { it.isFinite() } else null,
+                maxValue = if (obj.has(KEY_MAX_VALUE)) obj.optDouble(KEY_MAX_VALUE).takeIf { it.isFinite() } else null,
+                step = if (obj.has(KEY_STEP)) obj.optDouble(KEY_STEP).takeIf { it.isFinite() } else null,
+                options = opts,
+                unit = obj.optString(KEY_UNIT).trim(),
+                deviceClass = obj.optString(KEY_DEVICE_CLASS).trim(),
+                controlTemplateId = obj.optString(KEY_CONTROL_TEMPLATE_ID).trim(),
+            )
+        }
+    }
+}
 
 /** Protocol-agnostic device snapshot projected to ColorOS Device Space. */
 data class SmartDevice(
@@ -90,6 +226,9 @@ data class SmartDevice(
     val coverPosition: Int? = null,
     val unit: String = "",
     val deviceClass: String = "",
+    val controlTemplateId: String = "",
+    val haDeviceId: String = "",
+    val relatedEntities: List<SmartRelatedEntity> = emptyList(),
     val updatedAtMs: Long = 0L,
 ) {
     val hostDeviceId: String
@@ -219,6 +358,13 @@ data class SmartDevice(
         if (coverPosition != null) put(KEY_COVER_POSITION, coverPosition)
         if (unit.isNotEmpty()) put(KEY_UNIT, unit)
         if (deviceClass.isNotEmpty()) put(KEY_DEVICE_CLASS, deviceClass)
+        if (controlTemplateId.isNotEmpty()) put(KEY_CONTROL_TEMPLATE_ID, controlTemplateId)
+        if (haDeviceId.isNotEmpty()) put(KEY_HA_DEVICE_ID, haDeviceId)
+        if (relatedEntities.isNotEmpty()) {
+            val arr = JSONArray()
+            relatedEntities.take(MyDevicesContract.MAX_RELATED_ENTITIES).forEach { arr.put(it.toJson()) }
+            put(KEY_RELATED_ENTITIES, arr)
+        }
         put(KEY_UPDATED_AT_MS, updatedAtMs)
     }
 
@@ -240,6 +386,9 @@ data class SmartDevice(
         private const val KEY_COVER_POSITION = "cover_position"
         private const val KEY_UNIT = "unit"
         private const val KEY_DEVICE_CLASS = "device_class"
+        private const val KEY_CONTROL_TEMPLATE_ID = "control_template_id"
+        private const val KEY_HA_DEVICE_ID = "ha_device_id"
+        private const val KEY_RELATED_ENTITIES = "related_entities"
         private const val KEY_UPDATED_AT_MS = "updated_at_ms"
 
         private val OFFLINE_STATES = setOf("unavailable", "unknown", "")
@@ -287,6 +436,19 @@ data class SmartDevice(
                 emptyList()
             }
 
+            val relatedArray = obj.optJSONArray(KEY_RELATED_ENTITIES)
+            val related = if (relatedArray != null) {
+                buildList {
+                    val limit = minOf(relatedArray.length(), MyDevicesContract.MAX_RELATED_ENTITIES)
+                    for (i in 0 until limit) {
+                        val relObj = relatedArray.optJSONObject(i) ?: continue
+                        SmartRelatedEntity.fromJson(relObj)?.let(::add)
+                    }
+                }
+            } else {
+                emptyList()
+            }
+
             return SmartDevice(
                 entityId = entityId,
                 name = obj.optString(KEY_NAME).trim().ifEmpty { entityId },
@@ -305,93 +467,10 @@ data class SmartDevice(
                 coverPosition = if (obj.has(KEY_COVER_POSITION)) obj.optInt(KEY_COVER_POSITION).coerceIn(0, 100) else null,
                 unit = obj.optString(KEY_UNIT).trim(),
                 deviceClass = obj.optString(KEY_DEVICE_CLASS).trim(),
+                controlTemplateId = obj.optString(KEY_CONTROL_TEMPLATE_ID).trim(),
+                haDeviceId = obj.optString(KEY_HA_DEVICE_ID).trim(),
+                relatedEntities = related,
                 updatedAtMs = obj.optLong(KEY_UPDATED_AT_MS, 0L),
-            )
-        }
-
-        /** Parses a raw Home Assistant state object (`GET /api/states` or `state_changed.new_state`). */
-        fun fromHaStateJson(obj: JSONObject, nowMs: Long = System.currentTimeMillis()): SmartDevice? {
-            val entityId = obj.optString("entity_id").trim()
-            val domain = SmartDeviceDomain.fromEntityId(entityId) ?: return null
-            val rawState = obj.optString("state").trim()
-            val normalizedState = rawState.lowercase()
-            val attrs = obj.optJSONObject("attributes") ?: JSONObject()
-
-            val friendlyName = attrs.optString("friendly_name").trim().ifEmpty { entityId }
-            val areaName = attrs.optString("area_name").trim()
-                .ifEmpty { attrs.optString("room").trim() }
-
-            val isOnline = normalizedState !in OFFLINE_STATES
-            val brightnessPct = when {
-                attrs.has("brightness_pct") -> attrs.optInt("brightness_pct").coerceIn(0, 100)
-                attrs.has("brightness") -> {
-                    val raw = attrs.optInt("brightness").coerceIn(0, 255)
-                    ((raw * 100f) / 255f).roundToInt().coerceIn(0, 100)
-                }
-                else -> null
-            }
-            val coverPos = when {
-                attrs.has("current_position") -> attrs.optInt("current_position").coerceIn(0, 100)
-                attrs.has("position") -> attrs.optInt("position").coerceIn(0, 100)
-                else -> null
-            }
-
-            val isActive = when (domain) {
-                SmartDeviceDomain.LIGHT, SmartDeviceDomain.SWITCH -> normalizedState == "on"
-                SmartDeviceDomain.CLIMATE -> isOnline && normalizedState != "off"
-                SmartDeviceDomain.COVER ->
-                    normalizedState == "open" || normalizedState == "opening" || (coverPos ?: 0) > 0
-                SmartDeviceDomain.LOCK ->
-                    normalizedState == "unlocked" || normalizedState == "unlocking"
-                SmartDeviceDomain.SENSOR -> isOnline
-            }
-
-            val modesArray = attrs.optJSONArray("hvac_modes")
-            val modes = if (modesArray != null) {
-                buildList {
-                    for (i in 0 until minOf(modesArray.length(), 16)) {
-                        modesArray.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
-                    }
-                }
-            } else {
-                emptyList()
-            }
-
-            return SmartDevice(
-                entityId = entityId,
-                name = friendlyName,
-                domain = domain,
-                areaName = areaName,
-                state = rawState,
-                isOnline = isOnline,
-                isActive = isActive,
-                isControllable = domain.isControllableByDefault,
-                brightnessPct = if (domain == SmartDeviceDomain.LIGHT) brightnessPct else null,
-                targetTemp = if (domain == SmartDeviceDomain.CLIMATE && attrs.has("temperature")) {
-                    attrs.optDouble("temperature").takeIf { it.isFinite() }
-                } else {
-                    null
-                },
-                currentTemp = if (domain == SmartDeviceDomain.CLIMATE && attrs.has("current_temperature")) {
-                    attrs.optDouble("current_temperature").takeIf { it.isFinite() }
-                } else {
-                    null
-                },
-                minTemp = if (domain == SmartDeviceDomain.CLIMATE && attrs.has("min_temp")) {
-                    attrs.optDouble("min_temp").takeIf { it.isFinite() }
-                } else {
-                    null
-                },
-                maxTemp = if (domain == SmartDeviceDomain.CLIMATE && attrs.has("max_temp")) {
-                    attrs.optDouble("max_temp").takeIf { it.isFinite() }
-                } else {
-                    null
-                },
-                hvacModes = modes,
-                coverPosition = if (domain == SmartDeviceDomain.COVER) coverPos else null,
-                unit = attrs.optString("unit_of_measurement").trim(),
-                deviceClass = attrs.optString("device_class").trim(),
-                updatedAtMs = nowMs,
             )
         }
     }

@@ -464,6 +464,13 @@
     <string name="mydevices_panel_unlock_confirm_msg">請確認解鎖該門鎖。</string>
     <string name="mydevices_panel_readonly">唯讀感測器實體</string>
     <string name="mydevices_panel_device_unavailable">裝置無法使用</string>
+    <string name="mydevices_panel_device_info">裝置資訊</string>
+    <string name="mydevices_panel_remove_confirm_msg">是否從裝置空間移除 %1$s？</string>
+    <string name="mydevices_panel_remove_action">移除裝置</string>
+    <string name="mydevices_panel_action_failed">控制指令傳送失敗</string>
+    <string name="mydevices_panel_more_controls">更多控制</string>
+    <string name="mydevices_panel_device_status">裝置狀態</string>
+    <string name="mydevices_panel_open_in_app">在 %1$s 中開啟</string>
     <string name="mydevices_mode_cool">冷氣</string>
     <string name="mydevices_mode_heat">暖氣</string>
     <string name="mydevices_mode_auto">自動</string>

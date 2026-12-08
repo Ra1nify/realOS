@@ -702,6 +702,9 @@
     <string name="system_framework_intent_section">Intent Resolution</string>
     <string name="system_framework_intent_align_title">Align link resolution (Scanner / Fluid Cloud)</string>
     <string name="system_framework_intent_align_summary">Only applies to OPPO Scanner and Fluid Cloud: ignore their hardcoded targets and resolve by default app, apps that declare support, then the default browser</string>
+    <string name="system_framework_mydevices_section">Device Space</string>
+    <string name="system_framework_mydevices_hans_bypass_title">Allow background Controls binding</string>
+    <string name="system_framework_mydevices_hans_bypass_summary">Allow realOS and Device Space to bind ControlsProviderService without OplusHans background restriction</string>
 
     <!-- SystemUI navigation detail page -->
     <string name="system_nav_section_title">System navigation</string>
@@ -857,27 +860,9 @@
     <string name="mydevices_app_name">Device Space</string>
     <string name="mydevices_restart_action">Restart Device Space</string>
     <string name="restart_success_my_devices">Device Space restarted</string>
-    <string name="mydevices_section_master">Integration and Network</string>
-    <string name="mydevices_master_footer">Only selected entities are projected.</string>
-    <string name="mydevices_lan_cleartext_title">Allow LAN HTTP / WS (Temporary)</string>
-    <string name="mydevices_lan_cleartext_summary">Allows unencrypted http:// and ws:// on LAN only</string>
-    <string name="mydevices_section_server">Home Assistant Server</string>
-    <string name="mydevices_server_url_title">Server URL</string>
-    <string name="mydevices_server_url_placeholder">http://192.168.1.100:8123</string>
-    <string name="mydevices_token_title">Long-lived access token</string>
-    <string name="mydevices_token_placeholder">Paste Home Assistant access token</string>
-    <string name="mydevices_not_configured">Not configured</string>
-    <string name="mydevices_test_connect_title">Test connection and sync</string>
-    <string name="mydevices_status_idle">Idle</string>
-    <string name="mydevices_status_connecting">Connecting…</string>
-    <string name="mydevices_status_connected">Connected</string>
-    <string name="mydevices_status_connected_ver">Connected (%1$s)</string>
-    <string name="mydevices_status_auth_error">Authentication failed</string>
-    <string name="mydevices_status_cleartext_blocked">HTTP/WS blocked (enable LAN switch or use HTTPS)</string>
-    <string name="mydevices_status_network_error">Connection failed</string>
-    <string name="mydevices_section_entities">Projected Entities</string>
-    <string name="mydevices_entities_count">%1$d / %2$d selected</string>
-    <string name="mydevices_entities_empty">Test connection to load entities</string>
+    <string name="mydevices_section_master">Controls Integration</string>
+    <string name="mydevices_master_footer">Only selected devices are projected to Device Space.</string>
+    <string name="mydevices_device_related_count">%1$d extra controls</string>
     <string name="mydevices_filter_all">All</string>
     <string name="mydevices_domain_light">Light</string>
     <string name="mydevices_domain_switch">Switch</string>
@@ -910,6 +895,13 @@
     <string name="mydevices_panel_unlock_confirm_msg">Confirm unlocking this lock.</string>
     <string name="mydevices_panel_readonly">Read-only sensor</string>
     <string name="mydevices_panel_device_unavailable">Device unavailable</string>
+    <string name="mydevices_panel_device_info">Device info</string>
+    <string name="mydevices_panel_remove_confirm_msg">Remove %1$s from Device Space?</string>
+    <string name="mydevices_panel_remove_action">Remove</string>
+    <string name="mydevices_panel_action_failed">Failed to send command</string>
+    <string name="mydevices_panel_more_controls">More controls</string>
+    <string name="mydevices_panel_device_status">Device status</string>
+    <string name="mydevices_panel_open_in_app">Open in %1$s</string>
     <string name="mydevices_mode_cool">Cool</string>
     <string name="mydevices_mode_heat">Heat</string>
     <string name="mydevices_mode_auto">Auto</string>
@@ -917,14 +909,12 @@
     <string name="mydevices_mode_dry">Dry</string>
     <string name="mydevices_mode_off">Off</string>
     <string name="mydevices_system_controls_title">Expose system Device Controls API</string>
-    <string name="mydevices_device_space_controls_title">Inject Home Assistant providers</string>
+    <string name="mydevices_device_space_controls_title">Inject third-party control providers</string>
     <string name="mydevices_device_space_controls_summary">List them in Select Device Type</string>
     <string name="mydevices_controls_picker_loading">Loading controls…</string>
     <string name="mydevices_controls_picker_empty">No devices returned by this provider</string>
     <string name="mydevices_controls_picker_save">Save selection</string>
     <string name="mydevices_controls_picker_selected_count">%1$d selected</string>
-    <string name="mydevices_ha_config_title">Home Assistant</string>
-    <string name="mydevices_lan_scan_title">Discover on local network</string>
-    <string name="mydevices_lan_scan_scanning">Scanning local network…</string>
-    <string name="mydevices_lan_scan_empty">Tap to scan</string>
+    <string name="mydevices_controls_expand_sub">Show all sub-controls</string>
+    <string name="mydevices_controls_expand_sub_summary">Expand controls grouped under primary devices</string>
 </resources>

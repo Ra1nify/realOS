@@ -16,7 +16,6 @@ internal object MyDevicesModelMapper {
 
     private const val VIRTUAL_ID_PREFIX = MyDevicesContract.VIRTUAL_ID_PREFIX
     private const val VIRTUAL_APP_LABEL = MyDevicesContract.VIRTUAL_APP_LABEL
-    private const val ACTION_CONTROL_PANEL = MyDevicesContract.ACTION_CONTROL_PANEL
     private const val EXTRA_ENTITY_ID = MyDevicesContract.EXTRA_ENTITY_ID
     private const val EXTRA_HOST_DEVICE_ID = MyDevicesContract.EXTRA_HOST_DEVICE_ID
     private const val EXTRA_DEVICE_JSON = MyDevicesContract.EXTRA_DEVICE_JSON
@@ -285,14 +284,28 @@ internal object MyDevicesModelMapper {
         return extractPackageName(handles, iDevice) == MyDevicesContract.VIRTUAL_APP_PACKAGE
     }
 
-    fun buildControlPanelIntent(entityId: String, device: SmartDevice?): Intent =
-        Intent(ACTION_CONTROL_PANEL).apply {
-            setPackage(MyDevicesContract.VIRTUAL_APP_PACKAGE)
-            putExtra(EXTRA_ENTITY_ID, entityId)
+    fun buildHostDetailPanelIntent(
+        handles: MyDevicesHandles,
+        entityId: String,
+        device: SmartDevice?,
+    ): Intent {
+        val displayName = device?.name?.takeIf { it.isNotBlank() } ?: entityId
+        val iconRes = drawableForDomain(handles, device?.domain, device?.isActive == true)
+        return Intent(MyDevicesContract.ACTION_HOST_DETAIL_PANEL).apply {
+            setPackage(MyDevicesContract.MY_DEVICES_PACKAGE)
             putExtra(EXTRA_HOST_DEVICE_ID, VIRTUAL_ID_PREFIX + entityId)
+            putExtra(EXTRA_ENTITY_ID, entityId)
+            putExtra(MyDevicesContract.EXTRA_HOST_DEVICE_TYPE, MyDevicesContract.HA_DETAIL_DEVICE_TYPE)
+            putExtra(MyDevicesContract.EXTRA_HOST_PLUGIN_DEVICE_TYPE, MyDevicesContract.HA_DETAIL_DEVICE_TYPE)
+            putExtra(MyDevicesContract.EXTRA_HOST_DEVICE_TITLE, displayName)
+            putExtra(MyDevicesContract.EXTRA_HOST_PLUGIN_DEVICE_NAME, displayName)
+            if (iconRes != 0) {
+                putExtra(MyDevicesContract.EXTRA_HOST_PLUGIN_DEVICE_ICON_RES, iconRes)
+            }
             if (device != null) {
                 putExtra(EXTRA_DEVICE_JSON, device.toJson().toString())
             }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
+    }
 }

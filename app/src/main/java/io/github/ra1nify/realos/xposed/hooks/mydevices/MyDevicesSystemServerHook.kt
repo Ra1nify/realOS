@@ -23,14 +23,20 @@ object MyDevicesSystemServerHook {
     private const val CHECK_COMPONENT_PERMISSION = "checkComponentPermission"
     private const val OPLUS_STARTUP_MANAGER_CLASS = "com.android.server.am.OplusAppStartupManager"
     private const val SHOULD_PREVENT_START_SERVICE = "shouldPreventStartService"
+    private const val OPLUS_HANS_RESTRICTION_CLASS = "com.android.server.hans.OplusHansRestriction"
+    private const val IS_ALLOWED_SERVICE = "isAllowedService"
     private const val PERMISSION_BIND_CONTROLS = "android.permission.BIND_CONTROLS"
 
     private val installed = AtomicBoolean(false)
     private val grantLogged = AtomicBoolean(false)
     private val startupBypassLogged = AtomicBoolean(false)
+    private val hansBypassLogged = AtomicBoolean(false)
 
     @Volatile
     private var featureEnabled = false
+
+    @Volatile
+    private var hansBypassEnabled = true
 
     @Volatile
     private var myDevicesUid = -1
@@ -104,10 +110,11 @@ object MyDevicesSystemServerHook {
         }
 
         val startupHookCount = installOplusStartupBypass(module, classLoader)
+        val hansHookCount = installOplusHansBypass(module, classLoader)
 
         Log.i(
             TAG,
-            "HookPoint[mydevices_system_server] state=${if (hookedCount > 0) "FOUND" else "MISSING"} hooks=$hookedCount startupHooks=$startupHookCount enabled=$featureEnabled",
+            "HookPoint[mydevices_system_server] state=${if (hookedCount > 0) "FOUND" else "MISSING"} hooks=$hookedCount startupHooks=$startupHookCount hansHooks=$hansHookCount enabled=$featureEnabled",
         )
     }
 
@@ -129,9 +136,14 @@ object MyDevicesSystemServerHook {
                     if (!featureEnabled) return@intercept chain.proceed()
 
                     val callerPkg = chain.args.getOrNull(4) as? String
-                    if (callerPkg != MyDevicesContract.PROCESS_CORE &&
-                        callerPkg != BuildConfig.APPLICATION_ID
-                    ) {
+                    val callingUid = chain.args.getOrNull(2) as? Int ?: -1
+                    val pkgMatched = callerPkg == MyDevicesContract.PROCESS_CORE ||
+                        callerPkg == BuildConfig.APPLICATION_ID
+                    val uidMatched = callingUid > 0 && (
+                        callingUid == resolveMyDevicesUid() ||
+                            callingUid == resolveRealOsUid()
+                        )
+                    if (!pkgMatched && !uidMatched) {
                         return@intercept chain.proceed()
                     }
                     val serviceIntent = chain.args.getOrNull(5) as? Intent
@@ -154,6 +166,57 @@ object MyDevicesSystemServerHook {
         return count
     }
 
+    private fun installOplusHansBypass(module: XposedModule, classLoader: ClassLoader): Int {
+        val hansClass = runCatching { classLoader.loadClass(OPLUS_HANS_RESTRICTION_CLASS) }
+            .getOrNull() ?: return 0
+
+        val methods = hansClass.declaredMethods.filter { method ->
+            method.name == IS_ALLOWED_SERVICE &&
+                method.returnType == Boolean::class.javaPrimitiveType &&
+                method.parameterTypes.size >= 10 &&
+                method.parameterTypes[0] == Int::class.javaPrimitiveType &&
+                method.parameterTypes[2] == String::class.java &&
+                method.parameterTypes[9] == String::class.java
+        }
+        var count = 0
+        for (method in methods) {
+            runCatching {
+                module.hook(method).intercept { chain ->
+                    if (!featureEnabled || !hansBypassEnabled) return@intercept chain.proceed()
+
+                    val action = chain.args.getOrNull(9) as? String
+                    if (action != ControlsProviderService.SERVICE_CONTROLS) {
+                        return@intercept chain.proceed()
+                    }
+
+                    val callingUid = chain.args.getOrNull(0) as? Int ?: -1
+                    val callingPkg = chain.args.getOrNull(2) as? String
+                    val pkgMatched = callingPkg == MyDevicesContract.PROCESS_CORE ||
+                        callingPkg == BuildConfig.APPLICATION_ID
+                    val uidMatched = callingUid > 0 && (
+                        callingUid == resolveMyDevicesUid() ||
+                            callingUid == resolveRealOsUid()
+                        )
+                    if (pkgMatched || uidMatched) {
+                        if (hansBypassLogged.compareAndSet(false, true)) {
+                            val targetCls = chain.args.getOrNull(8) as? String
+                            Log.i(
+                                TAG,
+                                "HookPoint[mydevices_oplus_hans_bypass] state=FOUND caller=$callingPkg target=$targetCls",
+                            )
+                        }
+                        return@intercept true
+                    }
+                    chain.proceed()
+                }
+                count++
+            }.onFailure {
+                Log.w(TAG, "HookPoint[mydevices_oplus_hans_bypass] state=ERROR (${it.message})")
+            }
+        }
+        return count
+    }
+
     private fun initRemotePrefs(module: XposedModule) {
         val prefs = runCatching { module.getRemotePreferences(MyDevicesContract.REMOTE_PREFS) }
             .onFailure { Log.w(TAG, "HookPoint[mydevices_sys_prefs] state=ERROR (${it.message})") }
@@ -162,13 +225,24 @@ object MyDevicesSystemServerHook {
         featureEnabled = runCatching {
             prefs.getBoolean(MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED, false)
         }.getOrDefault(false)
+        hansBypassEnabled = runCatching {
+            prefs.getBoolean(MyDevicesContract.KEY_SYSTEM_HANS_BYPASS_ENABLED, true)
+        }.getOrDefault(true)
 
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { shared, key ->
-            if (key == MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED) {
-                featureEnabled = runCatching {
-                    shared.getBoolean(MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED, false)
-                }.getOrDefault(false)
-                Log.i(TAG, "HookPoint[mydevices_sys_toggle] enabled=$featureEnabled")
+            when (key) {
+                MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED -> {
+                    featureEnabled = runCatching {
+                        shared.getBoolean(MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED, false)
+                    }.getOrDefault(false)
+                    Log.i(TAG, "HookPoint[mydevices_sys_toggle] enabled=$featureEnabled")
+                }
+                MyDevicesContract.KEY_SYSTEM_HANS_BYPASS_ENABLED -> {
+                    hansBypassEnabled = runCatching {
+                        shared.getBoolean(MyDevicesContract.KEY_SYSTEM_HANS_BYPASS_ENABLED, true)
+                    }.getOrDefault(true)
+                    Log.i(TAG, "HookPoint[mydevices_hans_toggle] enabled=$hansBypassEnabled")
+                }
             }
         }
         remotePrefs = prefs
@@ -214,10 +288,12 @@ object MyDevicesSystemServerHook {
             runCatching { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
         featureEnabled = false
+        hansBypassEnabled = true
         myDevicesUid = -1
         realOsUid = -1
         grantLogged.set(false)
         startupBypassLogged.set(false)
+        hansBypassLogged.set(false)
         installed.set(false)
     }
 }
