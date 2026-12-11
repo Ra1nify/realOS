@@ -6,6 +6,7 @@ import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.wallet.WalletConfig
 import java.lang.ref.WeakReference
+import java.lang.reflect.Method
 import java.util.Collections
 
 /**
@@ -30,11 +31,9 @@ import java.util.Collections
  * The database keeps the stock/network URL. The custom cover lives only in the module
  * side [WalletConfig] and replaces the getter return value with a cover pool `file://` URI.
  *
- * ## `file://` instead of a bare path
+ * ## `file://` URI
  *
- * `CircleNetworkImageView.setImageUrl` -> Glide String model ->
- * `ContentResolver.openInputStream(uri)` parses a bare path as `content://` and throws
- * `FileNotFoundException`. A `file://` URI goes through openFileDescriptor and decodes.
+ * Decodes via openFileDescriptor.
  */
 object WalletCardDataHook {
 
@@ -46,9 +45,13 @@ object WalletCardDataHook {
     /** AIDs whose custom cover passed the file existence check. */
     private val verifiedCovers = Collections.synchronizedSet(HashSet<String>())
 
-    fun install(module: XposedModule, symbols: WalletSymbols) {
+    /** Cached `NfcCardDetail.getAid` Method; resolving it scanned all public methods per call. */
+    @Volatile
+    private var nfcGetAidMethod: Method? = null
+
+    fun install(module: XposedModule, handles: WalletHandles) {
         if (isInstalled) return
-        val getCardImg = symbols.cardDetailGetCardImgMethod ?: return
+        val getCardImg = handles.cardDetailGetCardImgMethod ?: return
 
         module.log(Log.INFO, TAG, "Installing WalletCardDataHook...")
         try {
@@ -60,7 +63,7 @@ object WalletCardDataHook {
             module.hook(getCardImg).intercept { chain ->
                 val origin = chain.proceed() as? String
                 val rsp = chain.thisObject
-                val aid = resolveCardDetailRspAid(rsp, symbols) ?: return@intercept origin
+                val aid = resolveCardDetailRspAid(rsp, handles) ?: return@intercept origin
                 // Registers the transit card AID at this single entry point.
                 // A Method carries one hook only; a second hook makes the result chain-order dependent.
                 WalletDetailInjectHook.registerTransitAid(aid)
@@ -75,12 +78,12 @@ object WalletCardDataHook {
             }
 
             // NfcCardDetail#getCardName: custom card name (card list / detail page / scene page)
-            val getCardName = symbols.getCardNameMethod
+            val getCardName = handles.getCardNameMethod
             if (getCardName != null) {
                 module.hook(getCardName).intercept { chain ->
                     val origin = chain.proceed() as? String
                     val detail = chain.thisObject
-                    val aid = resolveNfcCardDetailAid(detail, symbols) ?: return@intercept origin
+                    val aid = resolveNfcCardDetailAid(detail, handles) ?: return@intercept origin
                     val ctx = resolveContext() ?: return@intercept origin
                     WalletConfig.overrides(ctx).customName(aid) ?: origin
                 }
@@ -102,10 +105,10 @@ object WalletCardDataHook {
     @Volatile
     private var isNfcCardLayerInstalled = false
 
-    fun installNfcCardLayer(module: XposedModule, symbols: WalletSymbols) {
+    fun installNfcCardLayer(module: XposedModule, handles: WalletHandles) {
         if (isNfcCardLayerInstalled) return
-        val nfcGetCardImg = symbols.nfcCardGetCardImgMethod ?: return
-        val nfcGetAid = symbols.nfcCardGetAidMethod ?: return
+        val nfcGetCardImg = handles.nfcCardGetCardImgMethod ?: return
+        val nfcGetAid = handles.nfcCardGetAidMethod ?: return
 
         try {
             module.hook(nfcGetCardImg).intercept { chain ->
@@ -152,12 +155,12 @@ object WalletCardDataHook {
         context: Context?,
         aid: String,
         coverPathOrUrl: String,
-        symbols: WalletSymbols
+        handles: WalletHandles
     ): Boolean {
         if (context == null || aid.isEmpty()) return false
-        val query = symbols.queryNfcCardMethod ?: return false
+        val query = handles.queryNfcCardMethod ?: return false
         val current = runCatching {
-            query.invoke(null, aid)?.let { symbols.cardDetailGetCardImgMethod?.invoke(it) as? String }
+            query.invoke(null, aid)?.let { handles.cardDetailGetCardImgMethod?.invoke(it) as? String }
         }.getOrNull()
 
         // Records the stock cover
@@ -173,14 +176,14 @@ object WalletCardDataHook {
         val stock = WalletConfig.getStockCover(context, aid).orEmpty()
         if (stock.isEmpty()) return false
         if (current == stock) return true
-        return writeCardImg(context, aid, stock, symbols)
+        return writeCardImg(context, aid, stock, handles)
     }
 
     /** Restore-stock path only: writes the given URL back to the database card image. */
-    private fun writeCardImg(context: Context, aid: String, url: String, symbols: WalletSymbols): Boolean {
-        val query = symbols.queryNfcCardMethod ?: return false
-        val update = symbols.insertOrUpdateNfcCardMethod ?: return false
-        val setter = symbols.setCardImgMethod ?: return false
+    private fun writeCardImg(context: Context, aid: String, url: String, handles: WalletHandles): Boolean {
+        val query = handles.queryNfcCardMethod ?: return false
+        val update = handles.insertOrUpdateNfcCardMethod ?: return false
+        val setter = handles.setCardImgMethod ?: return false
         return runCatching {
             val detail = query.invoke(null, aid) ?: return false
             setter.invoke(detail, url)
@@ -201,12 +204,12 @@ object WalletCardDataHook {
         context: Context?,
         aid: String,
         name: String,
-        symbols: WalletSymbols
+        handles: WalletHandles
     ): Boolean {
         if (context == null || aid.isEmpty()) return false
-        val query = symbols.queryNfcCardMethod ?: return false
-        val update = symbols.insertOrUpdateNfcCardMethod ?: return false
-        val setter = symbols.setCardNameMethod ?: return false
+        val query = handles.queryNfcCardMethod ?: return false
+        val update = handles.insertOrUpdateNfcCardMethod ?: return false
+        val setter = handles.setCardNameMethod ?: return false
         return runCatching {
             val detail = query.invoke(null, aid) ?: return false
             if (name.isEmpty()) return true
@@ -253,22 +256,29 @@ object WalletCardDataHook {
      * Its target type differs from [resolveNfcCardDetailAid]; mixing them
      * returns null and disables the detail page custom cover.
      */
-    private fun resolveCardDetailRspAid(rsp: Any?, symbols: WalletSymbols): String? {
+    private fun resolveCardDetailRspAid(rsp: Any?, handles: WalletHandles): String? {
         if (rsp == null) return null
         return runCatching {
-            symbols.cardDetailGetAidMethod?.invoke(rsp) as? String
+            handles.cardDetailGetAidMethod?.invoke(rsp) as? String
         }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     /** Resolves the AID from `NfcCardDetail`; the instance must be an NfcCardDetail. */
-    private fun resolveNfcCardDetailAid(detail: Any?, symbols: WalletSymbols): String? {
+    private fun resolveNfcCardDetailAid(detail: Any?, handles: WalletHandles): String? {
         if (detail == null) return null
-        val cls = symbols.nfcCardDetailClass ?: return null
+        val cls = handles.nfcCardDetailClass ?: return null
         if (!cls.isInstance(detail)) return null
-        return runCatching {
-            cls.methods.firstOrNull { it.name == "getAid" && it.parameterTypes.isEmpty() }
-                ?.invoke(detail) as? String
-        }.getOrNull()?.takeIf { it.isNotEmpty() }
+        var method = nfcGetAidMethod
+        if (method == null) {
+            synchronized(this) {
+                method = nfcGetAidMethod
+                    ?: cls.methods.firstOrNull { it.name == "getAid" && it.parameterTypes.isEmpty() }
+                        ?.also { nfcGetAidMethod = it }
+            }
+        }
+        val resolved = method ?: return null
+        return runCatching { resolved.invoke(detail) as? String }
+            .getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -283,6 +293,7 @@ object WalletCardDataHook {
         isInstalled = false
         isNfcCardLayerInstalled = false
         verifiedCovers.clear()
+        nfcGetAidMethod = null
     }
 }
 

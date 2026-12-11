@@ -19,7 +19,9 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.xposed.hooks.navigation.pointer.SideGestureDynamicPointerRenderer
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import io.github.ra1nify.realos.navigation.GestureAppearance
+import io.github.ra1nify.realos.navigation.NavigationLiveConfig
 import io.github.ra1nify.realos.navigation.SystemUiConfig
 import io.github.ra1nify.realos.navigation.ArrowIcon
 import io.github.ra1nify.realos.navigation.AppearanceDetail
@@ -90,6 +92,12 @@ object SystemUiGestureAppearanceHook {
 
     @Volatile
     private var lastEnabled: Boolean? = null
+
+    /** `getContext()` Method by calculator class; matrix compensation runs per gesture frame. */
+    private val contextMethodByClass = ConcurrentHashMap<Class<*>, java.lang.reflect.Method>()
+
+    /** Bezier calculator instance per gesture view; obtained once instead of invoking per draw. */
+    private val calculatorByView: MutableMap<View, Any> = Collections.synchronizedMap(WeakHashMap())
 
     private const val KEY_DISABLED = "off"
     private const val REFRESH_TTL_MS = 500L
@@ -193,8 +201,8 @@ object SystemUiGestureAppearanceHook {
                 val r = chain.proceed()
                 try {
                     val calc = chain.thisObject
-                    val ctx = runCatching { calc.javaClass.getMethod("getContext").invoke(calc) as? Context }.getOrNull()
-                    val cfg = currentConfig ?: ctx?.let { SystemUiConfig.gestureAppearance(it) }?.also { currentConfig = it }
+                    val ctx = contextOf(calc)
+                    val cfg = currentConfig ?: ctx?.let { NavigationLiveConfig.snapshot(it).appearance }?.also { currentConfig = it }
                     val isDynamic = cfg != null && cfg.arrowDiyEnabled &&
                         cfg.arrowExperienceMode == GestureAppearance.ARROW_EXPERIENCE_DYNAMIC
                     if (!isDynamic) {
@@ -220,8 +228,7 @@ object SystemUiGestureAppearanceHook {
         handles: SystemUiHandles
     ): Boolean {
         if (manager == null) return false
-        // Consumes the handles the resolver already validated and cached instead of
-        // reflecting over constant class names again.
+        // Consumes resolver-validated handles.
         val cls = handles.gestureUiThreadManagerClass ?: return false
         val getHandler = handles.getGestureUiHandlerMethod ?: return false
         val handler = runCatching {
@@ -243,7 +250,7 @@ object SystemUiGestureAppearanceHook {
         val views = viewsOf(handles, manager)
         if (views.isEmpty()) return
         val ctx = views.first().context ?: return
-        val cfg = SystemUiConfig.gestureAppearance(ctx)
+        val cfg = NavigationLiveConfig.snapshot(ctx).appearance
         currentConfig = cfg
 
         if (!cfg.anyDiyEnabled) {
@@ -281,7 +288,7 @@ object SystemUiGestureAppearanceHook {
         appliedTs = now
 
         val ctx = view.context ?: return
-        val cfg = SystemUiConfig.gestureAppearance(ctx)
+        val cfg = NavigationLiveConfig.snapshot(ctx).appearance
 
         if (!cfg.anyDiyEnabled) {
             if (lastEnabled == true && appliedKey != KEY_DISABLED) {
@@ -305,7 +312,7 @@ object SystemUiGestureAppearanceHook {
         val views = viewsOf(handles, manager)
         if (views.isEmpty()) return
         val ctx = views.first().context ?: return
-        val cfg = SystemUiConfig.gestureAppearance(ctx)
+        val cfg = NavigationLiveConfig.snapshot(ctx).appearance
         appliedTs = SystemClock.uptimeMillis()
 
         if (!cfg.anyDiyEnabled) {
@@ -342,7 +349,7 @@ object SystemUiGestureAppearanceHook {
         }
 
         val ctx: Context = views.first().context ?: return false
-        val cfg = SystemUiConfig.gestureAppearance(ctx)
+        val cfg = NavigationLiveConfig.snapshot(ctx).appearance
         appliedTs = SystemClock.uptimeMillis()
 
         if (!cfg.anyDiyEnabled) {
@@ -391,6 +398,8 @@ object SystemUiGestureAppearanceHook {
         isReceiverRegistered = false
         appliedKey = null
         currentConfig = null
+        contextMethodByClass.clear()
+        synchronized(calculatorByView) { calculatorByView.clear() }
     }
 
     private fun ensureReceiverRegistered(ctx: Context) {
@@ -409,6 +418,7 @@ object SystemUiGestureAppearanceHook {
                         ) {
                             appliedKey = null
                             currentConfig = null
+                            c?.let { NavigationLiveConfig.refresh(it, module) }
                         }
                     }
                 }
@@ -700,7 +710,7 @@ object SystemUiGestureAppearanceHook {
                 val canvas = chain.args[0] as? android.graphics.Canvas
                 if (view != null && canvas != null) {
                     val cfg = currentConfig
-                        ?: view.context?.let { SystemUiConfig.gestureAppearance(it) }?.also { currentConfig = it }
+                        ?: view.context?.let { NavigationLiveConfig.snapshot(it).appearance }?.also { currentConfig = it }
                     val dynamicCfg = cfg.takeIf { it != null && it.arrowDiyEnabled &&
                         it.arrowExperienceMode == GestureAppearance.ARROW_EXPERIENCE_DYNAMIC }
                     val isDynamic = dynamicCfg != null
@@ -734,10 +744,26 @@ object SystemUiGestureAppearanceHook {
         }.onFailure { log(Log.WARN, "onDraw hook install failed", it) }
     }
 
-    private fun obtainPath(view: View, handles: SystemUiHandles): android.graphics.Path? {
+    private fun contextOf(calc: Any): Context? {
+        val method = contextMethodByClass[calc.javaClass] ?: try {
+            calc.javaClass.getMethod("getContext").also { contextMethodByClass[calc.javaClass] = it }
+        } catch (t: Throwable) {
+            return null
+        }
+        return runCatching { method.invoke(calc) as? Context }.getOrNull()
+    }
+
+    private fun obtainCalculator(view: View, handles: SystemUiHandles): Any? {
+        synchronized(calculatorByView) { calculatorByView[view] }?.let { return it }
         val calc = handles.getBezierCalculatorMethod?.let { runCatching { it.invoke(view) }.getOrNull() }
             ?: handles.bezierCalculatorField?.let { runCatching { it.get(view) }.getOrNull() }
             ?: return null
+        synchronized(calculatorByView) { calculatorByView[view] = calc }
+        return calc
+    }
+
+    private fun obtainPath(view: View, handles: SystemUiHandles): android.graphics.Path? {
+        val calc = obtainCalculator(view, handles) ?: return null
         return handles.getPathMethod?.let { runCatching { it.invoke(calc) as? android.graphics.Path }.getOrNull() }
     }
 
@@ -781,8 +807,7 @@ object SystemUiGestureAppearanceHook {
         handles: SystemUiHandles,
         isLeft: Boolean
     ): Float {
-        val calc = handles.getBezierCalculatorMethod?.let { runCatching { it.invoke(view) }.getOrNull() }
-            ?: handles.bezierCalculatorField?.let { runCatching { it.get(view) }.getOrNull() }
+        val calc = obtainCalculator(view, handles)
 
         if (calc != null) {
             val point = (handles.getCurrentPointMethod?.let { runCatching { it.invoke(calc) as? android.graphics.PointF }.getOrNull() }
@@ -831,9 +856,7 @@ object SystemUiGestureAppearanceHook {
     }
 
     private fun obtainBackIconMatrix(view: View, handles: SystemUiHandles): Matrix? {
-        val calc = handles.getBezierCalculatorMethod?.let { runCatching { it.invoke(view) }.getOrNull() }
-            ?: handles.bezierCalculatorField?.let { runCatching { it.get(view) }.getOrNull() }
-            ?: return null
+        val calc = obtainCalculator(view, handles) ?: return null
         return handles.backIconMatrixMethod?.let { runCatching { it.invoke(calc) as? Matrix }.getOrNull() }
     }
 }

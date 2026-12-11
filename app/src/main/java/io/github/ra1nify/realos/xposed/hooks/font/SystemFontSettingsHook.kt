@@ -336,10 +336,7 @@ object SystemFontSettingsHook {
                     return@hook chain.proceed()
                 }
 
-                // Stock commit rewrites current_typeface/_name for its own
-                // built-in typeface index. Stage the model as "no typeface
-                // change" so it only commits font scale, then write the custom
-                // font as the last step and let notifySystem refresh the UI.
+                // Stage the model as no-typeface-change; write the custom font last.
                 val savedTypeface = userSetTypeface(model)
                 setUserSetTypeface(model, -1)
                 var result: Any? = null

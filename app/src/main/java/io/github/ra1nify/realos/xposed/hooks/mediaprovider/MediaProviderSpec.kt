@@ -49,14 +49,12 @@ object MediaProviderSpec : SpecLoader {
     override fun onAppStart(module: XposedModule, app: Application) {
         if (app.packageName !in SpecPackages.MEDIA_PROVIDER_VARIANTS) return
 
-        val resolved = MediaProviderSymbolResolver.resolve(
+        val resolved = symbols ?: MediaProviderSymbolResolver.resolve(
             module,
             app,
             app.classLoader,
             app.applicationInfo?.sourceDir
-        )
-        symbols = resolved
-        logStatus(module, resolved)
+        ).also { symbols = it; logStatus(module, it) }
         MediaProviderPickerRefreshHook.install(module, resolved, app.classLoader)
     }
 

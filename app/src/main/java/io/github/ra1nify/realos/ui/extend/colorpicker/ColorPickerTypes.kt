@@ -1,7 +1,6 @@
 // realOS color picker types.
 //
-// The hue ring and its inset saturation/value table are drawn locally because COUI has no color
-// picker widget; everything else in the picker is a COUI control.
+// Hue ring + inset saturation/value table drawn locally; other elements are COUI controls.
 //
 // Geometry contract (docs/dev/color-picker-spec.md): the ring owns hue and its hit zone is the
 // annulus `innerRadius..outerRadius`, the table keeps `WheelSquareFill` of the inner radius as its

@@ -3,13 +3,9 @@
 // Fixed order, top to bottom: preview row, hue ring with its inset table, opacity row. The dialog
 // title is rendered by the COUI dialog above this content.
 //
-// The wheel is drawn with Compose Canvas because COUI has no color picker widget; every other
-// element is a COUI control:
+// Wheel drawn with Compose Canvas; other elements are COUI controls:
 //
-// - the preview row is a `layout.Item` with the swatch as its icon and the `#AARRGGBB` value as its
-//   trailing text; tapping it opens COUI's own `dialog.InputDialog`, so editing uses the system
-//   input preset instead of a hand-drawn text field. The swatch is the one place besides the wheel
-//   that draws: a checkerboard is the only way to show that a color is transparent;
+// - preview row: COUI Item + InputDialog; swatch checkerboard shows alpha;
 // - the opacity row uses the settings `SliderPreference` (COUI `Item` plus `slider.Slider`), the
 //   same component the settings pages and the keyboard hooks use.
 //
@@ -125,10 +121,7 @@ fun ColorPicker(
 
     // Tracks external color changes. A fully desaturated color keeps the current hue.
     //
-    // The echo of our own emission is recognised by an 8-bit ARGB comparison rather than by the
-    // packed Color value: alpha is packed into a half float, so a raw drag value and its packed
-    // read-back differ by a fraction, and treating that as an external edit would re-seed the
-    // slider mid-gesture and cancel it.
+    // Own-emission echo recognised by 8-bit ARGB comparison.
     LaunchedEffect(color) {
         val echo = emitted.color
         if (echo != null && echo.toArgb() == color.toArgb()) return@LaunchedEffect
@@ -533,7 +526,7 @@ private fun DrawScope.drawWheel(
         cornerRadius = tableCorner,
     )
 
-    // Table thumb: a ring, so it reads both on white and on black.
+    // Table thumb: ring.
     val thumbCenter =
         Offset(
             tableRect.left + saturation.coerceIn(0f, 1f) * geometry.tableEdge,

@@ -44,7 +44,7 @@ internal object GamesSymbols {
             return GamesSkinHandles(null, null, null)
         }
 
-        // The list parameter is generic, so accept any List parameter rather than an exact type.
+        // Accept any List-typed constructor parameter.
         val adapterCtor = adapterClass.declaredConstructors.firstOrNull { ctor ->
             ctor.parameterTypes.any { List::class.java.isAssignableFrom(it) }
         }

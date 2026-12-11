@@ -162,9 +162,7 @@ object OplusAutofillStripManager {
         if (suggestions.isEmpty()) {
             val now = SystemClock.elapsedRealtime()
             val elapsed = now - lastShownTimestamp
-            // Android 14+ queries several providers (CredentialManager / AutofillService) at once,
-            // and one of them returning empty is normal. An empty response shortly after a
-            // successful show is dropped instead of cycling 3 -> mount -> empty -> 3.
+            // Android 14+ may return an empty secondary response right after a show; drop it.
             if (lastShownTimestamp > 0L && elapsed < SECONDARY_PROVIDER_SUPPRESS_MS) {
                 module?.log(Log.INFO, TAG, "Suppressed secondary provider empty response (${elapsed}ms race detected)")
                 return false
@@ -423,9 +421,7 @@ object OplusAutofillStripManager {
 
         cleanupActiveViewsImmediate(module)
 
-        // The host HorizontalScrollView keeps its end constraint against the stock right
-        // button, which is replaced by the fixed close button. Move its start to the parent so
-        // the bubbles use the whole left area instead of leaving the old stock-button inset.
+        // Move scroll start to the parent; bubbles use the full left area.
         val scrollView = containerView.parent as? View
         if (scrollView != null) {
             activeScrollView = WeakReference(scrollView)
@@ -444,9 +440,7 @@ object OplusAutofillStripManager {
                 scrollView.paddingRight,
                 scrollView.paddingBottom
             )
-            // Clip the scrolling viewport with the same corner radius as the bubbles. The
-            // outline covers only the bubble row, so a bubble sliding under the left/right edge
-            // is cut with a rounded edge instead of a straight rectangle.
+            // Clip the scrolling viewport with the bubble corner radius.
             val bubbleHeight = itemSize.height
             val bubbleRadius = 16 * density
             savedScrollClipToOutline = scrollView.clipToOutline
@@ -521,8 +515,7 @@ object OplusAutofillStripManager {
             onAllFailed = { dismiss(module, imeService) }
         )
 
-        // Resolve the stock end slot first: the X reuses its width, height and end margin so it
-        // sits exactly where the stock close/hide control was.
+        // X reuses the stock end slot width, height and end margin.
         val rightId = CouiComponentFactory.resolveHostResId(imeService, "toolbar_iv_close", "id")
         val rightButton = if (rightId != 0) topBar?.findViewById<View>(rightId) else null
         val slotWidth = rightButton?.layoutParams?.width?.takeIf { it > 0 }

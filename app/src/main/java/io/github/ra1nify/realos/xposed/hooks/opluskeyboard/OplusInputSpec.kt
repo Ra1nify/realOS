@@ -74,7 +74,7 @@ object OplusInputSpec : SpecLoader {
         io.github.ra1nify.realos.xposed.hooks.opluskeyboard.effects.OplusInputEffectsHook.reset()
         OplusInputWhitelistBypass.reset()
         OplusInputSettingsHook.reset()
-        // Reset installation flags so that hot-reload reinstall is not blocked by compareAndSet
+        // Reset installation flags for hot-reload reinstall.
         OplusInputAutofillHook.reset()
         OplusAutofillToolbarManager.reset()
         OplusInputHook.reset()

@@ -211,11 +211,14 @@ object OplusInputPrefs {
     /** Probe cache: key = `packageName@versionCode_lastUpdateTime`; invalidated on host upgrade. */
     private val inlineDeclaredCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
+    /** Version stamp per package; computed once per process (a host update restarts the process). */
+    private val inlineStampByPackage = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private fun inlineDeclaredCacheKey(context: Context, targetPackageName: String): String {
-        val stamp = runCatching {
+        val stamp = inlineStampByPackage[targetPackageName] ?: runCatching {
             val info = context.packageManager.getPackageInfo(targetPackageName, 0)
             "${info.longVersionCode}_${info.lastUpdateTime}"
-        }.getOrNull() ?: "unknown"
+        }.getOrNull()?.also { inlineStampByPackage[targetPackageName] = it } ?: "unknown"
         return "$targetPackageName@$stamp"
     }
 
@@ -286,14 +289,18 @@ object OplusInputPrefs {
         return getPrefs(context).getBoolean(KEY_AUTOFILL_ENABLED, true)
     }
 
-    fun setAutofillEnabled(context: Context, enabled: Boolean) =
+    fun setAutofillEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_AUTOFILL_ENABLED, enabled).apply()
+        OplusLiveConfig.update { it.copy(autofillEnabled = enabled) }
+    }
 
     fun isAutofillButtonEnabled(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_AUTOFILL_BUTTON_ENABLED, true)
 
-    fun setAutofillButtonEnabled(context: Context, enabled: Boolean) =
+    fun setAutofillButtonEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_AUTOFILL_BUTTON_ENABLED, enabled).apply()
+        OplusLiveConfig.update { it.copy(autofillButtonEnabled = enabled) }
+    }
 
     fun isSystemInlineAutofillEnabled(context: Context): Boolean =
         getPrefs(context).getBoolean(OplusInputConfig.KEY_SYSTEM_OPLUS_INLINE_AUTOFILL, true)
@@ -325,32 +332,42 @@ object OplusInputPrefs {
     fun isBypassAllLimits(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_BYPASS_ALL_LIMITS, false)
 
-    fun setBypassAllLimits(context: Context, enabled: Boolean) =
+    fun setBypassAllLimits(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_BYPASS_ALL_LIMITS, enabled).apply()
+        OplusLiveConfig.update { it.copy(bypassAllLimits = enabled) }
+    }
 
     fun getLightMaskAlpha(context: Context): Float =
         getPrefs(context).getFloat(KEY_LIGHT_MASK_ALPHA, DEFAULT_LIGHT_ALPHA)
 
-    fun setLightMaskAlpha(context: Context, alpha: Float) =
+    fun setLightMaskAlpha(context: Context, alpha: Float) {
         getPrefs(context).edit().putFloat(KEY_LIGHT_MASK_ALPHA, alpha).apply()
+        OplusLiveConfig.update { it.copy(lightMaskAlpha = alpha) }
+    }
 
     fun getDarkMaskAlpha(context: Context): Float =
         getPrefs(context).getFloat(KEY_DARK_MASK_ALPHA, DEFAULT_DARK_ALPHA)
 
-    fun setDarkMaskAlpha(context: Context, alpha: Float) =
+    fun setDarkMaskAlpha(context: Context, alpha: Float) {
         getPrefs(context).edit().putFloat(KEY_DARK_MASK_ALPHA, alpha).apply()
+        OplusLiveConfig.update { it.copy(darkMaskAlpha = alpha) }
+    }
 
     fun getLightMaskColor(context: Context): String =
         getPrefs(context).getString(KEY_LIGHT_MASK_COLOR, DEFAULT_LIGHT_MASK_COLOR) ?: DEFAULT_LIGHT_MASK_COLOR
 
-    fun setLightMaskColor(context: Context, color: String) =
+    fun setLightMaskColor(context: Context, color: String) {
         getPrefs(context).edit().putString(KEY_LIGHT_MASK_COLOR, color).apply()
+        OplusLiveConfig.update { it.copy(lightMaskColor = color) }
+    }
 
     fun getDarkMaskColor(context: Context): String =
         getPrefs(context).getString(KEY_DARK_MASK_COLOR, DEFAULT_DARK_MASK_COLOR) ?: DEFAULT_DARK_MASK_COLOR
 
-    fun setDarkMaskColor(context: Context, color: String) =
+    fun setDarkMaskColor(context: Context, color: String) {
         getPrefs(context).edit().putString(KEY_DARK_MASK_COLOR, color).apply()
+        OplusLiveConfig.update { it.copy(darkMaskColor = color) }
+    }
 
     fun isLightBgOverlayEnabled(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_LIGHT_BG_OVERLAY_ENABLED, false)
@@ -417,21 +434,27 @@ object OplusInputPrefs {
     fun getBlurRadius(context: Context): Int =
         getPrefs(context).getInt(KEY_BLUR_RADIUS, DEFAULT_BLUR_RADIUS)
 
-    fun setBlurRadius(context: Context, radius: Int) =
+    fun setBlurRadius(context: Context, radius: Int) {
         getPrefs(context).edit().putInt(KEY_BLUR_RADIUS, radius).apply()
+        OplusLiveConfig.update { it.copy(blurRadius = radius) }
+    }
 
     /** Docked keyboard top corner radius (dp); applied in docked mode when the host passes a top corner > 0. */
     fun getCornerRadius(context: Context): Int =
         getPrefs(context).getInt(KEY_CORNER_RADIUS, DEFAULT_CORNER_RADIUS)
 
-    fun setCornerRadius(context: Context, radiusDp: Int) =
+    fun setCornerRadius(context: Context, radiusDp: Int) {
         getPrefs(context).edit().putInt(KEY_CORNER_RADIUS, radiusDp).apply()
+        OplusLiveConfig.update { it.copy(cornerRadiusDp = radiusDp) }
+    }
 
     fun getKeyAlpha(context: Context): Float =
         getPrefs(context).getFloat(KEY_KEY_ALPHA, DEFAULT_KEY_ALPHA)
 
-    fun setKeyAlpha(context: Context, alpha: Float) =
+    fun setKeyAlpha(context: Context, alpha: Float) {
         getPrefs(context).edit().putFloat(KEY_KEY_ALPHA, alpha).apply()
+        OplusLiveConfig.update { it.copy(keyAlpha = alpha) }
+    }
 
     fun isEffectsEnabled(context: Context): Boolean {
         val module = OplusModuleRef.get()
@@ -449,26 +472,34 @@ object OplusInputPrefs {
     fun getEffectsBoard(context: Context): String =
         getPrefs(context).getString(KEY_EFFECTS_BOARD, DEFAULT_EFFECTS_BOARD) ?: DEFAULT_EFFECTS_BOARD
 
-    fun setEffectsBoard(context: Context, board: String) =
+    fun setEffectsBoard(context: Context, board: String) {
         getPrefs(context).edit().putString(KEY_EFFECTS_BOARD, board).apply()
+        OplusLiveConfig.update { it.copy(effectsBoard = board) }
+    }
 
     fun getEffectsKey(context: Context): String =
         getPrefs(context).getString(KEY_EFFECTS_KEY, DEFAULT_EFFECTS_KEY) ?: DEFAULT_EFFECTS_KEY
 
-    fun setEffectsKey(context: Context, key: String) =
+    fun setEffectsKey(context: Context, key: String) {
         getPrefs(context).edit().putString(KEY_EFFECTS_KEY, key).apply()
+        OplusLiveConfig.update { it.copy(effectsKey = key) }
+    }
 
     fun getEffectsMotion(context: Context): String =
         getPrefs(context).getString(KEY_EFFECTS_MOTION, DEFAULT_EFFECTS_MOTION) ?: DEFAULT_EFFECTS_MOTION
 
-    fun setEffectsMotion(context: Context, motion: String) =
+    fun setEffectsMotion(context: Context, motion: String) {
         getPrefs(context).edit().putString(KEY_EFFECTS_MOTION, motion).apply()
+        OplusLiveConfig.update { it.copy(effectsMotion = motion) }
+    }
 
     fun getEffectsColorPreset(context: Context): String =
         getPrefs(context).getString(KEY_EFFECTS_COLOR_PRESET, DEFAULT_EFFECTS_COLOR_PRESET) ?: DEFAULT_EFFECTS_COLOR_PRESET
 
-    fun setEffectsColorPreset(context: Context, preset: String) =
+    fun setEffectsColorPreset(context: Context, preset: String) {
         getPrefs(context).edit().putString(KEY_EFFECTS_COLOR_PRESET, preset).apply()
+        OplusLiveConfig.update { it.copy(effectsColorPreset = preset) }
+    }
 
     fun getCustomPalette(context: Context): List<Int> {
         val raw = getPrefs(context).getString(KEY_EFFECTS_CUSTOM_PALETTE, null) ?: return DEFAULT_CUSTOM_PALETTE
@@ -491,46 +522,59 @@ object OplusInputPrefs {
             array.put(color)
         }
         getPrefs(context).edit().putString(KEY_EFFECTS_CUSTOM_PALETTE, array.toString()).apply()
+        OplusLiveConfig.update { it.copy(effectsCustomPalette = clamped) }
     }
 
     fun getEffectsAlphaRatio(context: Context): Float =
         getPrefs(context).getFloat(KEY_EFFECTS_ALPHA_RATIO, DEFAULT_EFFECTS_ALPHA_RATIO)
 
-    fun setEffectsAlphaRatio(context: Context, ratio: Float) =
+    fun setEffectsAlphaRatio(context: Context, ratio: Float) {
         getPrefs(context).edit().putFloat(KEY_EFFECTS_ALPHA_RATIO, ratio).apply()
+        OplusLiveConfig.update { it.copy(effectsAlphaRatio = ratio) }
+    }
 
     fun getEffectsRangeRatio(context: Context): Float =
         getPrefs(context).getFloat(KEY_EFFECTS_RANGE_RATIO, DEFAULT_EFFECTS_RANGE_RATIO)
 
-    fun setEffectsRangeRatio(context: Context, ratio: Float) =
+    fun setEffectsRangeRatio(context: Context, ratio: Float) {
         getPrefs(context).edit().putFloat(KEY_EFFECTS_RANGE_RATIO, ratio).apply()
+        OplusLiveConfig.update { it.copy(effectsRangeRatio = ratio) }
+    }
 
     fun getEffectsSpeedRatio(context: Context): Float =
         getPrefs(context).getFloat(KEY_EFFECTS_SPEED_RATIO, DEFAULT_EFFECTS_SPEED_RATIO)
 
-    fun setEffectsSpeedRatio(context: Context, ratio: Float) =
+    fun setEffectsSpeedRatio(context: Context, ratio: Float) {
         getPrefs(context).edit().putFloat(KEY_EFFECTS_SPEED_RATIO, ratio).apply()
+        OplusLiveConfig.update { it.copy(effectsSpeedRatio = ratio) }
+    }
 
     // ── Keyboard Sound ──
 
     fun isKeyboardSoundEnabled(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_KEYBOARD_SOUND_ENABLED, DEFAULT_KEYBOARD_SOUND_ENABLED)
 
-    fun setKeyboardSoundEnabled(context: Context, enabled: Boolean) =
+    fun setKeyboardSoundEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_KEYBOARD_SOUND_ENABLED, enabled).apply()
+        OplusLiveConfig.update { it.copy(keyboardSoundEnabled = enabled) }
+    }
 
     fun getKeyboardSoundStyle(context: Context): String =
         getPrefs(context).getString(KEY_KEYBOARD_SOUND_STYLE, DEFAULT_KEYBOARD_SOUND_STYLE)
             ?: DEFAULT_KEYBOARD_SOUND_STYLE
 
-    fun setKeyboardSoundStyle(context: Context, style: String) =
+    fun setKeyboardSoundStyle(context: Context, style: String) {
         getPrefs(context).edit().putString(KEY_KEYBOARD_SOUND_STYLE, style).apply()
+        OplusLiveConfig.update { it.copy(keyboardSoundStyle = style) }
+    }
 
     fun getKeyboardSoundVolume(context: Context): Float =
         getPrefs(context).getFloat(KEY_KEYBOARD_SOUND_VOLUME, DEFAULT_KEYBOARD_SOUND_VOLUME)
 
-    fun setKeyboardSoundVolume(context: Context, volume: Float) =
+    fun setKeyboardSoundVolume(context: Context, volume: Float) {
         getPrefs(context).edit().putFloat(KEY_KEYBOARD_SOUND_VOLUME, volume).apply()
+        OplusLiveConfig.update { it.copy(keyboardSoundVolume = volume) }
+    }
 
     // ── Foot Print icon (key blending FOOT_PRINT) ──
 
@@ -538,8 +582,10 @@ object OplusInputPrefs {
         getPrefs(context).getString(KEY_EFFECTS_FOOT_PRINT, DEFAULT_EFFECTS_FOOT_PRINT)
             ?: DEFAULT_EFFECTS_FOOT_PRINT
 
-    fun setFootPrintIcon(context: Context, icon: String) =
+    fun setFootPrintIcon(context: Context, icon: String) {
         getPrefs(context).edit().putString(KEY_EFFECTS_FOOT_PRINT, icon).apply()
+        OplusLiveConfig.update { it.copy(footPrintIcon = icon) }
+    }
 
     /** Custom foot print icon file (user-imported PNG); same name as Samsung `custom_foot_print.png`. */
     fun getCustomFootPrintFile(context: Context): File {
@@ -609,5 +655,6 @@ object OplusInputPrefs {
             .putFloat(KEY_EFFECTS_SPEED_RATIO, DEFAULT_EFFECTS_SPEED_RATIO)
             .remove(KEY_EFFECTS_CUSTOM_PALETTE)
             .apply()
+        OplusLiveConfig.refreshLocal(context)
     }
 }

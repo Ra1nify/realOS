@@ -19,8 +19,6 @@ object SystemUiConfig {
 
     private const val PREFS_NAME = "app_config"
 
-    const val KEY_GESTURE_BACK_ENABLED = "systemui_gesture_back_enabled"
-    const val KEY_GESTURE_BACK_ICON_ALPHA = "systemui_gesture_back_icon_alpha"
     const val KEY_NAV_BUTTON_CUSTOM_ENABLED = "systemui_nav_button_custom_enabled"
     const val KEY_NAV_BUTTON_PRESET_INDEX = "systemui_nav_button_preset_index"
     const val KEY_NAV_BUTTON_TINT_MODE = "systemui_nav_button_tint_mode"
@@ -75,7 +73,6 @@ object SystemUiConfig {
     const val EXTRA_GLASS_CAPSULE_MODE = "extra_glass_capsule_mode"
 
     const val DEFAULT_ENABLED = false
-    const val DEFAULT_ALPHA = 255
     const val DEFAULT_PRESET_INDEX = 1
     const val DEFAULT_TINT_MODE = 1
     const val DEFAULT_TINT_COLOR = 0xFFFFFFFF.toInt()
@@ -112,7 +109,7 @@ object SystemUiConfig {
         if (p == null) {
             module.log(
                 Log.WARN, TAG,
-                "remote preferences UNAVAILABLE -> using all defaults (enabled=$DEFAULT_ENABLED, alpha=$DEFAULT_ALPHA)"
+                "remote preferences UNAVAILABLE -> using all defaults (enabled=$DEFAULT_ENABLED)"
             )
         } else {
             val keys = runCatching { p.all.keys.toList() }.getOrNull()
@@ -121,24 +118,6 @@ object SystemUiConfig {
     }
 
     fun prefsAvailable(): Boolean = prefs != null
-
-    fun gestureBackEnabled(): Boolean {
-        val p = prefs ?: return DEFAULT_ENABLED
-        return try {
-            p.getBoolean(KEY_GESTURE_BACK_ENABLED, DEFAULT_ENABLED)
-        } catch (_: Throwable) {
-            DEFAULT_ENABLED
-        }
-    }
-
-    fun gestureBackIconAlpha(): Int {
-        val p = prefs ?: return DEFAULT_ALPHA
-        return try {
-            p.getInt(KEY_GESTURE_BACK_ICON_ALPHA, DEFAULT_ALPHA).coerceIn(0, 255)
-        } catch (_: Throwable) {
-            DEFAULT_ALPHA
-        }
-    }
 
     fun gestureActiveMinRatio(context: Context? = null): Int {
         if (context != null) {
@@ -168,6 +147,42 @@ object SystemUiConfig {
         } catch (_: Throwable) {
             (100 - gestureTopExclusionRatio(context)).coerceIn(0, 100)
         }
+    }
+
+    /**
+     * Active-zone range in one pass: each Settings.System key is read at most once,
+     * and the bottom/top fallbacks are only resolved when the prime snapshot
+     * actually needs them as defaults.
+     */
+    fun gestureActiveRange(context: Context?): Pair<Int, Int> {
+        fun settingsInt(key: String): Int? = context?.let {
+            runCatching { android.provider.Settings.System.getInt(it.contentResolver, key) }.getOrNull()
+        }
+        val p = prefs
+        fun bottomDefault(): Int =
+            settingsInt(KEY_GESTURE_BOTTOM_EXCLUSION_RATIO)?.coerceIn(0, 50)
+                ?: p?.let { runCatching { it.getInt(KEY_GESTURE_BOTTOM_EXCLUSION_RATIO, DEFAULT_BOTTOM_EXCLUSION_RATIO) }.getOrNull() }
+                    ?.coerceIn(0, 50)
+                ?: DEFAULT_BOTTOM_EXCLUSION_RATIO
+        fun topDefault(): Int =
+            settingsInt(KEY_GESTURE_TOP_EXCLUSION_RATIO)?.coerceIn(0, 50)
+                ?: p?.let { runCatching { it.getInt(KEY_GESTURE_TOP_EXCLUSION_RATIO, DEFAULT_TOP_EXCLUSION_RATIO) }.getOrNull() }
+                    ?.coerceIn(0, 50)
+                ?: DEFAULT_TOP_EXCLUSION_RATIO
+        fun resolve(key: String, fallback: () -> Int): Int {
+            settingsInt(key)?.let { return it.coerceIn(0, 100) }
+            if (p != null) {
+                try {
+                    return p.getInt(key, fallback()).coerceIn(0, 100)
+                } catch (_: Throwable) {
+                    return fallback().coerceIn(0, 100)
+                }
+            }
+            return fallback().coerceIn(0, 100)
+        }
+        val min = resolve(KEY_GESTURE_ACTIVE_MIN_RATIO) { bottomDefault() }
+        val max = resolve(KEY_GESTURE_ACTIVE_MAX_RATIO) { 100 - topDefault() }
+        return min to max
     }
 
     fun gestureTopExclusionRatio(context: Context? = null): Int {

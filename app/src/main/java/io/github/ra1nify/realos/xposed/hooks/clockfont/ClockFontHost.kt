@@ -39,7 +39,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
     private var remotePrefs: SharedPreferences? = null
 
     @Volatile
-    private var remoteListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var lastRemoteRevision: Long = Long.MIN_VALUE
 
     /** Host provider observer, released by [invalidate]. */
     @Volatile
@@ -47,6 +47,16 @@ internal object ClockFontHost : ClockFontTypefaceHost {
 
     @Volatile
     private var cachedEntries: List<Entry> = emptyList()
+
+    @Volatile
+    private var entriesById: Map<String, Entry> = emptyMap()
+
+    private fun setCachedEntries(entries: List<Entry>) {
+        cachedEntries = entries
+        entriesById = entries.associateBy { it.id }
+    }
+
+    override fun entryById(id: String): ClockFontEntry? = entriesById[id]
 
     @Volatile
     private var statusBarClockEnabled = false
@@ -90,8 +100,8 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         this.module = module
         ensureObserver(app)
 
-        // Retry remote prefs on every attach.
-        val prefs = remotePrefs ?: runCatching {
+        // Re-fetch on every attach: a cached handle never sees later publishes.
+        val prefs = runCatching {
             module.getRemotePreferences(ClockFontContract.REMOTE_PREFS)
         }.onFailure {
             warnOnce("remote-prefs", "remote preferences unavailable: ${it.message}")
@@ -113,15 +123,20 @@ internal object ClockFontHost : ClockFontTypefaceHost {
             ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK,
             false
         )
-        if (remoteListener == null) registerRemoteListener(prefs)
+        val rev = prefs.getLong(ClockFontContract.REMOTE_KEY_REVISION, 0L)
+        if (rev == lastRemoteRevision && cachedEntries.isNotEmpty()) {
+            if (statusBarClockEnabled) prepareSystemVariantsAsync(app)
+            return
+        }
 
         val snapshot = parseRemote(prefs)
         if (snapshot != null) {
             if (cachedEntries != snapshot) {
                 ClockFontTypefaceFactory.clearCache()
-                cachedEntries = snapshot
+                setCachedEntries(snapshot)
             }
             remoteSnapshotActive = true
+            lastRemoteRevision = rev
             if (!remoteSnapshotLogged) {
                 remoteSnapshotLogged = true
                 Log.i(
@@ -143,6 +158,38 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         seedFromProviderOnce(app)
         refreshAsync(app)
         if (statusBarClockEnabled) prepareSystemVariantsAsync(app)
+    }
+
+    /**
+     * Re-fetches the remote handle after provider writes. Revision-gated, so an
+     * unchanged publish costs one handle fetch and no parse or cache clear.
+     */
+    private fun refreshRemoteSnapshot(context: Context) {
+        val currentModule = module ?: return
+        val prefs = runCatching {
+            currentModule.getRemotePreferences(ClockFontContract.REMOTE_PREFS)
+        }.getOrNull() ?: return
+        remotePrefs = prefs
+        val statusNow = prefs.getBoolean(
+            ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK,
+            statusBarClockEnabled
+        )
+        val statusChanged = statusNow != statusBarClockEnabled
+        statusBarClockEnabled = statusNow
+        val rev = prefs.getLong(ClockFontContract.REMOTE_KEY_REVISION, 0L)
+        val revChanged = rev != lastRemoteRevision
+        if (!revChanged && !statusChanged) return
+        lastRemoteRevision = rev
+        val snapshot = parseRemote(prefs)
+        if (snapshot != null) {
+            if (cachedEntries != snapshot) {
+                ClockFontTypefaceFactory.clearCache()
+                setCachedEntries(snapshot)
+            }
+            remoteSnapshotActive = true
+        }
+        if (statusBarClockEnabled) prepareSystemVariantsAsync(context)
+        if (revChanged || statusChanged) systemClockChangeListener?.invoke()
     }
 
     /** Seeds provider entries once per process. */
@@ -183,7 +230,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
 
     fun isFlex(value: String?): Boolean {
         val id = ClockFontContract.idFromValue(value) ?: return false
-        val entry = cachedEntries.firstOrNull { it.id == id }
+        val entry = entriesById[id]
         if (entry != null) return entry.type == ClockFontType.FLEX
         // Fail closed without a snapshot.
         appContext?.let { refreshAsync(it) }
@@ -192,7 +239,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
 
     fun isDynamicWeight(value: String?): Boolean {
         val id = ClockFontContract.idFromValue(value) ?: return false
-        val entry = cachedEntries.firstOrNull { it.id == id }
+        val entry = entriesById[id]
         if (entry != null) return entry.dynamicWeight
         // Fail closed without a snapshot.
         appContext?.let { refreshAsync(it) }
@@ -227,13 +274,10 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         }
         providerObserver = null
         isObserving.set(false)
-        remoteListener?.let { listener ->
-            runCatching { remotePrefs?.unregisterOnSharedPreferenceChangeListener(listener) }
-        }
-        remoteListener = null
         remotePrefs = null
+        lastRemoteRevision = Long.MIN_VALUE
         module = null
-        cachedEntries = emptyList()
+        setCachedEntries(emptyList())
         statusBarClockEnabled = false
         systemClockChangeListener = null
         remoteSnapshotLogged = false
@@ -244,44 +288,6 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         nextRefreshAt = 0L
         ClockFontSystemVariantPreparer.reset()
         ClockFontTypefaceFactory.clearCache()
-    }
-
-    private fun registerRemoteListener(prefs: SharedPreferences) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { updated, key ->
-            val relevant = key == null ||
-                key == ClockFontContract.REMOTE_KEY_VERSION ||
-                key == ClockFontContract.REMOTE_KEY_REVISION ||
-                key == ClockFontContract.REMOTE_KEY_ENTRIES ||
-                key == ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK
-            if (relevant) {
-                statusBarClockEnabled = updated.getBoolean(
-                    ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK,
-                    statusBarClockEnabled
-                )
-                // Keep the previous snapshot on parse failure.
-                val snapshot = parseRemote(updated)
-                if (snapshot != null) {
-                    ClockFontTypefaceFactory.clearCache()
-                    cachedEntries = snapshot
-                    remoteSnapshotActive = true
-                    Log.i(
-                        TAG,
-                        "remote metadata updated: ${snapshot.size} clock font(s), " +
-                            "statusBarClock=$statusBarClockEnabled"
-                    )
-                }
-                if (statusBarClockEnabled) {
-                    appContext?.let { prepareSystemVariantsAsync(it) }
-                }
-                systemClockChangeListener?.invoke()
-            }
-        }
-        remoteListener = listener
-        runCatching { prefs.registerOnSharedPreferenceChangeListener(listener) }
-            .onFailure {
-                remoteListener = null
-                Log.w(TAG, "failed to register remote metadata listener: ${it.message}")
-            }
     }
 
     /** Returns null when no published snapshot exists. */
@@ -341,6 +347,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
                 override fun onChange(selfChange: Boolean, uri: Uri?) {
                     Log.i(TAG, "clock-font provider changed, refreshing cache")
                     ClockFontTypefaceFactory.clearCache()
+                    refreshRemoteSnapshot(context)
                     refreshAsync(context)
                 }
             }
@@ -398,11 +405,11 @@ internal object ClockFontHost : ClockFontTypefaceHost {
             val merged = LinkedHashMap<String, Entry>()
             cachedEntries.forEach { merged[it.id] = it }
             provider.forEach { merged.putIfAbsent(it.id, it) }
-            cachedEntries = merged.values.toList()
+            setCachedEntries(merged.values.toList())
             return
         }
         if (cachedEntries == provider) return
-        cachedEntries = provider
+        setCachedEntries(provider)
     }
 
     private fun queryEntries(context: Context): List<Entry>? {

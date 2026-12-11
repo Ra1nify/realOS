@@ -99,7 +99,7 @@ class ClockFontProvider : ContentProvider() {
         return packages.any { it in SpecPackages.CLOCK_FONT_HOSTS }
     }
 
-    // Read-only provider: remote callers get a no-op instead of an exception.
+    // Read-only provider.
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0

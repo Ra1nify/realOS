@@ -1,10 +1,12 @@
 package io.github.ra1nify.realos.xposed.hooks.navigation
 
 import android.graphics.Paint
+import android.os.SystemClock
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
+import io.github.ra1nify.realos.navigation.NavigationLiveConfig
 import io.github.ra1nify.realos.navigation.SystemUiConfig
 
 /**
@@ -13,7 +15,32 @@ import io.github.ra1nify.realos.navigation.SystemUiConfig
 object SystemUiGestureBackHook {
 
     private const val TAG = "RealOS-SysUiGestureBack"
-    private val callbackCount = AtomicInteger(0)
+    /** Per-gesture exclusion latch, set by the onDownEvent intercept and cleared at DOWN/UP. */
+    private val gestureExcluded = ThreadLocal<Boolean>()
+    private val gestureExcludedAtMs = ThreadLocal<Long>()
+
+    /** Safety expiry for the latch if a clear point is ever missed. */
+    private const val EXCLUDED_LATCH_TTL_MS = 3000L
+
+    fun reset() {
+        gestureExcluded.remove()
+        gestureExcludedAtMs.remove()
+    }
+
+    private fun clearExclusionLatch() {
+        gestureExcluded.remove()
+        gestureExcludedAtMs.remove()
+    }
+
+    private fun isGestureExcluded(): Boolean {
+        if (gestureExcluded.get() != true) return false
+        val at = gestureExcludedAtMs.get() ?: return false
+        if (SystemClock.uptimeMillis() - at > EXCLUDED_LATCH_TTL_MS) {
+            clearExclusionLatch()
+            return false
+        }
+        return true
+    }
 
     fun install(module: XposedModule, classLoader: ClassLoader, handles: SystemUiHandles) {
         module.log(Log.INFO, TAG, "install() enter (SystemUI)")
@@ -28,51 +55,6 @@ object SystemUiGestureBackHook {
         installCreateIconHook(module, handles)
         SystemUiGestureAppearanceHook.install(module, classLoader, handles)
         installExclusionZoneHook(module, handles)
-
-        val enabled = SystemUiConfig.gestureBackEnabled()
-        val alpha = SystemUiConfig.gestureBackIconAlpha()
-        module.log(
-            Log.INFO, TAG,
-            "Gesture back config: enabled=$enabled alpha=$alpha"
-        )
-
-        if (!enabled) {
-            module.log(Log.INFO, TAG, "Gesture back master switch disabled, skipping alpha hook")
-            return
-        }
-
-        val setBackIconMethod = handles.setBackIconMethod ?: return
-        val iconPaintField = handles.iconPaintField ?: return
-
-        runCatching {
-            module.hook(setBackIconMethod).intercept { chain ->
-                val result = chain.proceed()
-                try {
-                    val nowEnabled = SystemUiConfig.gestureBackEnabled()
-                    val nowAlpha = SystemUiConfig.gestureBackIconAlpha()
-                    val paint = iconPaintField.get(chain.thisObject) as? Paint
-                    if (nowEnabled && nowAlpha != SystemUiConfig.DEFAULT_ALPHA) {
-                        paint?.alpha = nowAlpha
-                    }
-                    // Records only the first hit; setBackIcon fires repeatedly during the gesture.
-                    if (callbackCount.incrementAndGet() == 1) {
-                        module.log(
-                            Log.INFO, TAG,
-                            "setBackIcon intercepted (first hit): enabled=$nowEnabled alpha=${paint?.alpha}"
-                        )
-                    }
-                } catch (t: Throwable) {
-                    module.log(Log.WARN, TAG, "Failed to apply gesture back icon alpha", t)
-                }
-                result
-            }
-            module.log(
-                Log.INFO, TAG,
-                "Hooked setBackIcon on ${handles.gestureNavViewClass?.name}"
-            )
-        }.onFailure {
-            module.log(Log.ERROR, TAG, "fail closed: Hook setBackIcon failed", it)
-        }
 
         installProbes(module, handles)
     }
@@ -90,30 +72,11 @@ object SystemUiGestureBackHook {
             module.log(Log.WARN, TAG, "SideGestureNavView fields in manager missing -> appearance hook disabled")
             return
         }
-        val iconPaintField = handles.iconPaintField ?: return
-
         runCatching {
             module.hook(createIcon).intercept { chain ->
                 val r = chain.proceed()
                 try {
-                    val appearanceApplied =
-                        SystemUiGestureAppearanceHook.applyTo(module, handles, chain.thisObject)
-
-                    if (!appearanceApplied && SystemUiConfig.gestureBackEnabled()) {
-                        val a = SystemUiConfig.gestureBackIconAlpha()
-                        if (a != SystemUiConfig.DEFAULT_ALPHA) {
-                            var applied = 0
-                            for (f in handles.managerViewFields) {
-                                val view = f.get(chain.thisObject) ?: continue
-                                (iconPaintField.get(view) as? Paint)?.alpha = a
-                                applied++
-                            }
-                            module.log(
-                                Log.INFO, TAG,
-                                "createIcon: applied iconPaint.alpha=$a ($applied views)"
-                            )
-                        }
-                    }
+                    SystemUiGestureAppearanceHook.applyTo(module, handles, chain.thisObject)
                 } catch (t: Throwable) {
                     module.log(Log.WARN, TAG, "Post-createIcon handling failed", t)
                 }
@@ -162,6 +125,48 @@ object SystemUiGestureBackHook {
             module.log(Log.WARN, TAG, "SideGestureViewManager#onDownEvent missing -> exclusion zone disabled")
             return
         }
+        val shouldRespond = handles.detectorShouldRespondMethod
+        val onMotion = handles.detectorOnMotionEventMethod
+        if (shouldRespond == null || onMotion == null) {
+            module.log(Log.WARN, TAG, "SideGestureDetector gate symbols missing -> exclusion zone disabled")
+            return
+        }
+
+        // Gesture lifecycle: clear the latch at DOWN, clear again after UP/CANCEL.
+        runCatching {
+            module.hook(onMotion).intercept { chain ->
+                val event = chain.args.getOrNull(0) as? android.view.MotionEvent
+                val action = event?.actionMasked
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    clearExclusionLatch()
+                }
+                try {
+                    chain.proceed()
+                } finally {
+                    if (action == android.view.MotionEvent.ACTION_UP ||
+                        action == android.view.MotionEvent.ACTION_CANCEL
+                    ) {
+                        clearExclusionLatch()
+                    }
+                }
+            }
+            module.log(Log.INFO, TAG, "Hooked SideGestureDetector#onMotionEventImpl (exclusion lifecycle)")
+        }.onFailure {
+            module.log(Log.ERROR, TAG, "Exclusion lifecycle hook failed", it)
+        }
+
+        // The back action itself is gated by shouldRespondToGesture inside the detector:
+        // blocking only the indicator dispatch (onDownEvent) hides the animation but the
+        // detector still calls triggerBack() on UP. Force a false verdict while latched.
+        runCatching {
+            module.hook(shouldRespond).intercept { chain ->
+                val orig = chain.proceed()
+                if (orig == true && isGestureExcluded()) false else orig
+            }
+            module.log(Log.INFO, TAG, "Hooked SideGestureDetector#shouldRespondToGesture (exclusion gate)")
+        }.onFailure {
+            module.log(Log.ERROR, TAG, "Exclusion gate hook failed", it)
+        }
 
         runCatching {
             module.hook(managerOnDown).intercept { chain ->
@@ -169,8 +174,8 @@ object SystemUiGestureBackHook {
                     runCatching { f.get(chain.thisObject) as? android.view.View }.getOrNull()
                 }
                 val ctx = view?.context
-                val minRatio = SystemUiConfig.gestureActiveMinRatio(ctx)
-                val maxRatio = SystemUiConfig.gestureActiveMaxRatio(ctx)
+                val (minRatio, maxRatio) = ctx?.let { NavigationLiveConfig.snapshot(it).activeRange }
+                    ?: SystemUiConfig.gestureActiveRange(ctx)
 
                 if (minRatio > 0 || maxRatio < 100) {
                     val event = chain.args.getOrNull(1) as? android.view.MotionEvent
@@ -180,6 +185,8 @@ object SystemUiGestureBackHook {
                         val touchPctFromBottom = ((screenH - rawY) / screenH.toFloat()) * 100f
 
                         if (touchPctFromBottom < minRatio || touchPctFromBottom > maxRatio) {
+                            gestureExcluded.set(true)
+                            gestureExcludedAtMs.set(SystemClock.uptimeMillis())
                             module.log(
                                 Log.INFO, TAG,
                                 "Side gesture intercepted outside active zone: touchPctFromBottom=$touchPctFromBottom%"
@@ -188,6 +195,7 @@ object SystemUiGestureBackHook {
                         }
                     }
                 }
+                clearExclusionLatch()
                 chain.proceed()
             }
             module.log(Log.INFO, TAG, "Hooked SideGestureViewManager#onDownEvent (exclusion zone)")

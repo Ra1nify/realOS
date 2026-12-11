@@ -9,6 +9,7 @@ import android.os.Looper
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.View
 import io.github.libxposed.api.XposedModule
+import io.github.ra1nify.realos.navigation.NavigationLiveConfig
 import io.github.ra1nify.realos.navigation.SystemUiConfig
 import io.github.ra1nify.realos.xposed.hooks.navigation.SystemUiHandles
 import java.util.Collections
@@ -32,6 +33,15 @@ object SystemUiGestureHandleHook {
         Collections.synchronizedMap(WeakHashMap<View, View.OnAttachStateChangeListener>())
 
     private val unscaledWidths: MutableMap<View, Int> = Collections.synchronizedMap(WeakHashMap())
+
+    /** Paint field by host view class; resolved once instead of scanning declared fields per draw. */
+    private val paintFieldByClass: MutableMap<Class<*>, java.lang.reflect.Field> =
+        Collections.synchronizedMap(WeakHashMap())
+
+    /** Last applied (color, alpha) pack per view; unchanged draws skip repaint and invalidate. */
+    private val appliedMaskByView: MutableMap<View, Long> = Collections.synchronizedMap(WeakHashMap())
+
+
 
     @Volatile
     private var isReceiverRegistered = false
@@ -92,7 +102,7 @@ object SystemUiGestureHandleHook {
                         if (view != null) {
                             bindViewLifecycle(view)
                             val ctx = view.context
-                            val appearance = SystemUiConfig.gestureAppearance(ctx)
+                            val appearance = appearanceCached(ctx)
                             val isNight = isNightMode(ctx)
                             applyLengthScale(view, if (appearance.handleDiyEnabled) appearance.handleLengthScale else 100)
                             applyHandleMask(view, isNight, appearance)
@@ -113,9 +123,11 @@ object SystemUiGestureHandleHook {
                     val view = chain.thisObject as? View
                     if (view != null) {
                         val ctx = view.context
-                        val appearance = SystemUiConfig.gestureAppearance(ctx)
+                        val appearance = appearanceCached(ctx)
                         val isNight = isNightMode(ctx)
-                        applyHandleMask(view, isNight, appearance)
+                        // Inside onDraw the paint change applies to the proceeding draw itself;
+                        // requesting another invalidate here would loop at frame rate.
+                        applyHandleMask(view, isNight, appearance, invalidate = false)
                     }
                     chain.proceed()
                 }
@@ -164,7 +176,7 @@ object SystemUiGestureHandleHook {
         ensureReceiverRegistered(view.context)
 
         val ctx = view.context
-        val appearance = SystemUiConfig.gestureAppearance(ctx)
+        val appearance = appearanceCached(ctx)
         val isNight = isNightMode(ctx)
         applyLengthScale(view, if (appearance.handleDiyEnabled) appearance.handleLengthScale else 100)
         applyHandleMask(view, isNight, appearance)
@@ -184,24 +196,49 @@ object SystemUiGestureHandleHook {
         return (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
     }
 
-    private fun applyHandleMask(view: View, isNight: Boolean, appearance: io.github.ra1nify.realos.navigation.GestureAppearance) {
+    /** Appearance via the navigation live snapshot (TTL-cached inside the holder). */
+    private fun appearanceCached(ctx: Context): GestureAppearance =
+        NavigationLiveConfig.snapshot(ctx).appearance
+
+    private fun appearanceFresh(ctx: Context): GestureAppearance {
+        NavigationLiveConfig.refresh(ctx, module)
+        return NavigationLiveConfig.snapshot(ctx).appearance
+    }
+
+    private fun paintField(view: View): java.lang.reflect.Field? {
+        val cls = view.javaClass
+        synchronized(paintFieldByClass) { paintFieldByClass[cls] }?.let { return it }
+        val field = runCatching {
+            cls.declaredFields.firstOrNull { it.type == android.graphics.Paint::class.java }
+        }.getOrNull() ?: return null
+        field.isAccessible = true
+        synchronized(paintFieldByClass) { paintFieldByClass[cls] = field }
+        return field
+    }
+
+    private fun applyHandleMask(
+        view: View,
+        isNight: Boolean,
+        appearance: io.github.ra1nify.realos.navigation.GestureAppearance,
+        invalidate: Boolean = true
+    ) {
         if (!appearance.handleDiyEnabled) {
-            view.alpha = 1.0f
+            if (view.alpha != 1.0f) view.alpha = 1.0f
+            appliedMaskByView.remove(view)
             return
         }
         val detail = if (isNight) appearance.night.handle else appearance.day.handle
+        val maskKey = (detail.color.toLong() shl 32) or (detail.alpha.toLong() and 0xFFFFFFFFL)
+        if (appliedMaskByView[view] == maskKey) return
+        appliedMaskByView[view] = maskKey
         view.alpha = (detail.alpha / 255f).coerceIn(0f, 1f)
 
         runCatching {
-            val field = view.javaClass.declaredFields.firstOrNull { it.type == android.graphics.Paint::class.java }
-            if (field != null) {
-                field.isAccessible = true
-                val paint = field.get(view) as? android.graphics.Paint
-                paint?.color = detail.color
-                paint?.alpha = detail.alpha
-            }
+            val paint = paintField(view)?.get(view) as? android.graphics.Paint
+            paint?.color = detail.color
+            paint?.alpha = detail.alpha
         }
-        view.invalidate()
+        if (invalidate) view.invalidate()
     }
 
     private fun ensureReceiverRegistered(context: Context) {
@@ -240,7 +277,7 @@ object SystemUiGestureHandleHook {
             for (view in activeViews.toList()) {
                 if (!view.isAttachedToWindow) continue
                 val ctx = view.context
-                val appearance = SystemUiConfig.gestureAppearance(ctx)
+                val appearance = appearanceFresh(ctx)
                 val isNight = isNightMode(ctx)
                 applyLengthScale(view, if (appearance.handleDiyEnabled) appearance.handleLengthScale else 100)
                 applyHandleMask(view, isNight, appearance)
@@ -271,6 +308,9 @@ object SystemUiGestureHandleHook {
         }
 
         unscaledWidths.clear()
+        synchronized(paintFieldByClass) { paintFieldByClass.clear() }
+        appliedMaskByView.clear()
+        NavigationLiveConfig.invalidate()
 
     }
 

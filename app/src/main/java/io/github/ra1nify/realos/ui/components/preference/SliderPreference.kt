@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,10 +49,12 @@ import com.itos.coui.slider.Slider
  * - `startLabel` / `endLabel` / `labelColor`: dropped on purpose; no call site needs end labels and
  *   they shortened the track.
  *
- * Gesture contract: the value handed to [onValueChange] must be written back to `value` unchanged.
- * `CouiSliderMotion.syncValue()` treats an incoming value that differs from what the drag produced as
- * an external edit and ends the gesture, so a drag stops after its first move. Quantising belongs in
- * [onValueChangeFinished]; see COUI docs/components/slider.md.
+ * Gesture contract: this wrapper owns the drag value. `CouiSliderMotion.syncValue()` treats an
+ * incoming value that differs from what the drag produced as an external edit and ends the
+ * gesture, so callers that quantise in [onValueChange] (toInt/toLong) would break dragging.
+ * The wrapper therefore feeds the slider its own last drag value until the gesture finishes
+ * and only then falls back to the caller's `value`; quantising in [onValueChange] is safe. See
+ * COUI docs/components/slider.md.
  *
  * @param value Current value; values outside [valueRange] are clamped by coui `Slider`.
  * @param onValueChange Value change callback.
@@ -98,6 +103,8 @@ fun SliderPreference(
 ) {
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+    // Last drag-produced value.
+    var dragValue by remember { mutableStateOf<Float?>(null) }
     val layoutDirection = LocalLayoutDirection.current
     val startPadding = insideMargin.calculateStartPadding(layoutDirection)
     val endPadding = insideMargin.calculateEndPadding(layoutDirection)
@@ -155,14 +162,20 @@ fun SliderPreference(
             bottomAction?.invoke()
             Slider(
                 modifier = Modifier.fillMaxWidth(),
-                value = value,
-                onValueChange = { currentOnValueChange(it) },
+                value = dragValue ?: value,
+                onValueChange = {
+                    dragValue = it
+                    currentOnValueChange(it)
+                },
                 colors = sliderColors,
                 valueRange = valueRange,
                 steps = steps,
                 showTickMarks = showKeyPoints,
                 enabled = enabled,
-                onValueChangeFinished = { currentOnValueChangeFinished?.invoke() },
+                onValueChangeFinished = {
+                    dragValue = null
+                    currentOnValueChangeFinished?.invoke()
+                },
             )
             Spacer(modifier = Modifier.height(bottomPadding))
         }

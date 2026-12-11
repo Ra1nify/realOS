@@ -360,25 +360,37 @@ class NavigationBarCapsuleOverlayView(context: Context) : FrameLayout(context) {
         val x = event.x
         val y = event.y
 
-        val activeCapsules = listOf(capsule1, capsule2, capsule3).filter { it.visibility == VISIBLE && it.width > 0 && it.height > 0 }
-        if (activeCapsules.isEmpty()) return
-
-        val hitCapsule = activeCapsules.firstOrNull { it.left <= x && x <= it.right && it.top <= y && y <= it.bottom }
-            ?: activeCapsules.minByOrNull {
-                val cx = (it.left + it.right) / 2f
-                val cy = (it.top + it.bottom) / 2f
-                (x - cx) * (x - cx) + (y - cy) * (y - cy)
+        // Allocation-free hit scan over the three fixed capsules (runs per touch event).
+        var hitCapsule: ColorOsCapsuleItemView? = null
+        var nearest: ColorOsCapsuleItemView? = null
+        var nearestDist = Float.MAX_VALUE
+        fun consider(c: ColorOsCapsuleItemView) {
+            if (c.visibility != VISIBLE || c.width <= 0 || c.height <= 0) return
+            if (hitCapsule == null && c.left <= x && x <= c.right && c.top <= y && y <= c.bottom) {
+                hitCapsule = c
             }
-
-        if (hitCapsule != null) {
-            val localEvent = MotionEvent.obtain(event)
-            localEvent.offsetLocation(-hitCapsule.left.toFloat(), -hitCapsule.top.toFloat())
-            hitCapsule.onPointerEvent(localEvent)
-            localEvent.recycle()
+            val cx = (c.left + c.right) / 2f
+            val cy = (c.top + c.bottom) / 2f
+            val dist = (x - cx) * (x - cx) + (y - cy) * (y - cy)
+            if (dist < nearestDist) {
+                nearestDist = dist
+                nearest = c
+            }
         }
+        consider(capsule1)
+        consider(capsule2)
+        consider(capsule3)
+
+        val target = hitCapsule ?: nearest ?: return
+        val localEvent = MotionEvent.obtain(event)
+        localEvent.offsetLocation(-target.left.toFloat(), -target.top.toFloat())
+        target.onPointerEvent(localEvent)
+        localEvent.recycle()
 
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            activeCapsules.forEach { if (it != hitCapsule) it.extinguish() }
+            if (capsule1 !== target && capsule1.visibility == VISIBLE && capsule1.width > 0 && capsule1.height > 0) capsule1.extinguish()
+            if (capsule2 !== target && capsule2.visibility == VISIBLE && capsule2.width > 0 && capsule2.height > 0) capsule2.extinguish()
+            if (capsule3 !== target && capsule3.visibility == VISIBLE && capsule3.width > 0 && capsule3.height > 0) capsule3.extinguish()
         }
     }
 

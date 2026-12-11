@@ -103,7 +103,7 @@ object WalletDetailInjectHook {
         return WalletRuntimeContext.current
     }
 
-    fun install(module: XposedModule, symbols: WalletSymbols) {
+    fun install(module: XposedModule, handles: WalletHandles) {
         if (isInstalled) return
 
         module.log(Log.INFO, TAG, "Installing WalletDetailInjectHook...")
@@ -111,12 +111,12 @@ object WalletDetailInjectHook {
         try {
             // 1. Hooks CardDetailRsp: unlocks the transit card face theme count
             //    Applies only to transit card AIDs; access card and bank card counts stay unchanged.
-            val getCountThemesMethod = symbols.cardDetailGetCountThemesMethod
+            val getCountThemesMethod = handles.cardDetailGetCountThemesMethod
             if (getCountThemesMethod != null) {
                 module.hook(getCountThemesMethod).intercept { chain ->
                     val origin = chain.proceed()
                     val originCount = (origin as? Number)?.toInt() ?: 0
-                    val aid = readAid(chain.thisObject, symbols)
+                    val aid = readAid(chain.thisObject, handles)
                     if (aid.isNotEmpty() && isTransitCard(aid)) maxOf(originCount, 2) else originCount
                 }
             }
@@ -126,11 +126,11 @@ object WalletDetailInjectHook {
             // This class keeps only getCardName, used by the detail page menu/name path.
 
             // Hook CardDetailRsp#getCardName: returns the custom card name
-            val getCardNameMethod = symbols.cardDetailGetCardNameMethod
+            val getCardNameMethod = handles.cardDetailGetCardNameMethod
             if (getCardNameMethod != null) {
                 module.hook(getCardNameMethod).intercept { chain ->
                     val origin = chain.proceed() as? String
-                    val aid = readAid(chain.thisObject, symbols)
+                    val aid = readAid(chain.thisObject, handles)
                     if (aid.isEmpty()) return@intercept origin
                     registerTransitAid(aid)
                     registerTransitName(aid, origin.orEmpty())
@@ -141,7 +141,7 @@ object WalletDetailInjectHook {
             }
 
             // 2. Route builder: logs only, no rewrite
-            val routerVMethod = symbols.routerBuilderVMethod
+            val routerVMethod = handles.routerBuilderVMethod
             if (routerVMethod != null) {
                 module.hook(routerVMethod).intercept { chain ->
                     val path = chain.args.getOrNull(0) as? String
@@ -153,10 +153,10 @@ object WalletDetailInjectHook {
             }
 
             // 3. Transit card native cover page (BusCardThemeChooseActivity and /nfc/cardshow/choose)
-            val busThemeClass = symbols.busCardThemeChooseActivityClass
+            val busThemeClass = handles.busCardThemeChooseActivityClass
             if (busThemeClass != null) {
                 // 3.1 Short-circuits the cloud network call c()
-                val cMethod = symbols.busCardThemeCMethod ?: busThemeClass.declaredMethods.firstOrNull {
+                val cMethod = handles.busCardThemeCMethod ?: busThemeClass.declaredMethods.firstOrNull {
                     it.name == "c" && it.parameterTypes.isEmpty()
                 }
                 if (cMethod != null) {
@@ -167,7 +167,7 @@ object WalletDetailInjectHook {
                 }
 
                 // 3.2 Takes over rendering with the full-screen custom page
-                val initViewMethod = symbols.busCardThemeInitViewMethod ?: busThemeClass.declaredMethods.firstOrNull {
+                val initViewMethod = handles.busCardThemeInitViewMethod ?: busThemeClass.declaredMethods.firstOrNull {
                     it.name == "initView" && it.parameterTypes.isEmpty()
                 }
                 if (initViewMethod != null) {
@@ -178,7 +178,7 @@ object WalletDetailInjectHook {
                             WalletRuntimeContext.recordActivity(activity)
                             val intentAid = activity.intent?.getStringExtra("aid").orEmpty()
                             val aid = intentAid.ifEmpty { (activity.intent?.getStringExtra("KEY_CARD_AID")).orEmpty() }
-                            WalletCardCustomPage.setupPage(activity, aid, symbols)
+                            WalletCardCustomPage.setupPage(activity, aid, handles)
                         }
                         result
                     }
@@ -224,7 +224,7 @@ object WalletDetailInjectHook {
             }
 
             // 4. Transit card detail page (BusDetailActivity) onResume
-            val busActivityClass = symbols.busDetailActivityClass
+            val busActivityClass = handles.busDetailActivityClass
             if (busActivityClass != null) {
                 val onResumeMethod = busActivityClass.methods.firstOrNull {
                     it.name == "onResume" && it.parameterTypes.isEmpty()
@@ -235,7 +235,7 @@ object WalletDetailInjectHook {
                         val activity = chain.thisObject as? Activity
                         if (activity != null) {
                             trackTransitActivity(activity)
-                            handleBusDetailResume(activity, symbols)
+                            handleBusDetailResume(activity, handles)
                         }
                         result
                     }
@@ -243,16 +243,16 @@ object WalletDetailInjectHook {
             }
 
             // 5. Access card detail page (DoorDetailFragment)
-            val doorFragmentClass = symbols.doorDetailFragmentClass
+            val doorFragmentClass = handles.doorDetailFragmentClass
             if (doorFragmentClass != null) {
                 // 5.1 Removes the "change cover" entry limit for third-party physical/encrypted cards
-                val o1Method = symbols.doorDetailO1Method
+                val o1Method = handles.doorDetailO1Method
                 if (o1Method != null) {
                     module.hook(o1Method).intercept { chain ->
                         val result = chain.proceed()
                         val fragment = chain.thisObject
                         if (fragment != null) {
-                            val viewA = symbols.doorDetailFieldA?.get(fragment) as? View
+                            val viewA = handles.doorDetailFieldA?.get(fragment) as? View
                             viewA?.visibility = View.VISIBLE
                         }
                         result
@@ -261,7 +261,7 @@ object WalletDetailInjectHook {
             }
 
             // 6. Tap-to-pay page (DoorCardPage#isInterceptShowSceneTips)
-            val isInterceptMethod = symbols.doorCardPageIsInterceptMethod
+            val isInterceptMethod = handles.doorCardPageIsInterceptMethod
             if (isInterceptMethod != null) {
                 module.hook(isInterceptMethod).intercept { _ ->
                     false
@@ -275,34 +275,34 @@ object WalletDetailInjectHook {
         }
     }
 
-    private fun readAid(rsp: Any?, symbols: WalletSymbols): String {
+    private fun readAid(rsp: Any?, handles: WalletHandles): String {
         if (rsp == null) return ""
         return runCatching {
-            symbols.cardDetailGetAidMethod?.invoke(rsp) as? String
+            handles.cardDetailGetAidMethod?.invoke(rsp) as? String
         }.getOrNull().orEmpty()
     }
 
-    private fun handleBusDetailResume(activity: Activity, symbols: WalletSymbols) {
+    private fun handleBusDetailResume(activity: Activity, handles: WalletHandles) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val rsp = findCardDetailRsp(activity, symbols)
-        val aid = extractAid(activity, rsp, symbols)
+        val rsp = findCardDetailRsp(activity, handles)
+        val aid = extractAid(activity, rsp, handles)
         if (aid.isEmpty()) return
         registerTransitAid(aid)
 
         // 1. Records the stock cover and card name when not yet recorded
         val stockUrl = if (rsp != null) {
-            runCatching { symbols.cardDetailGetCardImgMethod?.invoke(rsp) as? String }.getOrNull().orEmpty()
+            runCatching { handles.cardDetailGetCardImgMethod?.invoke(rsp) as? String }.getOrNull().orEmpty()
         } else ""
         if (stockUrl.isNotEmpty() && !WalletConfig.isPoolCoverPath(stockUrl)) {
             WalletConfig.setStockCover(activity, aid, stockUrl)
         }
         val cardName = if (rsp != null) {
-            runCatching { symbols.cardDetailGetCardNameMethod?.invoke(rsp) as? String }.getOrNull().orEmpty()
+            runCatching { handles.cardDetailGetCardNameMethod?.invoke(rsp) as? String }.getOrNull().orEmpty()
         } else ""
         registerTransitName(aid, cardName)
 
         // 2. Finds FinBigCardFaceView and applies the custom cover
-        val bigCard = findViewByClass(root, symbols.finBigCardFaceViewClass)
+        val bigCard = findViewByClass(root, handles.finBigCardFaceViewClass)
         if (bigCard != null) {
             bigCard.setTag(WalletCardFaceHook.VIEW_TAG_CURRENT_AID, aid)
             val currentCardName = WalletConfig.getCustomName(activity, aid) ?: cardName
@@ -315,15 +315,15 @@ object WalletDetailInjectHook {
 
             val customCover = WalletCardDataHook.validCustomCover(activity, aid)
             if (!customCover.isNullOrEmpty()) {
-                symbols.finBigCardSetUrlMethod?.invoke(bigCard, customCover)
+                handles.finBigCardSetUrlMethod?.invoke(bigCard, customCover)
             }
         }
 
         // 3. Syncs the displayed card name and binds the edit dialog
-        updateBusCardNameDisplay(activity, aid, cardName, symbols)
+        updateBusCardNameDisplay(activity, aid, cardName, handles)
 
         // 4. Renames menu item 1 to "Card Customization"
-        updateBusMenuItemTitle(activity, symbols)
+        updateBusMenuItemTitle(activity, handles)
     }
 
     /**
@@ -332,7 +332,7 @@ object WalletDetailInjectHook {
      * The menu container is a List field whose element type has `g()` (int return) and
      * `k(String)`. A non-unique match is dropped.
      */
-    private fun updateBusMenuItemTitle(activity: Activity, symbols: WalletSymbols) {
+    private fun updateBusMenuItemTitle(activity: Activity, handles: WalletHandles) {
         runCatching {
             val menuList = findMenuListField(activity) ?: return
             val title = WalletUiText.cardCustomMenuTitle(activity)
@@ -377,7 +377,7 @@ object WalletDetailInjectHook {
         return if (matched.size == 1) matched.first().second else null
     }
 
-    private fun updateBusCardNameDisplay(activity: Activity, aid: String, defaultName: String, symbols: WalletSymbols) {
+    private fun updateBusCardNameDisplay(activity: Activity, aid: String, defaultName: String, handles: WalletHandles) {
         val res = activity.resources
         val pkg = activity.packageName
 
@@ -445,16 +445,16 @@ object WalletDetailInjectHook {
         }
     }
 
-    private fun findCardDetailRsp(activity: Activity, symbols: WalletSymbols): Any? {
-        val rspClass = symbols.cardDetailRspClass ?: return null
+    private fun findCardDetailRsp(activity: Activity, handles: WalletHandles): Any? {
+        val rspClass = handles.cardDetailRspClass ?: return null
         val field = activity.javaClass.declaredFields.firstOrNull { rspClass.isAssignableFrom(it.type) } ?: return null
         runCatching { field.isAccessible = true }
         return runCatching { field.get(activity) }.getOrNull()
     }
 
-    private fun extractAid(activity: Activity, rsp: Any?, symbols: WalletSymbols): String {
+    private fun extractAid(activity: Activity, rsp: Any?, handles: WalletHandles): String {
         if (rsp != null) {
-            val fromRsp = runCatching { symbols.cardDetailGetAidMethod?.invoke(rsp) as? String }.getOrNull()
+            val fromRsp = runCatching { handles.cardDetailGetAidMethod?.invoke(rsp) as? String }.getOrNull()
             if (!fromRsp.isNullOrEmpty()) return fromRsp
         }
         // Fallback: only a single String field whose value matches the AID hex pattern

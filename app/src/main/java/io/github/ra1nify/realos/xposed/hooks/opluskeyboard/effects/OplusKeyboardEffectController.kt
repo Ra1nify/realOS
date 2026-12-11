@@ -21,6 +21,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
 import io.github.ra1nify.realos.R
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusWorkshopUiText
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
@@ -311,6 +312,11 @@ class OplusKeyboardEffectController {
     // Reused scratch buffers for the motion frame tick.
     private val finishedMotionsScratch = ArrayList<MotionEffect>()
     private val finishedEntitiesScratch = ArrayList<Any>()
+
+    // Reused scratch buffers for the overlay draw pass and motion partitioning.
+    private val liveMotionsScratch = ArrayList<MotionEffect>()
+    private val boardRemoveScratch = ArrayList<BoardEffect>()
+    private val keyRemoveScratch = ArrayList<KeyEffect>()
     private val motionFrameRunnable = Runnable {
         motionFramePosted = false
         val view = viewRef?.get() ?: return@Runnable
@@ -477,13 +483,11 @@ class OplusKeyboardEffectController {
                     needsRepair.add(motion.entity)
                     continue
                 }
-                val current = runCatching {
-                    provider.entityAt(
-                        keyboardView,
-                        motion.keyBounds.centerX(),
-                        motion.keyBounds.centerY()
-                    )
-                }.getOrNull()
+                val current = provider.entityAt(
+                    keyboardView,
+                    motion.keyBounds.centerX(),
+                    motion.keyBounds.centerY()
+                )
                 if (current != null && current !== motion.entity) {
                     // Entity rebuilt by the host: the old object no longer belongs to the current
                     // layout and would draw a corrupted key. One per-key redraw with the **current
@@ -515,12 +519,29 @@ class OplusKeyboardEffectController {
         active.clear()
         if (activeMotions.isEmpty()) return false
         val now = motionDrawFrameTimeMs ?: SystemClock.uptimeMillis()
+        // Hoist the live subset once per pass; indexed walks avoid CopyOnWriteArrayList
+        // iterator allocation per entity (source holds every key, twice per frame).
+        val live = liveMotionsScratch.apply { clear() }
+        var motionIndex = 0
+        while (motionIndex < activeMotions.size) {
+            val motion = activeMotions[motionIndex]
+            if (isMotionLive(motion, now)) live.add(motion)
+            motionIndex++
+        }
+        if (live.isEmpty()) return false
         for (entity in source) {
-            if (entity != null && activeMotions.any { isSameMotionEntity(it, entity) && isMotionLive(it, now) }) {
-                active.add(entity)
-            } else {
-                inactive.add(entity)
+            var isActive = false
+            if (entity != null) {
+                var i = 0
+                while (i < live.size) {
+                    if (isSameMotionEntity(live[i], entity)) {
+                        isActive = true
+                        break
+                    }
+                    i++
+                }
             }
+            if (isActive) active.add(entity) else inactive.add(entity)
         }
         return active.isNotEmpty()
     }
@@ -528,7 +549,13 @@ class OplusKeyboardEffectController {
     fun isMotionActive(entity: Any): Boolean {
         if (activeMotions.isEmpty()) return false
         val now = motionDrawFrameTimeMs ?: SystemClock.uptimeMillis()
-        return activeMotions.any { isSameMotionEntity(it, entity) && isMotionLive(it, now) }
+        var index = 0
+        while (index < activeMotions.size) {
+            val motion = activeMotions[index]
+            if (isSameMotionEntity(motion, entity) && isMotionLive(motion, now)) return true
+            index++
+        }
+        return false
     }
 
     /**
@@ -551,9 +578,17 @@ class OplusKeyboardEffectController {
 
     fun beginKeyDraw(canvas: Canvas, entity: Any): Int? {
         val now = motionDrawFrameTimeMs ?: SystemClock.uptimeMillis()
-        val motion = activeMotions.firstOrNull {
-            isSameMotionEntity(it, entity) && isMotionLive(it, now)
-        } ?: return null
+        var matched: MotionEffect? = null
+        var index = 0
+        while (index < activeMotions.size) {
+            val candidate = activeMotions[index]
+            if (isSameMotionEntity(candidate, entity) && isMotionLive(candidate, now)) {
+                matched = candidate
+                break
+            }
+            index++
+        }
+        val motion = matched ?: return null
 
         val save = canvas.save()
         return try {
@@ -739,8 +774,16 @@ class OplusKeyboardEffectController {
         /** FIRE_CRACKER: color pool currently used by Samsung EffectColorProvider. */
         val fireCrackerPalette: IntArray? = null,
         /** FIRE_CRACKER: rasterized bitmap of Samsung's 6dp oval drawable. */
-        val fireCrackerBitmap: Bitmap? = null
-    )
+        val fireCrackerBitmap: Bitmap? = null,
+        /** SPARK / SPARK_SPIN: touch-centered gradient, fixed for the effect's lifetime; built at creation. */
+        val sparkShader: RadialGradient? = null,
+        /** PAINT_GUN / FIRE_CRACKER fuse phase: SRC_IN tint of the fixed board color, built at creation. */
+        val tintFilter: PorterDuffColorFilter? = null
+    ) {
+        /** OUTLINE: cached gradient shader, rebuilt only when the IME bounds width changes. */
+        var outlineShader: LinearGradient? = null
+        var outlineShaderWidth: Float = -1f
+    }
 
     /**
      * Board BLOB_SPREAD runtime state (1:1 port of Samsung `BoardBlobSpreadEffector`).
@@ -798,7 +841,13 @@ class OplusKeyboardEffectController {
          * - `footPrintSize` = `(int)(min(keyW, keyH) * 0.75f)`
          */
         val footPrintRotation: Float = 0f,
-        val footPrintSize: Int = 0
+        val footPrintSize: Int = 0,
+        /** FOOT_PRINT: icon resolved once at press time instead of per draw frame. */
+        val footPrintIcon: FootPrintIcon? = null,
+        /** FOOT_PRINT built-in icons: SRC_IN tint of the effect color, built at creation; null for custom icons. */
+        val footPrintTint: PorterDuffColorFilter? = null,
+        /** SPARK_SPIN: touch-centered gradient, fixed for the effect's lifetime; built at creation. */
+        val sparkShader: RadialGradient? = null
     )
 
     /**
@@ -1026,27 +1075,29 @@ class OplusKeyboardEffectController {
         offsetY: Float,
         event: MotionEvent,
         isCharacterInputMode: Boolean
-    ) {
+    ): OplusPerKeyTarget? {
         viewRef = WeakReference(keyboardView)
         val now = SystemClock.uptimeMillis()
+        var downTarget: OplusPerKeyTarget? = null
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN,
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val context = keyboardView.context
-                val boardType = BoardEffectType.fromKey(OplusInputPrefs.getEffectsBoard(context))
-                val keyType = KeyEffectType.fromKey(OplusInputPrefs.getEffectsKey(context))
-                val motionType = MotionEffectType.fromKey(OplusInputPrefs.getEffectsMotion(context))
-                val colorPreset = EffectColorPreset.fromKey(OplusInputPrefs.getEffectsColorPreset(context))
+                val live = OplusLiveConfig.current()
+                val boardType = BoardEffectType.fromKey(live?.effectsBoard ?: OplusInputPrefs.getEffectsBoard(context))
+                val keyType = KeyEffectType.fromKey(live?.effectsKey ?: OplusInputPrefs.getEffectsKey(context))
+                val motionType = MotionEffectType.fromKey(live?.effectsMotion ?: OplusInputPrefs.getEffectsMotion(context))
+                val colorPreset = EffectColorPreset.fromKey(live?.effectsColorPreset ?: OplusInputPrefs.getEffectsColorPreset(context))
                 val customPalette = if (colorPreset == EffectColorPreset.CUSTOM) {
-                    OplusInputPrefs.getCustomPalette(context)
+                    live?.effectsCustomPalette ?: OplusInputPrefs.getCustomPalette(context)
                 } else {
                     null
                 }
                 val effectiveColors = customPalette?.toIntArray() ?: colorPreset.colors
-                val alphaRatio = OplusInputPrefs.getEffectsAlphaRatio(context).coerceIn(0.0f, 1.0f)
-                val rangeRatio = OplusInputPrefs.getEffectsRangeRatio(context).coerceIn(0.5f, 2.0f)
-                val speedRatio = OplusInputPrefs.getEffectsSpeedRatio(context).coerceIn(0.5f, 2.0f)
+                val alphaRatio = (live?.effectsAlphaRatio ?: OplusInputPrefs.getEffectsAlphaRatio(context)).coerceIn(0.0f, 1.0f)
+                val rangeRatio = (live?.effectsRangeRatio ?: OplusInputPrefs.getEffectsRangeRatio(context)).coerceIn(0.5f, 2.0f)
+                val speedRatio = (live?.effectsSpeedRatio ?: OplusInputPrefs.getEffectsSpeedRatio(context)).coerceIn(0.5f, 2.0f)
                 val density = keyboardView.resources.displayMetrics.density
 
                 val index = event.actionIndex
@@ -1064,6 +1115,7 @@ class OplusKeyboardEffectController {
                 } else {
                     null
                 }
+                downTarget = effectTarget
 
                 if (motionType != MotionEffectType.NONE) {
                     if (effectTarget != null) {
@@ -1181,6 +1233,23 @@ class OplusKeyboardEffectController {
                     } else {
                         null
                     }
+                    val sparkShader = if (boardType == BoardEffectType.SPARK || boardType == BoardEffectType.SPARK_SPIN) {
+                        RadialGradient(
+                            rootX,
+                            rootY,
+                            max(1f, dp(BOARD_SPARK_ORBIT_DP, density) * rangeRatio),
+                            intArrayOf(boardColor, 0x00000000),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    } else {
+                        null
+                    }
+                    val tintFilter = if (boardType == BoardEffectType.PAINT_GUN || boardType == BoardEffectType.FIRE_CRACKER) {
+                        PorterDuffColorFilter(boardColor, PorterDuff.Mode.SRC_IN)
+                    } else {
+                        null
+                    }
                     activeBoardEffects.add(
                         BoardEffect(
                             type = boardType,
@@ -1202,7 +1271,9 @@ class OplusKeyboardEffectController {
                             paintGunRotation = paintGunRotation,
                             paintGunBitmap = paintGunBitmap,
                             fireCrackerPalette = fireCrackerPalette,
-                            fireCrackerBitmap = fireCrackerBitmap
+                            fireCrackerBitmap = fireCrackerBitmap,
+                            sparkShader = sparkShader,
+                            tintFilter = tintFilter
                         )
                     )
                 }
@@ -1261,6 +1332,28 @@ class OplusKeyboardEffectController {
                         } else {
                             0
                         }
+                        val keySparkShader = if (isKeySpark) {
+                            RadialGradient(
+                                offsetX + localX,
+                                offsetY + localY,
+                                max(1f, keySparkDiag),
+                                intArrayOf(color, 0x00000000),
+                                null,
+                                Shader.TileMode.CLAMP
+                            )
+                        } else {
+                            null
+                        }
+                        val footPrintIcon = if (isFootPrint) {
+                            FootPrintIcon.fromKey(OplusInputPrefs.getFootPrintIcon(context))
+                        } else {
+                            null
+                        }
+                        val footPrintTint = if (footPrintIcon != null && !footPrintIcon.isCustom) {
+                            PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+                        } else {
+                            null
+                        }
                         val footPrintRotation = if (isFootPrint) {
                             randomRangeInt(-KEY_FOOT_PRINT_ROTATE_MAX, KEY_FOOT_PRINT_ROTATE_MAX)
                         } else {
@@ -1287,7 +1380,10 @@ class OplusKeyboardEffectController {
                                 sparkShaderRadius = keySparkDiag,
                                 sparkBgColor = if (isKeySpark) lighter(color, KEY_BLOB_BG_LIGHTER) else 0,
                                 footPrintRotation = footPrintRotation,
-                                footPrintSize = footPrintSize
+                                footPrintSize = footPrintSize,
+                                footPrintIcon = footPrintIcon,
+                                footPrintTint = footPrintTint,
+                                sparkShader = keySparkShader
                             )
                         )
                     }
@@ -1302,6 +1398,7 @@ class OplusKeyboardEffectController {
                 releaseMotion(null, now)
             }
         }
+        return downTarget
     }
 
     /**
@@ -1420,8 +1517,19 @@ class OplusKeyboardEffectController {
      */
     fun hasActiveEffects(): Boolean {
         val now = SystemClock.uptimeMillis()
-        return activeBoardEffects.any { (now - it.startTime) < it.duration } ||
-            activeKeyEffects.any { (now - it.startTime) < it.duration }
+        var index = 0
+        while (index < activeBoardEffects.size) {
+            val effect = activeBoardEffects[index]
+            if ((now - effect.startTime) < effect.duration) return true
+            index++
+        }
+        index = 0
+        while (index < activeKeyEffects.size) {
+            val effect = activeKeyEffects[index]
+            if ((now - effect.startTime) < effect.duration) return true
+            index++
+        }
+        return false
     }
 
     /**
@@ -1436,15 +1544,18 @@ class OplusKeyboardEffectController {
 
         // ── Step 1: Render Board Blending Effects ──
         if (activeBoardEffects.isNotEmpty()) {
-            val toRemove = ArrayList<BoardEffect>()
-            for (effect in activeBoardEffects) {
+            val toRemove = boardRemoveScratch.apply { clear() }
+            var index = 0
+            while (index < activeBoardEffects.size) {
+                val effect = activeBoardEffects[index]
                 val elapsed = now - effect.startTime
                 if (elapsed >= effect.duration) {
                     toRemove.add(effect)
-                    continue
+                } else {
+                    val progress = (elapsed.toFloat() / effect.duration).coerceIn(0f, 1f)
+                    drawBoardEffect(imeBounds, canvas, effect, progress)
                 }
-                val progress = (elapsed.toFloat() / effect.duration).coerceIn(0f, 1f)
-                drawBoardEffect(imeBounds, canvas, effect, progress)
+                index++
             }
             if (toRemove.isNotEmpty()) {
                 activeBoardEffects.removeAll(toRemove)
@@ -1453,15 +1564,18 @@ class OplusKeyboardEffectController {
 
         // ── Step 2: Render Key Blending Effects ──
         if (activeKeyEffects.isNotEmpty()) {
-            val toRemove = ArrayList<KeyEffect>()
-            for (effect in activeKeyEffects) {
+            val toRemove = keyRemoveScratch.apply { clear() }
+            var index = 0
+            while (index < activeKeyEffects.size) {
+                val effect = activeKeyEffects[index]
                 val elapsed = now - effect.startTime
                 if (elapsed >= effect.duration) {
                     toRemove.add(effect)
-                    continue
+                } else {
+                    val progress = (elapsed.toFloat() / effect.duration).coerceIn(0f, 1f)
+                    drawKeyEffect(canvas, effect, progress, now)
                 }
-                val progress = (elapsed.toFloat() / effect.duration).coerceIn(0f, 1f)
-                drawKeyEffect(canvas, effect, progress, now)
+                index++
             }
             if (toRemove.isNotEmpty()) {
                 activeKeyEffects.removeAll(toRemove)
@@ -1633,7 +1747,7 @@ class OplusKeyboardEffectController {
                 boardPaint.style = Paint.Style.FILL
                 boardPaint.color = effect.color
                 boardPaint.alpha = alpha
-                boardPaint.shader = RadialGradient(
+                boardPaint.shader = effect.sparkShader ?: RadialGradient(
                     effect.originX,
                     effect.originY,
                     max(1f, maxOrbit),
@@ -1675,7 +1789,7 @@ class OplusKeyboardEffectController {
                 boardPaint.style = Paint.Style.FILL
                 boardPaint.color = effect.color
                 boardPaint.alpha = alpha
-                boardPaint.shader = RadialGradient(
+                boardPaint.shader = effect.sparkShader ?: RadialGradient(
                     effect.originX,
                     effect.originY,
                     max(1f, maxOrbit),
@@ -1734,18 +1848,24 @@ class OplusKeyboardEffectController {
                 val colors = effect.outlineColors
                 // Samsung: LinearGradient(0, 0, 0, drawTargetView.getWidth(), [c1,c2]),
                 // drawTargetView = the whole keyboard container -> imeBounds width is the gradient length (vertical).
-                boardPaint.shader = LinearGradient(
-                    0f,
-                    0f,
-                    0f,
-                    imeBounds.width().coerceAtLeast(1f),
-                    intArrayOf(
-                        colors?.getOrNull(0) ?: effect.color,
-                        colors?.getOrNull(1) ?: effect.color
-                    ),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
+                // The gradient geometry is fixed per effect; cache it and rebuild on width change.
+                val outlineWidth = imeBounds.width().coerceAtLeast(1f)
+                boardPaint.shader = effect.outlineShader?.takeIf { effect.outlineShaderWidth == outlineWidth }
+                    ?: LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        outlineWidth,
+                        intArrayOf(
+                            colors?.getOrNull(0) ?: effect.color,
+                            colors?.getOrNull(1) ?: effect.color
+                        ),
+                        null,
+                        Shader.TileMode.CLAMP
+                    ).also {
+                        effect.outlineShader = it
+                        effect.outlineShaderWidth = outlineWidth
+                    }
                 tempMatrix.reset()
                 tempMatrix.setRotate(af * 360f)
                 boardPaint.shader?.setLocalMatrix(tempMatrix)
@@ -1785,7 +1905,8 @@ class OplusKeyboardEffectController {
                 boardPaint.style = Paint.Style.FILL
                 boardPaint.alpha = alpha
                 boardPaint.shader = null
-                boardPaint.colorFilter = PorterDuffColorFilter(effect.color, PorterDuff.Mode.SRC_IN)
+                boardPaint.colorFilter = effect.tintFilter
+                    ?: PorterDuffColorFilter(effect.color, PorterDuff.Mode.SRC_IN)
                 tempRect.set(-half, -half, half, half)
                 canvas.drawBitmap(bitmap, null, tempRect, boardPaint)
 
@@ -1827,7 +1948,8 @@ class OplusKeyboardEffectController {
 
                 if (fuseRadius < BOARD_FIRE_CRACKER_FUSE_THRESHOLD) {
                     // Fuse phase: solid center circle (color = the random color set in onTouchDown).
-                    boardPaint.colorFilter = PorterDuffColorFilter(effect.color, PorterDuff.Mode.SRC_IN)
+                    boardPaint.colorFilter = effect.tintFilter
+                        ?: PorterDuffColorFilter(effect.color, PorterDuff.Mode.SRC_IN)
                     canvas.drawCircle(0f, 0f, fuseRadius.coerceAtLeast(0f), boardPaint)
                 } else {
                     // Samsung's original logic: re-pick the color per direction and frame, and apply
@@ -1984,7 +2106,17 @@ class OplusKeyboardEffectController {
 
         val saved = canvas.save()
         val motion = effect.motionEntity?.let { entity ->
-            activeMotions.firstOrNull { isSameMotionEntity(it, entity) }
+            var found: MotionEffect? = null
+            var index = 0
+            while (index < activeMotions.size) {
+                val candidate = activeMotions[index]
+                if (isSameMotionEntity(candidate, entity)) {
+                    found = candidate
+                    break
+                }
+                index++
+            }
+            found
         }
         if (motion != null) {
             applyMotionTransform(canvas, motion, bounds, now)
@@ -2122,7 +2254,7 @@ class OplusKeyboardEffectController {
                 keyPaint.style = Paint.Style.FILL
                 keyPaint.color = effect.color
                 keyPaint.alpha = sparkAlpha
-                keyPaint.shader = RadialGradient(
+                keyPaint.shader = effect.sparkShader ?: RadialGradient(
                     effect.originX,
                     effect.originY,
                     max(1f, effect.sparkShaderRadius),
@@ -2157,7 +2289,7 @@ class OplusKeyboardEffectController {
                 val af = afSine(progress)
                 val size = effect.footPrintSize
                 if (size > 0) {
-                    val icon = FootPrintIcon.fromKey(
+                    val icon = effect.footPrintIcon ?: FootPrintIcon.fromKey(
                         viewRef?.get()?.context?.let { OplusInputPrefs.getFootPrintIcon(it) } ?: "CAT"
                     )
                     val bmp = footPrintBitmap(icon, size)
@@ -2173,7 +2305,8 @@ class OplusKeyboardEffectController {
                         keyPaint.colorFilter = if (icon.isCustom) {
                             null
                         } else {
-                            PorterDuffColorFilter(effect.color, PorterDuff.Mode.SRC_IN)
+                            effect.footPrintTint
+                                ?: PorterDuffColorFilter(effect.color, PorterDuff.Mode.SRC_IN)
                         }
                         keyPaint.alpha = (linearDecreaseAlpha(af, KEY_FOOT_PRINT_ALPHA) * effect.alphaRatio).toInt().coerceIn(0, 255)
                         val half = size / 2f
@@ -2244,9 +2377,7 @@ class OplusKeyboardEffectController {
         // Translates to pivot (BLOB) or to the touch point (BLOB_SPREAD).
         // Coordinate space: BLOB_SPREAD originX/Y are rootView-space touch points, same
         // semantics as Samsung key-view downX/downY (canvas origin = rootView top-left).
-        // BLOB pivotX/Y = `randomRange(w/4,w/3)` taken on the **key's own canvas**, i.e.
-        // **key-local**; the key's rootView top-left offset is added, or blobs land at the
-        // rootView top-left instead of on the key.
+        // BLOB pivot is key-local; add the key offset.
         val saved = canvas.save()
         val tx = if (spread) effect.originX else effect.keyBounds.left + blobState.pivotX
         val ty = if (spread) effect.originY else effect.keyBounds.top + blobState.pivotY

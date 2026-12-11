@@ -92,10 +92,7 @@ internal fun AppColors.toCouiColorScheme(): CouiColorScheme = CouiColorScheme(
     accent = primary,
     onAccent = onPrimary,
     surface = background,
-    // coui uses `container` only as the opaque menu fill, for the case where no menu backdrop is
-    // provided (Menu.kt / CouiMenuSubMenu.kt). It must therefore be an opaque menu surface, not the
-    // translucent card: `surface` is 10% white in dark mode and would show the page through a solid
-    // menu.
+    // Opaque menu surface (COUI container role).
     container = surfaceContainerHigh,
     card = surface,
     background = background,

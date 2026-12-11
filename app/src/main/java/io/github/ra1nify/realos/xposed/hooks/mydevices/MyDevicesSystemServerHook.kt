@@ -44,11 +44,6 @@ object MyDevicesSystemServerHook {
     @Volatile
     private var realOsUid = -1
 
-    @Volatile
-    private var remotePrefs: SharedPreferences? = null
-
-    @Volatile
-    private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     fun install(module: XposedModule, classLoader: ClassLoader) {
         if (!installed.compareAndSet(false, true)) return
@@ -222,32 +217,17 @@ object MyDevicesSystemServerHook {
             .onFailure { Log.w(TAG, "HookPoint[mydevices_sys_prefs] state=ERROR (${it.message})") }
             .getOrNull() ?: return
 
+        refreshFrom(prefs)
+    }
+
+    /** Applies a freshly fetched remote snapshot; driven by the spec's periodic refresher. */
+    fun refreshFrom(prefs: SharedPreferences) {
         featureEnabled = runCatching {
             prefs.getBoolean(MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED, false)
         }.getOrDefault(false)
         hansBypassEnabled = runCatching {
             prefs.getBoolean(MyDevicesContract.KEY_SYSTEM_HANS_BYPASS_ENABLED, true)
         }.getOrDefault(true)
-
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { shared, key ->
-            when (key) {
-                MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED -> {
-                    featureEnabled = runCatching {
-                        shared.getBoolean(MyDevicesContract.KEY_SYSTEM_CONTROLS_ENABLED, false)
-                    }.getOrDefault(false)
-                    Log.i(TAG, "HookPoint[mydevices_sys_toggle] enabled=$featureEnabled")
-                }
-                MyDevicesContract.KEY_SYSTEM_HANS_BYPASS_ENABLED -> {
-                    hansBypassEnabled = runCatching {
-                        shared.getBoolean(MyDevicesContract.KEY_SYSTEM_HANS_BYPASS_ENABLED, true)
-                    }.getOrDefault(true)
-                    Log.i(TAG, "HookPoint[mydevices_hans_toggle] enabled=$hansBypassEnabled")
-                }
-            }
-        }
-        remotePrefs = prefs
-        prefListener = listener
-        runCatching { prefs.registerOnSharedPreferenceChangeListener(listener) }
     }
 
     private fun resolveMyDevicesUid(): Int {
@@ -280,13 +260,6 @@ object MyDevicesSystemServerHook {
     }.getOrDefault(-1)
 
     fun reset() {
-        val prefs = remotePrefs
-        val listener = prefListener
-        remotePrefs = null
-        prefListener = null
-        if (prefs != null && listener != null) {
-            runCatching { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-        }
         featureEnabled = false
         hansBypassEnabled = true
         myDevicesUid = -1

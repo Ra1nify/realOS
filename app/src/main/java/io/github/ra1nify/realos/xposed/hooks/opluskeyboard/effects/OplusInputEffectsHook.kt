@@ -7,11 +7,15 @@ import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import io.github.ra1nify.realos.opluskeyboard.OplusInputConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
+import io.github.ra1nify.realos.opluskeyboard.OplusModuleRef
 import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.OplusInputSymbols
 import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.sound.OplusKeyboardSoundManager
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedInterface
+import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.Collections
@@ -51,12 +55,35 @@ object OplusInputEffectsHook {
     @Volatile
     private var clipUnclipDesired: Boolean? = null
 
+    /** Last applied (view, root, desired) triple; frames matching it skip the ancestor walk. */
+    @Volatile
+    private var clipAppliedView: WeakReference<View>? = null
+
+    @Volatile
+    private var clipAppliedRoot: WeakReference<View>? = null
+
+    @Volatile
+    private var clipAppliedDesired: Boolean? = null
+
+    /** Live-snapshot effects gate; falls back to the prefs read until the pipeline is initialized. */
+    private fun isLiveEffectsEnabled(context: Context): Boolean {
+        val live = OplusLiveConfig.current() ?: return OplusInputPrefs.isEffectsEnabled(context)
+        val module = OplusModuleRef.get()
+        if (module != null && !OplusInputConfig.isKeyboardEffectsEnabled(module, context.packageName)) {
+            return false
+        }
+        return !live.effectsBoard.equals("NONE", ignoreCase = true) ||
+            !live.effectsKey.equals("NONE", ignoreCase = true) ||
+            !live.effectsMotion.equals("NONE", ignoreCase = true)
+    }
+
     private fun shouldUnclip(context: Context, recompute: Boolean = false): Boolean {
         if (recompute) clipUnclipDesired = null
         clipUnclipDesired?.let { return it }
-        val isEffectsOn = OplusInputPrefs.isEffectsEnabled(context)
+        val live = OplusLiveConfig.current()
+        val isEffectsOn = isLiveEffectsEnabled(context)
         val motionType = if (isEffectsOn) {
-            MotionEffectType.fromKey(OplusInputPrefs.getEffectsMotion(context))
+            MotionEffectType.fromKey(live?.effectsMotion ?: OplusInputPrefs.getEffectsMotion(context))
         } else {
             MotionEffectType.NONE
         }
@@ -78,6 +105,16 @@ object OplusInputEffectsHook {
     private fun syncHierarchyClipping(keyboardView: View, recompute: Boolean = false) {
         val context = keyboardView.context ?: return
         val shouldUnclip = shouldUnclip(context, recompute)
+
+        // Steady-state frames skip the ancestor walk; a gesture DOWN (recompute) re-walks,
+        // which also picks up any clip flags the host changed in the meantime.
+        if (!recompute &&
+            clipAppliedDesired == shouldUnclip &&
+            clipAppliedView?.get() === keyboardView &&
+            clipAppliedRoot?.get() === keyboardView.rootView
+        ) {
+            return
+        }
 
         if (shouldUnclip) {
             var current: View? = keyboardView
@@ -117,6 +154,9 @@ object OplusInputEffectsHook {
                 originalClipToPadding.clear()
             }
         }
+        clipAppliedView = WeakReference(keyboardView)
+        clipAppliedRoot = WeakReference(keyboardView.rootView)
+        clipAppliedDesired = shouldUnclip
     }
 
     private class ShadowBuffers {
@@ -172,13 +212,13 @@ object OplusInputEffectsHook {
                             return@intercept chain.proceed()
                         }
 
-                        // Recomputes "should ancestor clip be released" only on gesture down;
-                        // the other events read the cached value instead of the settings.
+                        // Clip state recomputed on DOWN only; other events use the cache.
                         syncHierarchyClipping(view, recompute = action == MotionEvent.ACTION_DOWN)
 
                         val context = view.context
-                        val isEffectsOn = OplusInputPrefs.isEffectsEnabled(context)
-                        val isSoundOn = OplusInputPrefs.isKeyboardSoundEnabled(context)
+                        val isEffectsOn = isLiveEffectsEnabled(context)
+                        val isSoundOn = OplusLiveConfig.current()?.keyboardSoundEnabled
+                            ?: OplusInputPrefs.isKeyboardSoundEnabled(context)
 
                         // Releases the SoundPool while sound is off. release() has no other call
                         // site in the repo; the decoded audio and SoundPool would otherwise stay
@@ -189,12 +229,13 @@ object OplusInputEffectsHook {
 
                         if (isEffectsOn || isSoundOn) {
                             val isCharMode = isCharacterInputMode(view, event)
+                            var effectTarget: OplusPerKeyTarget? = null
 
                             // 1. Keyboard light effect dispatch
                             if (isEffectsOn) {
                                 val targetView = view.rootView ?: view
                                 val drawable = getOrAttachOverlayDrawable(targetView, perKeyProvider)
-                                drawable.onTouch(view, event, isCharMode)
+                                effectTarget = drawable.onTouch(view, event, isCharMode)
                             }
 
                             // 2. Keyboard mechanical sound dispatch (ACTION_DOWN / ACTION_POINTER_DOWN only)
@@ -203,7 +244,7 @@ object OplusInputEffectsHook {
                                     val index = event.actionIndex
                                     val localX = event.getX(index)
                                     val localY = event.getY(index)
-                                    OplusKeyboardSoundManager.onKeyDown(view, localX, localY, perKeyProvider)
+                                    OplusKeyboardSoundManager.onKeyDown(view, localX, localY, perKeyProvider, effectTarget)
                                 }
                             }
                         }
@@ -246,8 +287,10 @@ object OplusInputEffectsHook {
                 val canvas = chain.args.getOrNull(0) as? Canvas
                 val entity = chain.args.getOrNull(1)
                 val view = chain.thisObject as? View
-                val targetView = view?.let { it.rootView ?: it }
-                val drawable = targetView?.let { overlayMap[it] }
+                // In-frame fast path: the keyboard draw intercept already published the
+                // drawable for this frame; the map lookup only runs outside a frame.
+                val drawable = drawingDrawable.get()
+                    ?: view?.let { it.rootView ?: it }?.let { overlayMap[it] }
 
                 if (motionShadowHooksInstalled && entity != null && drawable != null && drawable.isMotionActive(entity)) {
                     // Motion key transform is applied on the screen canvas during the overlay draw pass.
@@ -446,6 +489,9 @@ object OplusInputEffectsHook {
         installed.set(false)
         overlayMap.clear()
         clipUnclipDesired = null
+        clipAppliedView = null
+        clipAppliedRoot = null
+        clipAppliedDesired = null
         synchronized(originalClipChildren) {
             for ((parent, orig) in originalClipChildren) {
                 if (parent.clipChildren != orig) {

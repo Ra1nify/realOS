@@ -623,7 +623,7 @@ class OplusKeyboardEffectsView(context: Context) : FrameLayout(context) {
         val tv = TextView(context).apply {
             text = label
             CouiComponentFactory.applyStockTitleStyle(this, context)
-            // Action row keeps the accent color — the host's COUI blue instead of a hardcoded iOS blue.
+            // Accent colour from the host COUI theme.
             setTextColor(CouiComponentFactory.stockAccentColor(context))
         }
         container.addView(tv)

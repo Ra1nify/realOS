@@ -109,7 +109,7 @@ fun OverlayDropdownPreference(
                 if (expanded) {
                     updateExpanded(false)
                 } else {
-                    // Records the touch point so the menu opens next to the row instead of the window origin.
+                    // Anchor menu at the touch point.
                     anchor.open { updateExpanded(true) }
                 }
             }

@@ -191,6 +191,7 @@ object SystemUISpec : SpecLoader {
         // Both hooks hold Application-level broadcast receivers; cleanup unregisters them.
         runCatching { SystemUiGestureAppearanceHook.reset() }
         runCatching { SystemUiNavBarButtonHook.reset() }
+        runCatching { SystemUiGestureBackHook.reset() }
         // Clears the per-host-class reflection caches on hot reload.
         runCatching { NavButtonDispatcherViews.clearCache() }
         // Settings-side injection keeps the shell activity name and module reference.

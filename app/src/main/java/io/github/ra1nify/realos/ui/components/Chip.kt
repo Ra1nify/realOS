@@ -161,8 +161,7 @@ fun Chip(
         horizontalArrangement = Arrangement.spacedBy(ChipDefaults.ContentSpacing),
     ) {
         icon?.invoke()
-        // COUI's own ChipTab renders its label with M3 Text plus this token (14sp medium), so the
-        // capsule keeps the COUI chip type scale instead of the 12sp group-footer size.
+        // Label uses the COUI chip type scale.
         Text(
             text = label,
             style = CouiChipTabDefaults.textStyle,

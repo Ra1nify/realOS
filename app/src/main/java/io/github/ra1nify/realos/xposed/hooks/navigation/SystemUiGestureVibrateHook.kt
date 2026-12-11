@@ -17,6 +17,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.abs
 import io.github.ra1nify.realos.navigation.GestureVibrationConfig
+import io.github.ra1nify.realos.navigation.NavigationLiveConfig
 import io.github.ra1nify.realos.navigation.SystemUiConfig
 
 /**
@@ -232,9 +233,10 @@ object SystemUiGestureVibrateHook {
             st.lastWeakX = Float.NaN
             st.lastWeakTs = 0L
             st.loggedFirst = false
-            st.enabled = SystemUiConfig.gestureBackVibrateEnabled(ctx)
+            val live = NavigationLiveConfig.snapshot(ctx)
+            st.enabled = live.vibrateEnabled
             st.hapticOn = readSystemInt(ctx, KEY_HAPTIC_FEEDBACK, 0) != 0
-            st.cfg = SystemUiConfig.gestureVibration(ctx)
+            st.cfg = live.vibration
             log(
                 Log.INFO,
                 "Gesture start: vibrationEnabled=${st.enabled} hapticFeedback=${st.hapticOn} weak=${st.cfg.weakStrengthClamped} strong=${st.cfg.strongStrengthClamped}"

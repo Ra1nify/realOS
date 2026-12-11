@@ -19,6 +19,7 @@ internal interface ClockFontTypefaceHost {
     fun hostModule(): XposedModule?
     fun hasRemotePrefs(): Boolean
     fun hostEntries(): List<ClockFontEntry>
+    fun entryById(id: String): ClockFontEntry?
     fun warnOnce(key: String, message: String)
     fun refreshAsync(context: Context)
     fun prepareSystemVariants()
@@ -85,7 +86,7 @@ internal object ClockFontTypefaceFactory {
         normalizeMetrics: Boolean = false
     ): Typeface? {
         val id = ClockFontContract.idFromValue(value) ?: return null
-        val entry = host.hostEntries().firstOrNull { it.id == id }
+        val entry = host.entryById(id)
             ?: run {
                 host.hostContext()?.let { host.refreshAsync(it) }
                 host.warnOnce("missing:$id", "clock font $id is not in the host snapshot")
@@ -165,7 +166,7 @@ internal object ClockFontTypefaceFactory {
             return typeface
         }
 
-        val remote = loadRemote(host, entry, safeWeight, settings)
+        val remote = loadRemote(host, context, entry, safeWeight, settings)
         val typeface = remote ?: if (!host.hasRemotePrefs()) {
             loadProvider(host, context ?: host.hostContext(), entry, safeWeight, settings)
         } else {
@@ -223,6 +224,12 @@ internal object ClockFontTypefaceFactory {
     }
 
     fun readEntryBytes(host: ClockFontTypefaceHost, entry: ClockFontEntry): ByteArray? {
+        host.hostContext()?.let { ctx ->
+            val cachedFile = remoteFontFile(ctx, entry.id)
+            if (cachedFile.isFile && cachedFile.length() > 0) {
+                runCatching { return cachedFile.readBytes() }
+            }
+        }
         val currentModule = host.hostModule()
         if (currentModule != null) {
             val remote = runCatching {
@@ -253,20 +260,53 @@ internal object ClockFontTypefaceFactory {
 
     private fun loadRemote(
         host: ClockFontTypefaceHost,
+        context: Context?,
         entry: ClockFontEntry,
         weight: Int,
         settings: String
     ): Typeface? {
+        val ctx = context ?: host.hostContext()
+        if (ctx != null) {
+            val cachedFile = remoteFontFile(ctx, entry.id)
+            if (cachedFile.isFile && cachedFile.length() > 0) {
+                val typeface = runCatching { buildFromFile(cachedFile, weight, settings) }.getOrNull()
+                if (typeface != null) return typeface
+                runCatching { cachedFile.delete() }
+            }
+        }
         val currentModule = host.hostModule() ?: return null
-        return runCatching {
+        val bytes = runCatching {
             currentModule.openRemoteFile(ClockFontContract.remoteFileName(entry.id))
-                .use { pfd -> buildFromDescriptor(pfd, weight, settings) }
+                .use { pfd -> readBytes(pfd) }
         }.onFailure {
             host.warnOnce(
                 "remote:${entry.id}",
                 "remote font unavailable for ${entry.id}: ${it.message}"
             )
+        }.getOrNull() ?: return null
+        if (ctx != null) {
+            val file = remoteFontFile(ctx, entry.id)
+            if (ClockFontSystemVariantFiles.writeAtomically(file, bytes)) {
+                runCatching { return buildFromFile(file, weight, settings) }
+                    .onFailure {
+                        host.warnOnce(
+                            "remote-file:${entry.id}",
+                            "cached remote font build failed for ${entry.id}: ${it.message}"
+                        )
+                    }
+                    .getOrNull()
+            }
+        }
+        // Unwritable cache: build straight from a fresh descriptor.
+        return runCatching {
+            currentModule.openRemoteFile(ClockFontContract.remoteFileName(entry.id))
+                .use { pfd -> buildFromDescriptor(pfd, weight, settings) }
         }.getOrNull()
+    }
+
+    private fun remoteFontFile(context: Context, entryId: String): File {
+        val safeId = entryId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return File(context.cacheDir, "clockfont_remote_$safeId.ttf")
     }
 
     private fun loadProvider(

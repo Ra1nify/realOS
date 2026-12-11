@@ -162,7 +162,7 @@ object LauncherMemoryHook {
         if (unlockedManagerRef?.get() === manager) return
         unlockedManagerRef = WeakReference(manager)
         releaseAllowGate(manager)
-        // The host derives the detail field from the gate, so it is recomputed after opening it.
+        // Recompute the detail field after opening the gate.
         updateMethod?.let { runCatching { it.invoke(manager) } }
     }
 

@@ -1,9 +1,7 @@
 // realOS color dialog, rebuilt on COUI-Kit (`com.itos.coui`).
 //
-// The shell is COUI's own `Dialog` (COUI window, scrim, corner and enter motion) instead of a
-// locally styled Material3 Surface, and the buttons are COUI dialog actions driven by
-// `CouiTheme.colorScheme`. Only the picker body inside the content slot is drawn locally,
-// because COUI ships no color picker widget.
+// Shell: COUI Dialog (window, scrim, corner, enter motion) + COUI actions via CouiTheme.
+// Picker body drawn locally in the content slot.
 //
 // Draft semantics are unchanged: `onColorChange` fires live during drag, `onConfirm` fires
 // once with the draft color.

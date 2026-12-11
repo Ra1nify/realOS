@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.util.WeakHashMap
 
 /**
  * Locatable state of each hook point.
@@ -70,10 +71,13 @@ data class MethodDescriptor(
      * Name, parameter count, parameter types and return type must all match;
      * any mismatch returns null for the caller to mark and fail closed.
      */
-    fun restore(classLoader: ClassLoader): Method? = runCatching {
-        val clazz = classLoader.loadClass(className)
-        clazz.declaredMethods.firstOrNull { it.matches(this) }?.apply { isAccessible = true }
-    }.getOrNull()
+    fun restore(classLoader: ClassLoader): Method? =
+        DescriptorRestoreCache.method(this, classLoader) {
+            runCatching {
+                val clazz = classLoader.loadClass(className)
+                clazz.declaredMethods.firstOrNull { it.matches(this) }?.apply { isAccessible = true }
+            }.getOrNull()
+        }
 
     companion object {
         private const val KEY_CLASS_NAME = "className"
@@ -116,11 +120,14 @@ data class FieldDescriptor(
         put(KEY_FIELD_TYPE, fieldType)
     }
 
-    fun restore(classLoader: ClassLoader): Field? = runCatching {
-        val clazz = classLoader.loadClass(className)
-        clazz.declaredFields.firstOrNull { it.name == fieldName && it.type.name == fieldType }
-            ?.apply { isAccessible = true }
-    }.getOrNull()
+    fun restore(classLoader: ClassLoader): Field? =
+        DescriptorRestoreCache.field(this, classLoader) {
+            runCatching {
+                val clazz = classLoader.loadClass(className)
+                clazz.declaredFields.firstOrNull { it.name == fieldName && it.type.name == fieldType }
+                    ?.apply { isAccessible = true }
+            }.getOrNull()
+        }
 
     companion object {
         private const val KEY_CLASS_NAME = "className"
@@ -158,13 +165,16 @@ data class ConstructorDescriptor(
     /**
      * Restores the real [Constructor] handle from the class loader.
      */
-    fun restore(classLoader: ClassLoader): Constructor<*>? = runCatching {
-        val clazz = classLoader.loadClass(className)
-        clazz.declaredConstructors.firstOrNull { ctor ->
-            ctor.parameterTypes.size == parameterTypes.size &&
-                ctor.parameterTypes.indices.all { ctor.parameterTypes[it].name == parameterTypes[it] }
-        }?.apply { isAccessible = true }
-    }.getOrNull()
+    fun restore(classLoader: ClassLoader): Constructor<*>? =
+        DescriptorRestoreCache.constructor(this, classLoader) {
+            runCatching {
+                val clazz = classLoader.loadClass(className)
+                clazz.declaredConstructors.firstOrNull { ctor ->
+                    ctor.parameterTypes.size == parameterTypes.size &&
+                        ctor.parameterTypes.indices.all { ctor.parameterTypes[it].name == parameterTypes[it] }
+                }?.apply { isAccessible = true }
+            }.getOrNull()
+        }
 
     companion object {
         private const val KEY_CLASS_NAME = "className"
@@ -182,6 +192,52 @@ data class ConstructorDescriptor(
             className = ctor.declaringClass.name,
             parameterTypes = ctor.parameterTypes.map { it.name }
         )
+    }
+}
+
+/**
+ * Process-wide memo for descriptor restores. Startup paths restore the same
+ * descriptor twice (cache verification, then hook installation); each miss
+ * costs a loadClass plus a declared-members scan. Keys are weak (descriptor +
+ * classloader pair) and failures are not cached, so a class that only becomes
+ * loadable later still resolves. Handles are returned as-is; callers only read
+ * or invoke them and re-setting accessibility is idempotent.
+ */
+private object DescriptorRestoreCache {
+
+    private val lock = Any()
+    private val methods = WeakHashMap<Pair<MethodDescriptor, ClassLoader>, Method>()
+    private val fields = WeakHashMap<Pair<FieldDescriptor, ClassLoader>, Field>()
+    private val constructors = WeakHashMap<Pair<ConstructorDescriptor, ClassLoader>, Constructor<*>>()
+
+    fun method(descriptor: MethodDescriptor, classLoader: ClassLoader, compute: () -> Method?): Method? =
+        synchronized(lock) {
+            val key = descriptor to classLoader
+            methods[key]?.let { return@synchronized it }
+            val restored = compute()
+            if (restored != null) methods[key] = restored
+            restored
+        }
+
+    fun field(descriptor: FieldDescriptor, classLoader: ClassLoader, compute: () -> Field?): Field? =
+        synchronized(lock) {
+            val key = descriptor to classLoader
+            fields[key]?.let { return@synchronized it }
+            val restored = compute()
+            if (restored != null) fields[key] = restored
+            restored
+        }
+
+    fun constructor(
+        descriptor: ConstructorDescriptor,
+        classLoader: ClassLoader,
+        compute: () -> Constructor<*>?
+    ): Constructor<*>? = synchronized(lock) {
+        val key = descriptor to classLoader
+        constructors[key]?.let { return@synchronized it }
+        val restored = compute()
+        if (restored != null) constructors[key] = restored
+        restored
     }
 }
 

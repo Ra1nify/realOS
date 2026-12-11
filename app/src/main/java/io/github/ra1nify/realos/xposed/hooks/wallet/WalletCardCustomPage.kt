@@ -145,7 +145,7 @@ object WalletCardCustomPage {
         val activity: Activity,
         val aid: String,
         val stockCover: String,
-        val symbols: WalletSymbols
+        val handles: WalletHandles
     ) {
         var selectedCover by mutableStateOf("")
         var pool by mutableStateOf<List<String>>(emptyList())
@@ -165,7 +165,7 @@ object WalletCardCustomPage {
     private var activePageStateRef: WeakReference<PageState>? = null
 
     /** Replaces the BusCardThemeChooseActivity content with the full-screen custom page. */
-    fun setupPage(activity: Activity, aid: String, symbols: WalletSymbols) {
+    fun setupPage(activity: Activity, aid: String, handles: WalletHandles) {
         if (activity.isFinishing || activity.isDestroyed) return
 
         mainHandler.post {
@@ -200,7 +200,7 @@ object WalletCardCustomPage {
                                     aid = aid,
                                     stockCover = stockCover,
                                     initialCover = initialSelectedCover,
-                                    symbols = symbols,
+                                    handles = handles,
                                     safeTopPx = safeInsets.first,
                                     safeBottomPx = safeInsets.second
                                 )
@@ -224,14 +224,14 @@ object WalletCardCustomPage {
         aid: String,
         stockCover: String,
         initialCover: String,
-        symbols: WalletSymbols,
+        handles: WalletHandles,
         safeTopPx: Int,
         safeBottomPx: Int
     ) {
         val scope = rememberCoroutineScope()
         // Cover pool listing runs on the IO thread; the page renders first and thumbnails follow.
         val state = remember(aid) {
-            PageState(activity, aid, stockCover, symbols).apply {
+            PageState(activity, aid, stockCover, handles).apply {
                 selectedCover = initialCover
             }
         }
@@ -512,7 +512,7 @@ object WalletCardCustomPage {
             WalletConfig.setCustomCover(activity, aid, selected)
         }
         WalletCardDataHook.invalidateCoverCache(aid)
-        WalletCardDataHook.applyCoverToCardDetail(activity, aid, if (isStock) "" else selected, state.symbols)
+        WalletCardDataHook.applyCoverToCardDetail(activity, aid, if (isStock) "" else selected, state.handles)
 
         Toast.makeText(activity, WalletUiText.t(activity, WalletUiText.TOAST_SAVE_SUCCESS), Toast.LENGTH_SHORT).show()
         Log.i(TAG, "Saved card cover: aid=$aid, isStockCover=$isStock")
@@ -1039,7 +1039,7 @@ object WalletCardCustomPage {
                         val bmp = BitmapFactory.decodeStream(input)
                         if (bmp != null) {
                             imageView.post {
-                                // Detached View: drops the bitmap instead of backfilling
+                                // Detached view: skip bitmap set.
                                 if (imageView.isAttachedToWindow) {
                                     imageView.setImageBitmap(bmp)
                                 } else {

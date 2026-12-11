@@ -44,8 +44,7 @@ class RealOSModule : XposedModule() {
         runCatching { param.setSavedInstanceState(app.packageName) }
 
         log(Log.INFO, tag, "Hot reloading requested. Cleaning old generation resources.")
-        // The module APK may have been replaced; drop the cached Resources so the next
-        // lookup rebuilds from the new APK instead of serving stale strings.
+        // Drop cached Resources on hot reload.
         runCatching { ModuleResources.invalidate() }
         for (spec in SpecRegistry.specs) {
             runCatching { spec.onHotReloadCleanup() }

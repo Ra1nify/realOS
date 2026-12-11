@@ -1,7 +1,9 @@
 package io.github.ra1nify.realos.font
 
 import android.content.Context
+import android.os.SystemClock
 import io.github.libxposed.api.XposedModule
+import java.util.concurrent.atomic.AtomicBoolean
 import io.github.ra1nify.realos.service.XposedServiceManager
 import io.github.ra1nify.realos.util.RealOSLog as Log
 
@@ -26,10 +28,30 @@ object SystemFontConfig {
     const val DEFAULT_ENABLED = true
     const val DEFAULT_HIDE_THEME_STORE = false
 
-    fun isEnabled(module: XposedModule): Boolean = runCatching {
-        module.getRemotePreferences(PREFS_NAME)
-            .getBoolean(KEY_ENABLED, DEFAULT_ENABLED)
-    }.getOrDefault(DEFAULT_ENABLED)
+    private const val CACHE_TTL_MS = 5_000L
+
+    @Volatile
+    private var cachedEnabled: Boolean? = null
+
+    @Volatile
+    private var cachedHideThemeStore: Boolean? = null
+
+    @Volatile
+    private var cachedAtMs: Long = 0L
+
+    @Volatile
+    private var hostModule: XposedModule? = null
+
+    private val refreshInFlight = AtomicBoolean(false)
+
+    private data class HostSwitches(val enabled: Boolean, val hideThemeStore: Boolean)
+
+    /**
+     * Host-side switch snapshot. The Settings hook reads these per card bind, and the
+     * remote handle is a cross-process snapshot fetch, so reads serve the cache and an
+     * expired entry refreshes in the background (stale-while-revalidate).
+     */
+    fun isEnabled(module: XposedModule): Boolean = hostSwitches(module).enabled
 
     fun isEnabled(context: Context): Boolean = runCatching {
         local(context).getBoolean(KEY_ENABLED, DEFAULT_ENABLED)
@@ -44,10 +66,47 @@ object SystemFontConfig {
         }
     }
 
-    fun isHideThemeStore(module: XposedModule): Boolean = runCatching {
-        module.getRemotePreferences(PREFS_NAME)
-            .getBoolean(KEY_HIDE_THEME_STORE, DEFAULT_HIDE_THEME_STORE)
-    }.getOrDefault(DEFAULT_HIDE_THEME_STORE)
+    fun isHideThemeStore(module: XposedModule): Boolean = hostSwitches(module).hideThemeStore
+
+    private fun hostSwitches(module: XposedModule): HostSwitches {
+        hostModule = module
+        val enabled = cachedEnabled
+        val hide = cachedHideThemeStore
+        val now = SystemClock.elapsedRealtime()
+        if (enabled != null && hide != null && now - cachedAtMs < CACHE_TTL_MS) {
+            return HostSwitches(enabled, hide)
+        }
+        if (enabled != null && hide != null) {
+            if (refreshInFlight.compareAndSet(false, true)) {
+                Thread {
+                    try {
+                        refreshFromRemote(module)
+                    } finally {
+                        refreshInFlight.set(false)
+                    }
+                }.apply {
+                    name = "realos-systemfont-config-refresh"
+                    isDaemon = true
+                }.start()
+            }
+            return HostSwitches(enabled, hide)
+        }
+        return refreshFromRemote(module)
+    }
+
+    private fun refreshFromRemote(module: XposedModule): HostSwitches {
+        val switches = runCatching {
+            val prefs = module.getRemotePreferences(PREFS_NAME)
+            HostSwitches(
+                enabled = prefs.getBoolean(KEY_ENABLED, DEFAULT_ENABLED),
+                hideThemeStore = prefs.getBoolean(KEY_HIDE_THEME_STORE, DEFAULT_HIDE_THEME_STORE)
+            )
+        }.getOrDefault(HostSwitches(DEFAULT_ENABLED, DEFAULT_HIDE_THEME_STORE))
+        cachedEnabled = switches.enabled
+        cachedHideThemeStore = switches.hideThemeStore
+        cachedAtMs = SystemClock.elapsedRealtime()
+        return switches
+    }
 
     fun isHideThemeStore(context: Context): Boolean = runCatching {
         local(context).getBoolean(KEY_HIDE_THEME_STORE, DEFAULT_HIDE_THEME_STORE)

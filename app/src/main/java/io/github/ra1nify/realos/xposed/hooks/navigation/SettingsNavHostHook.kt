@@ -101,7 +101,7 @@ object SettingsNavHostHook {
             return
         }
 
-        // Hooks the framework Activity#onCreate instead of a host Activity onCreate.
+        // Hooks framework Activity#onCreate.
         //
         // The app-launched entry is a sub-settings container class such as
         // com.oplus.settings.OplusSubSettings$CompatibleActivity, whose supertypes skip

@@ -63,8 +63,7 @@ object RealOSLog {
     }
 
     fun isEnabled(priority: Int): Boolean {
-        // Lite builds ship as a single-host patch with no settings surface, so nothing can
-        // ever turn logging on. Suppress everything up front instead of refreshing a level.
+        // Lite builds have no settings surface for the log level.
         if (BuildConfig.MODE_LITE) return false
         refresh(force = false)
         return priority >= level.minPriority

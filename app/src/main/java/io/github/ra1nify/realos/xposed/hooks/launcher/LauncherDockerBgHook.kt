@@ -1,10 +1,7 @@
 package io.github.ra1nify.realos.xposed.hooks.launcher
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.Looper
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.launcher.LauncherConfig
@@ -15,8 +12,8 @@ import java.lang.ref.WeakReference
  *
  * The host only calls `OplusHotseat#setDockerBackground()` when `zn9.v()` allows it (tablet or
  * fold). The hook calls that method directly after `onMeasure` so phones get the rounded layer.
- * Config changes are delivered through a remote-preference listener and kept in memory, so hook
- * callbacks never touch SharedPreferences or IPC.
+ * Config changes bump a revision key; the measure hook compares it against the last seen value
+ * and reloads the in-memory snapshot, so callbacks never touch IPC beyond the cached handle.
  */
 object LauncherDockerBgHook {
 
@@ -38,8 +35,7 @@ object LauncherDockerBgHook {
     private var blendMode = LauncherConfig.DEFAULT_DOCKER_BG_BLEND_MODE
 
     // ARGB ints for setBlurParams(mode, blend, mix), selected by the current uiMode at hook time.
-    // Null means the stored value did not parse; the stock colours are kept instead of overriding
-    // with 0, which a fully transparent colour would otherwise look like.
+    // Null slot keeps the stock colour; 0 renders transparent.
     @Volatile
     private var lightBlend: Int? = null
     @Volatile
@@ -50,9 +46,9 @@ object LauncherDockerBgHook {
     private var darkMix: Int? = null
 
     private var hotseatRef: WeakReference<Any>? = null
-    private var remoteListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
-    private var remotePrefs: SharedPreferences? = null
-    private var mainHandler: Handler? = null
+    /** Last seen docker config revision; a change reloads the snapshot on the next measure. */
+    @Volatile
+    private var lastSeenRevision: Long = -1L
 
     fun install(module: XposedModule, handles: LauncherHandles) {
         if (installed) {
@@ -76,15 +72,14 @@ object LauncherDockerBgHook {
             return
         }
         installed = true
-        mainHandler = Handler(Looper.getMainLooper())
 
         refreshSnapshot()
+        lastSeenRevision = LauncherConfig.dockerBgRevision()
         module.log(
             Log.INFO, TAG,
             "Installing hotseat background (backend=$blurBackendId, radius=${radiusMultiplier}x)"
         )
 
-        registerRemoteListener(module)
         installNormalizerHook(module, gates.normalizerMethod)
         installMaskColorHook(module, gates)
 
@@ -92,6 +87,12 @@ object LauncherDockerBgHook {
             val result = chain.proceed()
             val hotseat = chain.thisObject ?: return@intercept result
             hotseatRef = WeakReference(hotseat)
+            val rev = LauncherConfig.dockerBgRevision()
+            if (rev != lastSeenRevision) {
+                lastSeenRevision = rev
+                refreshSnapshot()
+                reloadRequested = true
+            }
             val bg = runCatching { bgDrawableField.get(hotseat) }.getOrNull()
             if (reloadRequested || bg == null) {
                 rebuild(gates, hotseat, bgDrawableField)
@@ -102,11 +103,6 @@ object LauncherDockerBgHook {
 
     fun reset() {
         installed = false
-        remoteListener?.let { listener ->
-            runCatching { remotePrefs?.unregisterOnSharedPreferenceChangeListener(listener) }
-        }
-        remoteListener = null
-        remotePrefs = null
         radiusMultiplier = LauncherConfig.DEFAULT_DOCKER_BG_RADIUS
         blurBackendId = LauncherConfig.DEFAULT_DOCKER_BG_BLUR_BACKEND
         blendMode = LauncherConfig.DEFAULT_DOCKER_BG_BLEND_MODE
@@ -115,8 +111,7 @@ object LauncherDockerBgHook {
         darkBlend = null
         darkMix = null
         hotseatRef = null
-        remoteListener = null
-        mainHandler = null
+        lastSeenRevision = -1L
     }
 
     private fun refreshSnapshot() {
@@ -143,29 +138,6 @@ object LauncherDockerBgHook {
     private fun parseArgb(hex: String): Int? = runCatching {
         android.graphics.Color.parseColor(hex)
     }.getOrNull()
-
-    private fun registerRemoteListener(module: XposedModule) {
-        val prefs = runCatching {
-            module.getRemotePreferences(LauncherConfig.MODULE_PREFS_NAME)
-        }.getOrNull() ?: run {
-            Log.w(TAG, "Remote preferences unavailable; config changes need a launcher restart")
-            return
-        }
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != null && key !in WATCHED_KEYS) return@OnSharedPreferenceChangeListener
-            refreshSnapshot()
-            mainHandler?.post {
-                hotseatRef?.get()?.let { hotseat ->
-                    reloadRequested = true
-                    requestLayout(hotseat)
-                }
-            }
-        }
-        remoteListener = listener
-        remotePrefs = prefs
-        runCatching { prefs.registerOnSharedPreferenceChangeListener(listener) }
-            .onFailure { Log.w(TAG, "Failed to register remote config listener", it) }
-    }
 
     /**
      * Reapplies the configured blend/mix colours after the host's updateBlurParams().
@@ -263,32 +235,6 @@ object LauncherDockerBgHook {
         runCatching {
             hotseat.javaClass.getMethod("requestLayout").invoke(hotseat)
         }.onFailure { Log.w(TAG, "requestLayout failed", it) }
-    }
-
-    /**
-     * Keys whose change requires a reload.
-     *
-     * Built once: the mode-scoped mask keys are enumerated from the supported mode list, and the
-     * legacy keys stay watched so an install that still writes them also reloads.
-     */
-    private val WATCHED_KEYS: Set<String> = buildSet {
-        add(LauncherConfig.KEY_DOCKER_BG_ENABLED)
-        add(LauncherConfig.KEY_DOCKER_BG_BLUR_ENABLED)
-        add(LauncherConfig.KEY_DOCKER_BG_RADIUS)
-        add(LauncherConfig.KEY_DOCKER_BG_REV)
-        add(LauncherConfig.KEY_DOCKER_BG_BLUR_BACKEND)
-        add(LauncherConfig.KEY_DOCKER_BG_BLEND_MODE)
-        add(LauncherConfig.KEY_DOCKER_BG_LIGHT_BLEND)
-        add(LauncherConfig.KEY_DOCKER_BG_LIGHT_MIX)
-        add(LauncherConfig.KEY_DOCKER_BG_DARK_BLEND)
-        add(LauncherConfig.KEY_DOCKER_BG_DARK_MIX)
-        for (mode in LauncherConfig.BLEND_MODES) {
-            for (light in booleanArrayOf(true, false)) {
-                for (slotB in booleanArrayOf(false, true)) {
-                    add(LauncherConfig.maskKey(mode, light, slotB))
-                }
-            }
-        }
     }
 
     @Volatile
