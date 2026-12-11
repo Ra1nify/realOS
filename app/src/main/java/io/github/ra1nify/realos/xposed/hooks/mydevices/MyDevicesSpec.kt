@@ -1,8 +1,11 @@
 package io.github.ra1nify.realos.xposed.hooks.mydevices
 
 import android.app.Application
-import android.content.SharedPreferences
 import io.github.libxposed.api.XposedModule
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import io.github.ra1nify.realos.mydevices.MyDevicesContract
 import io.github.ra1nify.realos.util.ModuleTeardown
 import io.github.ra1nify.realos.util.RealOSLog as Log
@@ -25,15 +28,24 @@ object MyDevicesSpec : SpecLoader {
     override val packageNames: Set<String> =
         SpecPackages.MY_DEVICES_VARIANTS + SpecPackages.ANDROID_VARIANTS + SpecPackages.HOME_ASSISTANT_VARIANTS
 
-    @Volatile
-    private var remotePrefs: SharedPreferences? = null
+    private const val CONFIG_REFRESH_SECONDS = 10L
+
+    private val configRefresh = AtomicReference<ScheduledExecutorService?>(null)
 
     @Volatile
-    private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var lastMainEnabled: Boolean? = null
+
+    @Volatile
+    private var lastHaSyncEnabled: Boolean? = null
+
+    @Volatile
+    private var isSystemServerProcess = false
 
     override fun onSystemServerStarting(module: XposedModule, classLoader: ClassLoader) {
         Log.i(TAG, "HookPoint[mydevices_system_server_starting]")
+        isSystemServerProcess = true
         MyDevicesSystemServerHook.install(module, classLoader)
+        startConfigRefresh(module)
     }
 
     override fun onPackageReady(
@@ -75,8 +87,7 @@ object MyDevicesSpec : SpecLoader {
             return
         }
 
-        ModuleTeardown.register("mydevices.spec") { unregisterPrefListener() }
-        registerPrefListener(prefs)
+        startConfigRefresh(module)
 
         val handles = runCatching {
             MyDevicesSymbolResolver.resolve(
@@ -115,13 +126,12 @@ object MyDevicesSpec : SpecLoader {
             Log.i(TAG, "HookPoint[mydevices_ha_companion] state=DISABLED main=$mainEnabled sync=$haSyncEnabled")
             return
         }
-        ModuleTeardown.register("mydevices.ha_spec") { unregisterPrefListener() }
-        registerPrefListener(prefs)
+        startConfigRefresh(module)
         HaCompanionHook.install(module, app, enabled = true)
     }
 
     override fun onHotReloadCleanup() {
-        unregisterPrefListener()
+        stopConfigRefresh()
         HaCompanionHook.reset()
         MyDevicesSystemServerHook.reset()
         MyDevicesDetailPanelHook.reset()
@@ -139,39 +149,67 @@ object MyDevicesSpec : SpecLoader {
         onAppStart(module, app)
     }
 
-    private fun registerPrefListener(prefs: SharedPreferences) {
-        unregisterPrefListener()
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { shared, key ->
-            if (key == KEY_ENABLED) {
-                val nowEnabled = runCatching { shared.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
-                MyDevicesRegistryHook.setRuntimeActive(nowEnabled)
-                MyDevicesPluginHook.setRuntimeActive(nowEnabled)
-                MyDevicesDetailPanelHook.setRuntimeActive(nowEnabled)
-                val haSync = runCatching { shared.getBoolean(KEY_HA_SENSOR_SYNC_ENABLED, true) }.getOrDefault(true)
-                HaCompanionHook.setActive(nowEnabled && haSync)
-                if (nowEnabled) {
-                    MyDevicesBridgeClient.refreshAsync()
-                } else {
-                    MyDevicesRegistryHook.notifyHostRefresh()
-                }
-            } else if (key == KEY_HA_SENSOR_SYNC_ENABLED) {
-                val mainEnabled = runCatching { shared.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
-                val haSync = runCatching { shared.getBoolean(KEY_HA_SENSOR_SYNC_ENABLED, true) }.getOrDefault(true)
-                HaCompanionHook.setActive(mainEnabled && haSync)
+    /**
+     * Periodic config refresher. The previous SharedPreferences listener on the remote
+     * handle could never fire for app-process writes (libxposed handles are
+     * creation-time snapshots), so runtime toggles now apply by re-fetching the
+     * handle on a 10s cadence and diffing against the last applied state.
+     */
+    private fun startConfigRefresh(module: XposedModule) {
+        if (configRefresh.get() != null) return
+        ModuleTeardown.register("mydevices.config-refresh") { stopConfigRefresh() }
+        runCatching {
+            val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
+                Thread(runnable, "realos-mydevices-config").apply { isDaemon = true }
             }
+            if (!configRefresh.compareAndSet(null, executor)) {
+                executor.shutdownNow()
+                return
+            }
+            executor.scheduleWithFixedDelay(
+                { runCatching { refreshConfigTick(module) } },
+                0L,
+                CONFIG_REFRESH_SECONDS,
+                TimeUnit.SECONDS
+            )
+        }.onFailure {
+            configRefresh.getAndSet(null)?.shutdownNow()
+            Log.w(TAG, "failed to start config refresh: ${it.message}")
         }
-        remotePrefs = prefs
-        prefListener = listener
-        runCatching { prefs.registerOnSharedPreferenceChangeListener(listener) }
     }
 
-    private fun unregisterPrefListener() {
-        val prefs = remotePrefs
-        val listener = prefListener
-        remotePrefs = null
-        prefListener = null
-        if (prefs != null && listener != null) {
-            runCatching { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    private fun stopConfigRefresh() {
+        configRefresh.getAndSet(null)?.shutdownNow()
+        lastMainEnabled = null
+        lastHaSyncEnabled = null
+        isSystemServerProcess = false
+    }
+
+    private fun refreshConfigTick(module: XposedModule) {
+        val prefs = runCatching { module.getRemotePreferences(REMOTE_PREFS) }.getOrNull() ?: return
+        if (isSystemServerProcess) {
+            MyDevicesSystemServerHook.refreshFrom(prefs)
+            return
+        }
+        val mainEnabled = runCatching { prefs.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+        val haSync = runCatching { prefs.getBoolean(KEY_HA_SENSOR_SYNC_ENABLED, true) }.getOrDefault(true)
+        val mainChanged = lastMainEnabled != mainEnabled
+        val haChanged = lastHaSyncEnabled != haSync
+        if (!mainChanged && !haChanged) return
+        lastMainEnabled = mainEnabled
+        lastHaSyncEnabled = haSync
+        if (mainChanged) {
+            MyDevicesRegistryHook.setRuntimeActive(mainEnabled)
+            MyDevicesPluginHook.setRuntimeActive(mainEnabled)
+            MyDevicesDetailPanelHook.setRuntimeActive(mainEnabled)
+            HaCompanionHook.setActive(mainEnabled && haSync)
+            if (mainEnabled) {
+                MyDevicesBridgeClient.refreshAsync()
+            } else {
+                MyDevicesRegistryHook.notifyHostRefresh()
+            }
+        } else if (haChanged) {
+            HaCompanionHook.setActive(mainEnabled && haSync)
         }
     }
 }

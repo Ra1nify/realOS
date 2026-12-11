@@ -2,12 +2,11 @@ package io.github.ra1nify.realos.xposed.hooks.clockseconds
 
 import android.app.Application
 import android.content.Context
-import android.content.SharedPreferences
 import android.provider.Settings
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.R
-import io.github.ra1nify.realos.clockseconds.ClockSecondsContract
+import io.github.ra1nify.realos.clockseconds.ClockSecondsConfig
 import io.github.ra1nify.realos.util.ModuleResources
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.lang.reflect.Method
@@ -95,10 +94,7 @@ internal object ClockSecondsSettingsHook {
         hooksHealthy = itemsHooked && applyHooked
 
         // Clear a persistent state when the switch is off.
-        val prefs = remoteConfig()
-        if (prefs == null) {
-            warnOnce("remote-prefs", "remote clock-seconds config unavailable")
-        } else if (!isFeatureEnabled()) {
+        if (!isFeatureEnabled()) {
             downgradePersistentIfNeeded()
         }
         if (!hooksHealthy) {
@@ -107,11 +103,7 @@ internal object ClockSecondsSettingsHook {
         }
 
         if (hooksHealthy) {
-            val detail = when {
-                prefs == null -> "remote config unavailable"
-                isFeatureEnabled() -> "enabled"
-                else -> "disabled by realOS switch"
-            }
+            val detail = if (isFeatureEnabled()) "enabled" else "disabled by realOS switch"
             logStatus("clock_seconds_feature", "FOUND", detail)
         } else {
             logStatus("clock_seconds_feature", "ERROR", "incomplete hook set")
@@ -135,7 +127,7 @@ internal object ClockSecondsSettingsHook {
         val result = chain.proceed()
         if (!hooksHealthy) return result
         if (!isFeatureEnabled()) {
-            if (remoteConfig() != null) downgradePersistentIfNeeded()
+            downgradePersistentIfNeeded()
             labelReady = false
             return result
         }
@@ -240,18 +232,9 @@ internal object ClockSecondsSettingsHook {
         resolved.dialogItemSettingsValue.invoke(dialogItem) as? Int
     }.getOrNull()
 
-    private fun remoteConfig(): SharedPreferences? = runCatching {
-        module?.getRemotePreferences(ClockSecondsContract.REMOTE_PREFS)
-    }.getOrNull()
-
     private fun isFeatureEnabled(): Boolean {
-        val prefs = remoteConfig() ?: return false
-        return runCatching {
-            prefs.getBoolean(
-                ClockSecondsContract.REMOTE_KEY_ENABLED,
-                ClockSecondsContract.DEFAULT_ENABLED
-            )
-        }.getOrDefault(ClockSecondsContract.DEFAULT_ENABLED)
+        val hostModule = module ?: return false
+        return ClockSecondsConfig.isEnabled(hostModule)
     }
 
     /** Downgrades a persistent state to the native five-minute deadline. */

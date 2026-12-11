@@ -508,7 +508,7 @@ private fun DevicePanelHalfSheet(
                 }
             }
 
-            // Floating COUI liquid-glass toolbar: draggable/deformable capsule "关闭" + circular 3-dots.
+            // Floating COUI liquid-glass toolbar: draggable capsule (close) + circular 3-dots.
             CouiTopAppBar(
                 modifier = Modifier
                     .fillMaxWidth()

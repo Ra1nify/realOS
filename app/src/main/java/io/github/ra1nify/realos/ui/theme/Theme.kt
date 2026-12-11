@@ -77,10 +77,7 @@ fun RealOSTheme(
                 LocalAppColors provides appColors,
                 LocalAppTextStyles provides DefaultAppTextStyles,
             ) {
-                // No backdrop is provided here on purpose. A coui Scaffold builds the sampling
-                // layer for its own topBar / bottomBar / Fab slots, and a top bar placed outside
-                // such a slot would sample an unfed backdrop and render solid. Leaving the local
-                // unset makes that mistake fail loudly instead of degrading silently.
+                // Local unset: misplaced bars fail loudly.
                 content()
             }
         }

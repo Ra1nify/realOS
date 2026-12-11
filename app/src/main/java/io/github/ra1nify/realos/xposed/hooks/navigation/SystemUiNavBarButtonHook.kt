@@ -22,6 +22,7 @@ import io.github.ra1nify.realos.navigation.SettingsConfig
 import io.github.ra1nify.realos.xposed.hooks.navigation.glass.NavigationBarCapsuleOverlayView
 import java.util.Collections
 import java.util.WeakHashMap
+import io.github.ra1nify.realos.navigation.NavigationLiveConfig
 import io.github.ra1nify.realos.navigation.SystemUiConfig
 import io.github.ra1nify.realos.xposed.hooks.navigation.SystemUiNavBarPresetLoader
 import io.github.ra1nify.realos.util.ModuleTeardown
@@ -40,6 +41,10 @@ object SystemUiNavBarButtonHook {
     private val customDrawablesSet: MutableSet<Any> = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
     )
+
+    /** Capsule overlay per nav bar; validated by parent identity on each lookup. */
+    private val capsuleOverlayByNavBar: MutableMap<ViewGroup, NavigationBarCapsuleOverlayView> =
+        Collections.synchronizedMap(WeakHashMap())
 
     private val originalTemplateColors = WeakHashMap<Any, Pair<Int, Int>>()
 
@@ -355,6 +360,8 @@ object SystemUiNavBarButtonHook {
                     action != SystemUiConfig.LEGACY_ACTION_NAV_BUTTON_CHANGED
                 ) return
 
+                recvContext?.let { NavigationLiveConfig.refresh(it, module) }
+
                 val isEnabled = if (intent.hasExtra(SystemUiConfig.EXTRA_ENABLED)) {
                     intent.getBooleanExtra(SystemUiConfig.EXTRA_ENABLED, false)
                 } else {
@@ -523,6 +530,7 @@ object SystemUiNavBarButtonHook {
         // Hot reload swaps the host Class view; the old field cache is dropped.
         fieldCache.clear()
         missingFields.clear()
+        synchronized(capsuleOverlayByNavBar) { capsuleOverlayByNavBar.clear() }
     }
 
     private fun applyCustomIcons(
@@ -920,10 +928,13 @@ object SystemUiNavBarButtonHook {
     }
 
     private fun findCapsuleOverlay(navBar: ViewGroup): NavigationBarCapsuleOverlayView? {
+        capsuleOverlayByNavBar[navBar]?.takeIf { it.parent === navBar }?.let { return it }
         for (i in 0 until navBar.childCount) {
             val child = navBar.getChildAt(i)
             if (child is NavigationBarCapsuleOverlayView || child.tag == TAG_CAPSULE_OVERLAY) {
-                return child as? NavigationBarCapsuleOverlayView
+                val overlay = child as? NavigationBarCapsuleOverlayView
+                if (overlay != null) capsuleOverlayByNavBar[navBar] = overlay
+                return overlay
             }
         }
         return null

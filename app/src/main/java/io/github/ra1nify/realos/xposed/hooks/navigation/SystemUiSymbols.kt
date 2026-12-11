@@ -40,6 +40,8 @@ data class SystemUiSymbols(
     val managerViewFields: List<FieldDescriptor> = emptyList(),
     val managerOnDownEventMethod: MethodDescriptor? = null,
     val managerOnUpEventMethod: MethodDescriptor? = null,
+    val detectorShouldRespondMethod: MethodDescriptor? = null,
+    val detectorOnMotionEventMethod: MethodDescriptor? = null,
 
     val onUpdateGestureViewMethod: MethodDescriptor? = null,
     val containerStateMethod: MethodDescriptor? = null,
@@ -161,6 +163,8 @@ data class SystemUiSymbols(
         }
         managerOnDownEventMethod?.let { put("managerOnDownEventMethod", it.toJson()) }
         managerOnUpEventMethod?.let { put("managerOnUpEventMethod", it.toJson()) }
+        detectorShouldRespondMethod?.let { put("detectorShouldRespondMethod", it.toJson()) }
+        detectorOnMotionEventMethod?.let { put("detectorOnMotionEventMethod", it.toJson()) }
         onUpdateGestureViewMethod?.let { put("onUpdateGestureViewMethod", it.toJson()) }
         containerStateMethod?.let { put("containerStateMethod", it.toJson()) }
         containerPointMethod?.let { put("containerPointMethod", it.toJson()) }
@@ -296,6 +300,8 @@ data class SystemUiSymbols(
                 managerViewFields = managerFields,
                 managerOnDownEventMethod = optMethod("managerOnDownEventMethod"),
                 managerOnUpEventMethod = optMethod("managerOnUpEventMethod"),
+                detectorShouldRespondMethod = optMethod("detectorShouldRespondMethod"),
+                detectorOnMotionEventMethod = optMethod("detectorOnMotionEventMethod"),
                 onUpdateGestureViewMethod = optMethod("onUpdateGestureViewMethod"),
                 containerStateMethod = optMethod("containerStateMethod"),
                 containerPointMethod = optMethod("containerPointMethod"),
@@ -355,6 +361,8 @@ const val KEY_SET_BACK_ICON = "gesture_set_back_icon"
 const val KEY_ICON_PAINT = "gesture_icon_paint"
 const val KEY_MANAGER_CREATE_ICON = "gesture_manager_create_icon"
 const val KEY_MANAGER_ON_DOWN = "gesture_manager_on_down"
+const val KEY_DETECTOR_SHOULD_RESPOND = "gesture_detector_should_respond"
+const val KEY_DETECTOR_ON_MOTION = "gesture_detector_on_motion"
 const val KEY_ON_UPDATE_GESTURE_VIEW = "gesture_on_update_gesture_view"
 const val KEY_VIBRATE_OBSERVER = "gesture_vibrate_observer"
 const val KEY_NAV_BAR_VIEW = "nav_bar_view"
@@ -372,6 +380,8 @@ val ALL_SYSTEMUI_HOOK_KEYS: List<String> = listOf(
     KEY_ICON_PAINT,
     KEY_MANAGER_CREATE_ICON,
     KEY_MANAGER_ON_DOWN,
+    KEY_DETECTOR_SHOULD_RESPOND,
+    KEY_DETECTOR_ON_MOTION,
     KEY_ON_UPDATE_GESTURE_VIEW,
     KEY_VIBRATE_OBSERVER,
     KEY_NAV_BAR_VIEW,

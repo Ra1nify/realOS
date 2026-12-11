@@ -30,7 +30,7 @@ import java.lang.reflect.Modifier
 object SystemUiSymbolResolver {
 
     private const val TAG = "RealOS-SysUiResolver"
-    const val RULE_VERSION = 3
+    const val RULE_VERSION = 4
     private const val CACHE_PREFS = "realos_systemui_symbols"
 
     // ── Known Host Class Names ──
@@ -38,6 +38,9 @@ object SystemUiSymbolResolver {
         "com.oplus.systemui.navigationbar.gesture.sidegesture.view.SideGestureNavView"
     private const val CLASS_SIDE_GESTURE_VIEW_MANAGER =
         "com.oplus.systemui.navigationbar.gesture.sidegesture.view.SideGestureViewManager"
+    private const val CLASS_SIDE_GESTURE_DETECTOR =
+        "com.oplus.systemui.navigationbar.gesture.sidegesture.SideGestureDetector"
+
     private const val CLASS_BASE_BEZIER_CALCULATOR =
         "com.oplus.systemui.navigationbar.gesture.sidegesture.view.animcalculator.BaseBezierCalculator"
     private const val CLASS_VIBRATE_OBSERVER =
@@ -208,6 +211,19 @@ object SystemUiSymbolResolver {
             it.name == "onDownEvent" && it.parameterTypes.any { pt -> pt == MotionEvent::class.java }
         }?.let { MethodDescriptor.of(it) }
         logState(KEY_MANAGER_ON_DOWN, if (managerOnDownEventMethod != null) HookPointState.FOUND else HookPointState.MISSING)
+
+        val detectorClass = safeLoadClass(CLASS_SIDE_GESTURE_DETECTOR)
+        val detectorShouldRespondMethod = detectorClass?.declaredMethods?.firstOrNull {
+            it.name == "shouldRespondToGesture" && it.parameterTypes.isEmpty() &&
+                it.returnType == Boolean::class.javaPrimitiveType
+        }?.let { MethodDescriptor.of(it) }
+        logState(KEY_DETECTOR_SHOULD_RESPOND, if (detectorShouldRespondMethod != null) HookPointState.FOUND else HookPointState.MISSING)
+
+        val detectorOnMotionEventMethod = detectorClass?.declaredMethods?.firstOrNull {
+            it.name == "onMotionEventImpl" && it.parameterTypes.size == 2 &&
+                it.parameterTypes[0] == MotionEvent::class.java
+        }?.let { MethodDescriptor.of(it) }
+        logState(KEY_DETECTOR_ON_MOTION, if (detectorOnMotionEventMethod != null) HookPointState.FOUND else HookPointState.MISSING)
 
         val managerOnUpEventMethod = managerClass?.declaredMethods?.firstOrNull {
             it.name == "onUpEvent"
@@ -408,6 +424,8 @@ object SystemUiSymbolResolver {
             managerViewFields = managerViewFields,
             managerOnDownEventMethod = managerOnDownEventMethod,
             managerOnUpEventMethod = managerOnUpEventMethod,
+            detectorShouldRespondMethod = detectorShouldRespondMethod,
+            detectorOnMotionEventMethod = detectorOnMotionEventMethod,
             onUpdateGestureViewMethod = onUpdateGestureViewDesc,
             containerStateMethod = containerStateMethod,
             containerPointMethod = containerPointMethod,

@@ -54,14 +54,14 @@ object WalletSceneThemeHook {
     private fun resolveContext(): android.content.Context? =
         getCurrentThemeActivity() ?: getCurrentCardThemeActivity() ?: WalletRuntimeContext.current
 
-    fun install(module: XposedModule, symbols: WalletSymbols) {
+    fun install(module: XposedModule, handles: WalletHandles) {
         if (isInstalled) return
 
         module.log(Log.INFO, TAG, "Installing WalletSceneThemeHook...")
 
         try {
             // A. Access card native cover page (CardThemeActivity and /entrance/theme)
-            val cardThemeActivityClass = symbols.cardThemeActivityClass
+            val cardThemeActivityClass = handles.cardThemeActivityClass
             if (cardThemeActivityClass != null) {
                 val onCreateMethod = cardThemeActivityClass.declaredMethods.firstOrNull {
                     it.name == "onCreate" && it.parameterTypes.size == 1 &&
@@ -81,7 +81,7 @@ object WalletSceneThemeHook {
             }
 
             // Hook h.a: clears the aid for transit card queries and queries as a normal emulated access card
-            val cardThemeHMethodA = symbols.cardThemeHMethodA
+            val cardThemeHMethodA = handles.cardThemeHMethodA
             if (cardThemeHMethodA != null) {
                 module.hook(cardThemeHMethodA).intercept { chain ->
                     val aid = chain.args.getOrNull(3) as? String ?: ""
@@ -97,24 +97,24 @@ object WalletSceneThemeHook {
             }
 
             // Hook CardThemeActivity.d4: short-circuits the cloud request on transit card cover save
-            val cardThemeD4Method = symbols.cardThemeD4Method
+            val cardThemeD4Method = handles.cardThemeD4Method
             if (cardThemeD4Method != null) {
                 module.hook(cardThemeD4Method).intercept { chain ->
                     val activity = chain.thisObject as? Activity ?: getCurrentCardThemeActivity()
                     val aid = extractAidFromCardThemeActivity(activity)
                     if (activity != null && WalletDetailInjectHook.isTransitCard(aid)) {
                         module.log(Log.INFO, TAG, "Intercepted CardThemeActivity.d4 for transit card aid=$aid")
-                        val selectedTheme = symbols.cardThemeSelectedField?.get(activity)
+                        val selectedTheme = handles.cardThemeSelectedField?.get(activity)
                         val selectedImg = if (selectedTheme != null) {
-                            runCatching { symbols.cardThemeGetCardImgMethod?.invoke(selectedTheme) as? String }
+                            runCatching { handles.cardThemeGetCardImgMethod?.invoke(selectedTheme) as? String }
                                 .getOrNull().orEmpty()
                         } else ""
                         if (selectedImg.isNotEmpty()) {
                             WalletConfig.setCustomCover(activity, aid, selectedImg)
                             WalletCardDataHook.invalidateCoverCache(aid)
-                            WalletCardDataHook.applyCoverToCardDetail(activity, aid, selectedImg, symbols)
+                            WalletCardDataHook.applyCoverToCardDetail(activity, aid, selectedImg, handles)
                         }
-                        finishActivity(activity, symbols, 801)
+                        finishActivity(activity, handles, 801)
                         return@intercept null
                     }
                     chain.proceed()
@@ -122,7 +122,7 @@ object WalletSceneThemeHook {
             }
 
             // B. Access card native name edit page (EditCardNameActivity)
-            val editCardNameO3Method = symbols.editCardNameO3Method
+            val editCardNameO3Method = handles.editCardNameO3Method
             if (editCardNameO3Method != null) {
                 module.hook(editCardNameO3Method).intercept { chain ->
                     val activity = chain.thisObject as? Activity
@@ -133,9 +133,9 @@ object WalletSceneThemeHook {
                         module.log(Log.INFO, TAG, "Intercepted EditCardNameActivity.O3 for transit aid=$aid")
                         if (cleanName.isNotEmpty()) {
                             WalletConfig.setCustomName(activity, aid, cleanName)
-                            WalletCardDataHook.applyNameToCardDetail(activity, aid, cleanName, symbols)
+                            WalletCardDataHook.applyNameToCardDetail(activity, aid, cleanName, handles)
                         }
-                        finishActivity(activity, symbols, 701)
+                        finishActivity(activity, handles, 701)
                         return@intercept null
                     }
                     chain.proceed()
@@ -143,7 +143,7 @@ object WalletSceneThemeHook {
             }
 
             // C. Scene theme components (EntranceSceneThemeActivity and EntranceSceneViewModel)
-            val themeActivityClass = symbols.entranceSceneThemeActivityClass
+            val themeActivityClass = handles.entranceSceneThemeActivityClass
             if (themeActivityClass != null) {
                 val onCreateMethod = themeActivityClass.declaredMethods.firstOrNull {
                     it.name == "onCreate" && it.parameterTypes.size == 1 &&
@@ -163,21 +163,21 @@ object WalletSceneThemeHook {
             }
 
             // 1. Hooks buildThemeItemList (P): removes the 4-cover limit and injects the stock cover
-            val buildListMethod = symbols.buildThemeItemListMethod
+            val buildListMethod = handles.buildThemeItemListMethod
             if (buildListMethod != null) {
                 module.hook(buildListMethod).intercept { chain ->
-                    buildThemeItemList(chain, symbols)
+                    buildThemeItemList(chain, handles)
                 }
             }
 
             // 2. Hooks buildThemeNameItem (Q): pre-fills the existing card name
-            val buildNameMethod = symbols.buildThemeNameItemMethod
+            val buildNameMethod = handles.buildThemeNameItemMethod
             if (buildNameMethod != null) {
                 module.hook(buildNameMethod).intercept { chain ->
                     val result = chain.proceed()
                     val viewModel = chain.thisObject
                     if (viewModel != null && result != null) {
-                        val currentAid = extractAidFromViewModel(viewModel, symbols)
+                        val currentAid = extractAidFromViewModel(viewModel, handles)
                         val ctx = resolveContext()
                         val currentName = (if (ctx != null && currentAid.isNotEmpty()) {
                             WalletConfig.getCustomName(ctx, currentAid)
@@ -198,15 +198,15 @@ object WalletSceneThemeHook {
             }
 
             // 3. Hooks the save/submit method: local save and short-circuit for transit cards, host request otherwise
-            val uploadMethod = symbols.uploadEntranceInfoMethod
+            val uploadMethod = handles.uploadEntranceInfoMethod
             if (uploadMethod != null) {
                 module.hook(uploadMethod).intercept { chain ->
                     val viewModel = chain.thisObject
                     if (viewModel != null) {
-                        val currentAid = extractAidFromViewModel(viewModel, symbols)
+                        val currentAid = extractAidFromViewModel(viewModel, handles)
                         if (WalletDetailInjectHook.isTransitCard(currentAid)) {
-                            val currentImgUrl = extractSelectedImgFromViewModel(viewModel, symbols)
-                            val currentName = extractSelectedNameFromViewModel(viewModel, symbols)
+                            val currentImgUrl = extractSelectedImgFromViewModel(viewModel, handles)
+                            val currentName = extractSelectedNameFromViewModel(viewModel, handles)
                             val act = getCurrentThemeActivity()
                             val ctx = act ?: resolveContext()
 
@@ -219,10 +219,10 @@ object WalletSceneThemeHook {
                                 }
                                 WalletCardDataHook.invalidateCoverCache(currentAid)
                                 if (currentImgUrl.isNotEmpty()) {
-                                    WalletCardDataHook.applyCoverToCardDetail(ctx, currentAid, currentImgUrl, symbols)
+                                    WalletCardDataHook.applyCoverToCardDetail(ctx, currentAid, currentImgUrl, handles)
                                 }
                                 if (currentName.isNotEmpty()) {
-                                    WalletCardDataHook.applyNameToCardDetail(ctx, currentAid, currentName, symbols)
+                                    WalletCardDataHook.applyNameToCardDetail(ctx, currentAid, currentName, handles)
                                 }
                             }
 
@@ -259,12 +259,12 @@ object WalletSceneThemeHook {
      * Calls the host finish method first to keep its return-value semantics; an unresolved
      * method falls back to a result code plus finish.
      */
-    private fun finishActivity(activity: Activity, symbols: WalletSymbols, resultCode: Int) {
+    private fun finishActivity(activity: Activity, handles: WalletHandles, resultCode: Int) {
         val invoked = if (resultCode == 801) {
-            val f4 = symbols.cardThemeF4Method
+            val f4 = handles.cardThemeF4Method
             f4 != null && runCatching { f4.invoke(activity, true); true }.getOrDefault(false)
         } else {
-            val r3 = symbols.editCardNameR3Method
+            val r3 = handles.editCardNameR3Method
             val aid = extractAidFromEditCardNameActivity(activity)
             val name = if (aid.isEmpty()) "" else WalletConfig.getCustomName(activity, aid).orEmpty()
             r3 != null && runCatching { r3.invoke(activity, name); true }.getOrDefault(false)
@@ -275,14 +275,14 @@ object WalletSceneThemeHook {
         }
     }
 
-    private fun buildThemeItemList(chain: XposedInterface.Chain, symbols: WalletSymbols): Any? {
+    private fun buildThemeItemList(chain: XposedInterface.Chain, handles: WalletHandles): Any? {
         val originResult = chain.proceed()
         val inputList = chain.args.getOrNull(0) as? List<*> ?: return originResult
         val viewModel = chain.thisObject ?: return originResult
         if (inputList.isEmpty()) return originResult
 
         val resultList = originResult as? List<*> ?: return originResult
-        // Derives the item constructor from a real returned item instead of a fixed bean class name
+        // Derive item constructor from a returned item.
         val itemCtor = resultList.firstOrNull()?.javaClass?.declaredConstructors?.firstOrNull { c ->
             c.parameterTypes.size == 3 &&
                 (c.parameterTypes[0] == Long::class.javaPrimitiveType || c.parameterTypes[0] == Long::class.javaObjectType) &&
@@ -290,11 +290,11 @@ object WalletSceneThemeHook {
                 (c.parameterTypes[2] == Boolean::class.javaPrimitiveType || c.parameterTypes[2] == Boolean::class.javaObjectType)
         }?.also { it.isAccessible = true } ?: return originResult
 
-        val currentAid = extractAidFromViewModel(viewModel, symbols)
+        val currentAid = extractAidFromViewModel(viewModel, handles)
         val ctx = resolveContext()
         val stockUrl = (if (ctx != null && currentAid.isNotEmpty()) {
             WalletConfig.getStockCover(ctx, currentAid)
-        } else null) ?: queryStockCoverUrl(currentAid, symbols)
+        } else null) ?: queryStockCoverUrl(currentAid, handles)
         val currentCover = if (ctx != null && currentAid.isNotEmpty()) {
             WalletConfig.getCustomCover(ctx, currentAid)
         } else null
@@ -352,9 +352,9 @@ object WalletSceneThemeHook {
      */
     private val themeGetterMissingLogged = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private fun extractThemeInfoString(viewModel: Any, symbols: WalletSymbols, getterName: String): String {
+    private fun extractThemeInfoString(viewModel: Any, handles: WalletHandles, getterName: String): String {
         return runCatching {
-            val themeInfoField = symbols.entranceThemeInfoField ?: return ""
+            val themeInfoField = handles.entranceThemeInfoField ?: return ""
             val themeInfo = themeInfoField.get(viewModel) ?: return ""
             val getter = themeInfo.javaClass.methods.firstOrNull {
                 it.name == getterName && it.parameterTypes.isEmpty() &&
@@ -377,21 +377,21 @@ object WalletSceneThemeHook {
         }.getOrDefault("")
     }
 
-    private fun extractAidFromViewModel(viewModel: Any, symbols: WalletSymbols): String =
-        extractThemeInfoString(viewModel, symbols, "a")
+    private fun extractAidFromViewModel(viewModel: Any, handles: WalletHandles): String =
+        extractThemeInfoString(viewModel, handles, "a")
 
-    private fun extractSelectedImgFromViewModel(viewModel: Any, symbols: WalletSymbols): String =
-        extractThemeInfoString(viewModel, symbols, "d")
+    private fun extractSelectedImgFromViewModel(viewModel: Any, handles: WalletHandles): String =
+        extractThemeInfoString(viewModel, handles, "d")
 
-    private fun extractSelectedNameFromViewModel(viewModel: Any, symbols: WalletSymbols): String =
-        extractThemeInfoString(viewModel, symbols, "e")
+    private fun extractSelectedNameFromViewModel(viewModel: Any, handles: WalletHandles): String =
+        extractThemeInfoString(viewModel, handles, "e")
 
-    private fun queryStockCoverUrl(aid: String, symbols: WalletSymbols): String? {
+    private fun queryStockCoverUrl(aid: String, handles: WalletHandles): String? {
         if (aid.isEmpty()) return null
         return runCatching {
-            val queryMethod = symbols.queryNfcCardMethod ?: return null
+            val queryMethod = handles.queryNfcCardMethod ?: return null
             val detail = queryMethod.invoke(null, aid) ?: return null
-            symbols.getOfficalUrlMethod?.invoke(detail) as? String
+            handles.getOfficalUrlMethod?.invoke(detail) as? String
         }.getOrNull()
     }
 

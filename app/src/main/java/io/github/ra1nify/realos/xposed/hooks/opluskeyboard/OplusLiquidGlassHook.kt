@@ -18,6 +18,7 @@ import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
@@ -138,6 +139,28 @@ object OplusLiquidGlassHook {
     @Volatile
     private var cachedBypassAllLimits: Boolean = false
 
+    /** Cached `setMaterialParams` Method for the param class; avoids a reflective lookup per call. */
+    @Volatile
+    private var materialParamsMethod: Method? = null
+
+    @Volatile
+    private var materialParamsClass: Class<*>? = null
+
+    /** Last parsed mask color, keyed by its hex string plus night flag (the fallback differs by mode). */
+    @Volatile
+    private var cachedMaskHex: String? = null
+
+    @Volatile
+    private var cachedMaskNight: Boolean = false
+
+    @Volatile
+    private var cachedMaskColor: Int = 0
+
+    /** Pipeline subscription applying live snapshot diffs; registered at install, removed at cleanup. */
+    private var liveSnapshotListener: ((OplusLiveConfig.Snapshot?, OplusLiveConfig.Snapshot) -> Unit)? = null
+
+    private var liveAppContext: WeakReference<Context>? = null
+
     /**
      * Buffered key renderers (main keyboard body + theme preview) captured from the input view
      * tree, plus the resolved `setDrawRefresh(boolean)` setters that rebuild their key bitmap.
@@ -188,6 +211,9 @@ object OplusLiquidGlassHook {
     fun getActiveIms(): android.inputmethodservice.InputMethodService? = activeImsRef?.get()
 
     fun cleanup() {
+        liveSnapshotListener?.let { OplusLiveConfig.unsubscribe(it) }
+        liveSnapshotListener = null
+        liveAppContext = null
         val mapSnapshot = synchronized(activeOverlayMap) { HashMap(activeOverlayMap) }
         for ((_, overlayRef) in mapSnapshot) {
             val overlay = overlayRef.get()
@@ -246,6 +272,14 @@ object OplusLiquidGlassHook {
 
         cachedKeyAlphaFloat = OplusInputPrefs.getKeyAlpha(app).coerceIn(0f, 1f)
         cachedBypassAllLimits = OplusInputPrefs.isBypassAllLimits(app)
+        liveAppContext = WeakReference(app)
+        if (liveSnapshotListener == null) {
+            val listener: (OplusLiveConfig.Snapshot?, OplusLiveConfig.Snapshot) -> Unit =
+                { old, new -> applyLiveSnapshot(old, new) }
+            liveSnapshotListener = listener
+            OplusLiveConfig.subscribe(listener)
+            OplusLiveConfig.current()?.let { applyLiveSnapshot(null, it) }
+        }
 
         // ── 1. Bypass Day/Night Follow System restriction ──
         // Gated by the merged bypass-all-limits switch.
@@ -985,21 +1019,33 @@ object OplusLiquidGlassHook {
         } else {
             OplusInputPrefs.getLightMaskColor(context)
         }
-        val baseColor = runCatching { Color.parseColor(hexColor) }.getOrDefault(
-            if (isNight) Color.parseColor("#0D0D0D") else Color.parseColor("#E1E1E1")
-        )
+        val baseColor = if (hexColor == cachedMaskHex && isNight == cachedMaskNight) {
+            cachedMaskColor
+        } else {
+            runCatching { Color.parseColor(hexColor) }.getOrDefault(
+                if (isNight) Color.parseColor("#0D0D0D") else Color.parseColor("#E1E1E1")
+            ).also {
+                cachedMaskColor = it
+                cachedMaskHex = hexColor
+                cachedMaskNight = isNight
+            }
+        }
 
         val r = Color.red(baseColor) / 255.0f
         val g = Color.green(baseColor) / 255.0f
         val b = Color.blue(baseColor) / 255.0f
 
         runCatching {
-            val setMatParamsMethod = paramObj.javaClass.getMethod(
-                "setMaterialParams",
-                Int::class.javaPrimitiveType,
-                FloatArray::class.java,
-                FloatArray::class.java
-            )
+            val setMatParamsMethod = materialParamsMethod?.takeIf { materialParamsClass == paramObj.javaClass }
+                ?: paramObj.javaClass.getMethod(
+                    "setMaterialParams",
+                    Int::class.javaPrimitiveType,
+                    FloatArray::class.java,
+                    FloatArray::class.java
+                ).also {
+                    materialParamsMethod = it
+                    materialParamsClass = paramObj.javaClass
+                }
             setMatParamsMethod.invoke(
                 paramObj,
                 1,
@@ -1157,6 +1203,13 @@ object OplusLiquidGlassHook {
 
         // 1. Update blur radius directly on all active ViewRootManager instances
         applyRadiusToAllActiveVrms(resolveEffectiveBlurRadius(context, explicitRadius))
+
+        // 1b. Update top corner radius on captured docked VRMs/panel edge (hot-reload path:
+        // the live subscription applies before recovery captures the instances).
+        if (OplusInputPrefs.isLiquidGlassEnabled(context)) {
+            applyCornerRadiusToAllActiveVrms(OplusInputPrefs.getCornerRadius(context), context)
+            applyCornerRadiusToAllActiveEdgeDrawables(OplusInputPrefs.getCornerRadius(context), context)
+        }
 
         // 2. Update blur params directly on all active ViewRootManager instances
         blurParamCreateMethodRef?.let { createMethod ->
@@ -1540,6 +1593,36 @@ object OplusLiquidGlassHook {
             }
         }
         requestLiveInvalidate()
+    }
+
+    /** Applies one live-snapshot diff through the existing per-parameter live updaters. */
+    private fun applyLiveSnapshot(old: OplusLiveConfig.Snapshot?, new: OplusLiveConfig.Snapshot) {
+        val context = liveAppContext?.get() ?: lastKnownContext?.get()
+        if (old?.blurRadius != new.blurRadius) {
+            updateLiveBlurRadius(new.blurRadius, context, refreshDelegates = false)
+        }
+        if (old?.cornerRadiusDp != new.cornerRadiusDp) {
+            updateLiveCornerRadius(new.cornerRadiusDp, context, refreshDelegates = false)
+        }
+        val maskChanged = old == null ||
+            old.lightMaskAlpha != new.lightMaskAlpha ||
+            old.darkMaskAlpha != new.darkMaskAlpha ||
+            old.lightMaskColor != new.lightMaskColor ||
+            old.darkMaskColor != new.darkMaskColor
+        if (maskChanged) {
+            if (context != null) {
+                updateLiveMaskAlpha(context, new.lightMaskAlpha, new.darkMaskAlpha)
+            }
+        }
+        if (old?.keyAlpha != new.keyAlpha) {
+            updateLiveKeyAlpha(new.keyAlpha)
+        }
+        if (old?.bypassAllLimits != new.bypassAllLimits) {
+            updateBypassAllLimits(new.bypassAllLimits)
+            if (context != null) {
+                runCatching { OplusInputWhitelistBypass.refresh(context) }
+            }
+        }
     }
 
     /**

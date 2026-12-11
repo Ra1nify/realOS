@@ -299,7 +299,7 @@ fun LauncherDockPage(
         }
 
         if (blurEnabled) {
-            // The style is global while the colours are per mode, so it is its own group.
+            // Global style group (colours are per mode).
             BasicComponentGroup(
                 title = stringResource(R.string.launcher_docker_bg_style_title),
                 footer = stringResource(R.string.launcher_docker_bg_style_footer)
@@ -339,8 +339,7 @@ fun LauncherDockPage(
                 title = stringResource(R.string.launcher_docker_bg_mask_title),
                 footer = stringResource(R.string.launcher_docker_bg_mask_footer)
             ) {
-                // A plain COUI Item, not a JumpPreference: reset is an action, not a page jump,
-                // so it must not carry the trailing chevron.
+                // Plain COUI Item (action, no chevron).
                 Item(
                     title = {
                         Text(
@@ -520,8 +519,7 @@ private fun MaskSwatchRow(
                 showAlphaSlider = true,
             )
 
-            // Luminance layer: only the folded level is read, so expose a level slider instead of
-            // a colour wheel that would be silently collapsed.
+            // Luminance: level slider; only the folded level is read.
             LayerCapability.LUMINOSITY,
             LayerCapability.OVERLAY -> LayerSliderDialog(
                 title = editEntry.label,
@@ -536,8 +534,7 @@ private fun MaskSwatchRow(
                 level = editEntry.slot.luminance,
                 strength = editEntry.slot.strength,
                 onConfirm = { level, strength ->
-                    // Overlay has no strength knob, so pin it to full rather than writing back a
-                    // draft the user never saw; the layer would otherwise be scaled twice.
+                    // Overlay has no strength knob; pin to full.
                     val applied = if (editEntry.capability == LayerCapability.OVERLAY) 1f else strength
                     val grey = Color(level, level, level)
                     onPick(

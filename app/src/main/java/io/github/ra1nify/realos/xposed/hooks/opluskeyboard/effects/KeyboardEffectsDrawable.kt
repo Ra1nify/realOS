@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 
 /**
  * Overlay Drawable attached to the window rootView via Android's native View.getOverlay().
@@ -100,11 +101,14 @@ class KeyboardEffectsDrawable(
     private var cachedOffsetX = 0f
     private var cachedOffsetY = 0f
 
-    fun onTouch(keyboardView: View, event: MotionEvent, isCharacterInputMode: Boolean) {
+    /** Top corner radius (px) baked into [imeClipPath]; part of the geometry cache key below. */
+    private var lastTopRadiusPx = -1f
+
+    fun onTouch(keyboardView: View, event: MotionEvent, isCharacterInputMode: Boolean): OplusPerKeyTarget? {
         ensureBounds()
         updateImeBounds(keyboardView)
 
-        controller.onTouch(keyboardView, cachedOffsetX, cachedOffsetY, event, isCharacterInputMode)
+        val target = controller.onTouch(keyboardView, cachedOffsetX, cachedOffsetY, event, isCharacterInputMode)
         if (controller.hasActiveEffects()) {
             if (!isAnimating) {
                 isAnimating = true
@@ -112,6 +116,7 @@ class KeyboardEffectsDrawable(
             }
         }
         invalidateSelf()
+        return target
     }
 
     /**
@@ -165,10 +170,18 @@ class KeyboardEffectsDrawable(
         cachedOffsetX = (kbLocX - hostLocX).toFloat()
         cachedOffsetY = (kbLocY - hostLocY).toFloat()
 
+        val density = keyboardView.resources.displayMetrics.density
+        // The clip path corners bake in the user corner radius; a settings change must
+        // rebuild it even when the geometry itself is unchanged.
+        val cornerDp = OplusLiveConfig.current()?.cornerRadiusDp
+            ?: OplusInputPrefs.getCornerRadius(hostView.context)
+        val topRadiusPx = cornerDp * density
+
         if (kbW == lastKbW && kbH == lastKbH &&
             hostW == lastHostW && hostH == lastHostH &&
             kbLocX == lastKbLocX && kbLocY == lastKbLocY &&
             hostLocX == lastHostLocX && hostLocY == lastHostLocY &&
+            topRadiusPx == lastTopRadiusPx &&
             !imeBounds.isEmpty
         ) {
             return
@@ -182,13 +195,12 @@ class KeyboardEffectsDrawable(
         lastKbLocY = kbLocY
         lastHostLocX = hostLocX
         lastHostLocY = hostLocY
+        lastTopRadiusPx = topRadiusPx
 
         val kbLeft = cachedOffsetX
         val kbTop = cachedOffsetY
         val kbRight = kbLeft + kbW.toFloat()
         val kbBottom = kbTop + kbH.toFloat()
-
-        val density = keyboardView.resources.displayMetrics.density
 
         // 1. Traverse parent hierarchy upwards to detect the candidate toolbar view's top edge.
         //    Sets only the vertical clip range; the top corner radius comes from step 4.
@@ -245,7 +257,7 @@ class KeyboardEffectsDrawable(
         //    Top radius comes from the keyboard panel corner radius (realOS custom corner dp -> px).
         //    The previous heuristic read the radius from any GradientDrawable background and picked up
         //    a 20dp chip radius (host h.a() uses widthPixels/360), leaving a clipped corner notch.
-        val topRadius = OplusInputPrefs.getCornerRadius(hostView.context) * density
+        val topRadius = topRadiusPx
         val bottomRadius = if (isDockedBottom) 0f else topRadius
 
         // Same smooth corner as the host: Path.addRoundRect (circular arc) cuts a lens shape out of each corner.

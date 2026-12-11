@@ -31,6 +31,8 @@ data class SystemUiHandles(
     val managerViewFields: List<Field> = emptyList(),
     val managerOnDownEventMethod: Method? = null,
     val managerOnUpEventMethod: Method? = null,
+    val detectorShouldRespondMethod: Method? = null,
+    val detectorOnMotionEventMethod: Method? = null,
 
     val onUpdateGestureViewMethod: Method? = null,
     val containerStateMethod: Method? = null,
@@ -173,6 +175,12 @@ data class SystemUiHandles(
                 it.restore(classLoader)
             }
             val managerOnUpEventMethod = symbols.managerOnUpEventMethod?.restore(classLoader)
+            val detectorShouldRespondMethod = track(KEY_DETECTOR_SHOULD_RESPOND, symbols.detectorShouldRespondMethod) {
+                it.restore(classLoader)
+            }
+            val detectorOnMotionEventMethod = track(KEY_DETECTOR_ON_MOTION, symbols.detectorOnMotionEventMethod) {
+                it.restore(classLoader)
+            }
 
             val onUpdateGestureViewMethod = track(KEY_ON_UPDATE_GESTURE_VIEW, symbols.onUpdateGestureViewMethod) {
                 it.restore(classLoader)
@@ -267,6 +275,8 @@ data class SystemUiHandles(
                 managerViewFields = managerViewFields,
                 managerOnDownEventMethod = managerOnDownEventMethod,
                 managerOnUpEventMethod = managerOnUpEventMethod,
+                detectorShouldRespondMethod = detectorShouldRespondMethod,
+                detectorOnMotionEventMethod = detectorOnMotionEventMethod,
                 onUpdateGestureViewMethod = onUpdateGestureViewMethod,
                 containerStateMethod = containerStateMethod,
                 containerPointMethod = containerPointMethod,

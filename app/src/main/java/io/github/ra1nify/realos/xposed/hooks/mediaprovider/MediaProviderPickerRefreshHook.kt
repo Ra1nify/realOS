@@ -183,12 +183,19 @@ object MediaProviderPickerRefreshHook {
     private fun isMediaRowUri(uri: Uri?): Boolean {
         if (uri == null) return false
         if (uri.scheme != "content" || uri.authority != "media") return false
-        val segments = uri.pathSegments
-        if (segments.size != 4) return false
-        if (!segments[0].startsWith("external")) return false
-        val kind = segments[1]
-        if (kind != "images" && kind != "video") return false
-        if (segments[2] != "media") return false
-        return segments[3].toLongOrNull() != null
+        // Path-shape check on the raw path string: getPathSegments() allocates
+        // a decoded list per call, and this runs per media change notification.
+        val path = uri.path ?: return false
+        if (!path.startsWith("/external")) return false
+        val kindStart = path.indexOf('/', 1).let { if (it < 0) return false else it + 1 }
+        val afterKind = when {
+            path.regionMatches(kindStart, "images/", 0, 7) -> kindStart + 7
+            path.regionMatches(kindStart, "video/", 0, 6) -> kindStart + 6
+            else -> return false
+        }
+        if (!path.regionMatches(afterKind, "media/", 0, 6)) return false
+        val idStart = afterKind + 6
+        if (idStart >= path.length) return false
+        return path.substring(idStart).toLongOrNull() != null
     }
 }

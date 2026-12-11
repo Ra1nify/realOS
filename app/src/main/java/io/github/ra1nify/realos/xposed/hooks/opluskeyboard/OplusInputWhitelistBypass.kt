@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedInterface
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusModuleRef
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -50,7 +51,8 @@ object OplusInputWhitelistBypass {
                     if (method != null && module != null) {
                         try {
                             hookHandle = module.hook(method).intercept { chain ->
-                                val enabled = runCatching { OplusInputPrefs.isBypassAllLimits(app) }.getOrDefault(false)
+                                val enabled = OplusLiveConfig.current()?.bypassAllLimits
+                                    ?: runCatching { OplusInputPrefs.isBypassAllLimits(app) }.getOrDefault(false)
                                 if (enabled) {
                                     true
                                 } else {

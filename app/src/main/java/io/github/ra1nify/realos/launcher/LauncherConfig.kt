@@ -3,12 +3,14 @@ package io.github.ra1nify.realos.launcher
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.SystemClock
 import io.github.ra1nify.realos.BuildConfig
 import android.provider.Settings
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.launcher.LauncherConfig
 import io.github.ra1nify.realos.service.XposedServiceManager
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Configuration for the ColorOS launcher (com.android.launcher).
@@ -158,18 +160,55 @@ object LauncherConfig {
     private var remotePrefs: SharedPreferences? = null
 
     @Volatile
+    private var remoteFetchedAtMs: Long = 0L
+
+    @Volatile
+    private var remoteModule: XposedModule? = null
+
+    private val remoteRefreshInFlight = AtomicBoolean(false)
+
+    /** Remote snapshot freshness bound; an expired snapshot refreshes in the background. */
+    private const val REMOTE_TTL_MS = 5_000L
+
+    @Volatile
     private var hostPrefs: SharedPreferences? = null
 
     fun prime(module: XposedModule) {
+        primeInternal(module, quiet = false)
+    }
+
+    private fun primeInternal(module: XposedModule, quiet: Boolean) {
+        remoteModule = module
         val p = runCatching { module.getRemotePreferences(MODULE_PREFS_NAME) }.getOrElse {
-            module.log(Log.WARN, TAG, "getRemotePreferences($MODULE_PREFS_NAME) threw", it)
+            if (!quiet) module.log(Log.WARN, TAG, "getRemotePreferences($MODULE_PREFS_NAME) threw", it)
             null
         }
         remotePrefs = p
-        module.log(
-            Log.INFO, TAG,
-            "remote preferences ${if (p == null) "UNAVAILABLE (using defaults)" else "OK"}"
-        )
+        if (p != null) {
+            remoteFetchedAtMs = SystemClock.elapsedRealtime()
+            if (!quiet) module.log(Log.INFO, TAG, "remote preferences OK")
+        } else if (!quiet) {
+            module.log(Log.WARN, TAG, "remote preferences UNAVAILABLE (using defaults)")
+        }
+    }
+
+    /** Returns the cached handle value immediately; an expired snapshot refreshes in the background. */
+    private fun ensureRemoteFresh() {
+        if (remotePrefs == null) return
+        if (SystemClock.elapsedRealtime() - remoteFetchedAtMs < REMOTE_TTL_MS) return
+        val module = remoteModule ?: return
+        if (remoteRefreshInFlight.compareAndSet(false, true)) {
+            Thread {
+                try {
+                    primeInternal(module, quiet = true)
+                } finally {
+                    remoteRefreshInFlight.set(false)
+                }
+            }.apply {
+                name = "realos-launcher-config-refresh"
+                isDaemon = true
+            }.start()
+        }
     }
 
     /** Defensive: a package-ready callback normally primes the handle; onAppStart re-checks it. */
@@ -253,6 +292,9 @@ object LauncherConfig {
 
     fun isDockerBgBlurEnabledForUi(context: Context): Boolean =
         readModuleBoolean(context, KEY_DOCKER_BG_BLUR_ENABLED, DEFAULT_DOCKER_BG_BLUR_ENABLED)
+
+    /** Host-side docker background revision; bumped on every docker write. */
+    fun dockerBgRevision(): Long = readRemoteLong(KEY_DOCKER_BG_REV, 0L)
 
     fun isDockerBgRadius(): Float =
         readRemoteFloat(KEY_DOCKER_BG_RADIUS, DEFAULT_DOCKER_BG_RADIUS)
@@ -549,7 +591,7 @@ object LauncherConfig {
         if (prefs.contains(KEY_OFFICIAL_MEMORY)) {
             return runCatching { prefs.getBoolean(KEY_OFFICIAL_MEMORY, false) }.getOrDefault(false)
         }
-        // The enhanced switch only opens while this one is on, so it is evidence of an earlier on.
+        // Seed from the secure switch or the current real-memory state.
         val seeded = readSecureMemorySwitch(app) || isRealMemoryEnabled(app)
         runCatching { prefs.edit().putBoolean(KEY_OFFICIAL_MEMORY, seeded).apply() }
         Log.i(TAG, "official memory switch seeded=$seeded")
@@ -583,21 +625,31 @@ object LauncherConfig {
 
     /** Remote read used at launcher start; an unavailable handle falls back to the default. */
     private fun readRemoteBoolean(key: String, defaultVal: Boolean): Boolean {
+        ensureRemoteFresh()
         val p = remotePrefs ?: return defaultVal
         return runCatching { p.getBoolean(key, defaultVal) }.getOrDefault(defaultVal)
     }
 
     private fun readRemoteFloat(key: String, defaultVal: Float): Float {
+        ensureRemoteFresh()
         val p = remotePrefs ?: return defaultVal
         return runCatching { p.getFloat(key, defaultVal) }.getOrDefault(defaultVal)
     }
 
     private fun readRemoteInt(key: String, defaultVal: Int): Int {
+        ensureRemoteFresh()
         val p = remotePrefs ?: return defaultVal
         return runCatching { p.getInt(key, defaultVal) }.getOrDefault(defaultVal)
     }
 
+    private fun readRemoteLong(key: String, defaultVal: Long): Long {
+        ensureRemoteFresh()
+        val p = remotePrefs ?: return defaultVal
+        return runCatching { p.getLong(key, defaultVal) }.getOrDefault(defaultVal)
+    }
+
     private fun readRemoteString(key: String, defaultVal: String): String {
+        ensureRemoteFresh()
         val p = remotePrefs ?: return defaultVal
         return runCatching { p.getString(key, defaultVal) ?: defaultVal }.getOrDefault(defaultVal)
     }

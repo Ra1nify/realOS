@@ -159,8 +159,7 @@ object SettingsConfig {
 
     fun setGestureAppearance(ctx: Context, appearance: GestureAppearance): Boolean {
         putStringCoalesced(ctx, GestureAppearance.KEY_APPEARANCE, GestureAppearanceCodec.toJson(appearance))
-        // The broadcast is queued too, so a drag costs one write and one broadcast per drain
-        // instead of one of each per frame.
+        // Broadcast queued with the write; one drain emits one write and one broadcast.
         val appCtx = ctx.applicationContext ?: ctx
         CoalescedSettingsWriter.submitNotify("notify:gesture_appearance") {
             notifyGestureAppearanceChanged(appCtx)

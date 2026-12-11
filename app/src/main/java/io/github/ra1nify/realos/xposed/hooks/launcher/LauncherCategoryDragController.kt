@@ -105,6 +105,8 @@ internal object LauncherCategoryDragController {
         val onReorder: (List<String>, Map<String, LauncherCategory2DLayoutEngine.GridPos>) -> Unit,
         val onRemove: (String, Int) -> Unit,
     ) {
+        val decorLocScratch = IntArray(2)
+        val recyclerLocScratch = IntArray(2)
         var lastRawX = startRawX
         var lastRawY = startRawY
         var lastSwapAt = 0L
@@ -392,7 +394,7 @@ internal object LauncherCategoryDragController {
         current.lastRawX = rawX
         current.lastRawY = rawY
 
-        val decorLoc = IntArray(2)
+        val decorLoc = current.decorLocScratch
         current.decorView.getLocationOnScreen(decorLoc)
         current.dragView.x = rawX - current.touchOffsetX - decorLoc[0]
         current.dragView.y = rawY - current.touchOffsetY - decorLoc[1]
@@ -411,7 +413,7 @@ internal object LauncherCategoryDragController {
             return
         }
 
-        val recyclerLoc = IntArray(2)
+        val recyclerLoc = current.recyclerLocScratch
         current.recyclerView.getLocationOnScreen(recyclerLoc)
         val localX = rawX - recyclerLoc[0]
         val localY = rawY - recyclerLoc[1]
@@ -923,8 +925,8 @@ internal object LauncherCategoryDragController {
             current.dropPreviewView.visibility = View.GONE
             return
         }
-        val decorLoc = IntArray(2)
-        val recyclerLoc = IntArray(2)
+        val decorLoc = current.decorLocScratch
+        val recyclerLoc = current.recyclerLocScratch
         current.decorView.getLocationOnScreen(decorLoc)
         current.recyclerView.getLocationOnScreen(recyclerLoc)
         val x = (recyclerLoc[0] - decorLoc[0] + placedRect.left).toFloat()

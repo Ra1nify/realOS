@@ -51,6 +51,9 @@ class OplusPerKeyBoundsProvider private constructor(
     @Volatile
     private var lockedOrder: IntArray? = null
 
+    /** Cached redraw arity; `Method.parameterTypes` clones the array on every access. */
+    private val redrawParamCount: Int = redrawMethod?.parameterTypes?.size ?: -1
+
     private val redrawFailureLogged = AtomicBoolean(false)
     private val boundsFailureLogged = AtomicBoolean(false)
 
@@ -61,39 +64,11 @@ class OplusPerKeyBoundsProvider private constructor(
     override fun matchesBounds(entity: Any, bounds: RectF): Boolean {
         return try {
             val order = lockedOrder ?: return false
-            val value0 = rectFields[0].getInt(entity)
-            val value1 = rectFields[1].getInt(entity)
-            val value2 = rectFields[2].getInt(entity)
-            val value3 = rectFields[3].getInt(entity)
-            val left = when (order[0]) {
-                0 -> value0
-                1 -> value1
-                2 -> value2
-                else -> value3
-            }
-            val right = when (order[1]) {
-                0 -> value0
-                1 -> value1
-                2 -> value2
-                else -> value3
-            }
-            val top = when (order[2]) {
-                0 -> value0
-                1 -> value1
-                2 -> value2
-                else -> value3
-            }
-            val bottom = when (order[3]) {
-                0 -> value0
-                1 -> value1
-                2 -> value2
-                else -> value3
-            }
-            right > left && bottom > top &&
-                left.toFloat() == bounds.left &&
-                right.toFloat() == bounds.right &&
-                top.toFloat() == bounds.top &&
-                bottom.toFloat() == bounds.bottom
+            // Field-order short-circuit: first mismatch returns false.
+            if (rectFields[order[0]].getInt(entity).toFloat() != bounds.left) return false
+            if (rectFields[order[1]].getInt(entity).toFloat() != bounds.right) return false
+            if (rectFields[order[2]].getInt(entity).toFloat() != bounds.top) return false
+            rectFields[order[3]].getInt(entity).toFloat() == bounds.bottom
         } catch (t: Throwable) {
             if (boundsFailureLogged.compareAndSet(false, true)) {
                 Log.w(TAG, "Per-key entity geometry matching failed; identity matching remains active.", t)
@@ -140,21 +115,32 @@ class OplusPerKeyBoundsProvider private constructor(
     /**
      * The live key entity at this position; used to detect entities the host rebuilt.
      *
-     * Reuses the [targetFor] hit path (model getter -> hit test -> entity) with no extra
-     * reflection handles and no scanning. Returns null when the hit path fails; callers
+     * Hit test only (model getter -> hit test -> entity): no rect fields are read, since
+     * callers compare identity only. Returns null when the hit path fails; callers
      * treat that as "unknown" and keep the motion.
      */
-    override fun entityAt(keyboardView: View, localX: Float, localY: Float): Any? =
-        runCatching { targetFor(keyboardView, localX, localY)?.entity }.getOrNull()
+    override fun entityAt(keyboardView: View, localX: Float, localY: Float): Any? {
+        // Identity-only fast path for the per-frame stale check: hit test without
+        // reading rect fields or allocating a target/rect.
+        return try {
+            val model = modelGetter.invoke(keyboardView) ?: return null
+            hitTestMethod.invoke(model, localX.toInt(), localY.toInt())
+        } catch (t: Throwable) {
+            if (boundsFailureLogged.compareAndSet(false, true)) {
+                Log.w(TAG, "Per-key entity lookup failed; keeping the motion.", t)
+            }
+            null
+        }
+    }
 
     override fun requestRedraw(keyboardView: View): Boolean = requestRedraw(keyboardView, null)
 
     override fun requestRedraw(keyboardView: View, entity: Any?): Boolean {
         val method = redrawMethod ?: return false
         return runCatching {
-            if (method.parameterTypes.size == 1 && entity != null) {
+            if (redrawParamCount == 1 && entity != null) {
                 method.invoke(keyboardView, entity)
-            } else if (method.parameterTypes.isEmpty()) {
+            } else if (redrawParamCount == 0) {
                 method.invoke(keyboardView)
             } else {
                 keyboardView.invalidate()

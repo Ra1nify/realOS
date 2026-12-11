@@ -6,6 +6,8 @@ import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.effects.OplusInputEff
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
 import io.github.ra1nify.realos.opluskeyboard.OplusInputConfig
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
+import io.github.ra1nify.realos.opluskeyboard.OplusModuleRef
 import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
@@ -32,11 +34,10 @@ object OplusInputHook {
                 Log.i(TAG, "Received ACTION_KEYBOARD_CONFIG_CHANGED, live reloading keyboard state...")
                 runCatching {
                     val targetApp = (context?.applicationContext as? Application) ?: app
+                    OplusModuleRef.get()?.let { OplusInputConfig.refresh(it, targetApp.packageName) }
+                    OplusLiveConfig.refreshLocal(targetApp)
                     OplusLiquidGlassHook.recoverActiveViewsAndDelegates(targetApp)
                     OplusLiquidGlassHook.triggerLiveRefresh(targetApp)
-                    // Key backgrounds are cached in a bitmap; the broadcast path must refresh
-                    // them too, otherwise a config change only shows after an IME restart.
-                    OplusLiquidGlassHook.updateLiveKeyAlpha(OplusInputPrefs.getKeyAlpha(targetApp))
                 }.onFailure {
                     Log.e(TAG, "Error handling keyboard config changed broadcast", it)
                 }
@@ -82,6 +83,7 @@ object OplusInputHook {
         val packageName = app.packageName
         // Reads every install-time switch in one IPC call.
         val switches = OplusInputConfig.snapshot(module, packageName)
+        OplusLiveConfig.ensureInitialized(app)
         val liquidGlassEnabled = switches.liquidGlass
         val keyboardEffectsEnabled = switches.keyboardEffects
         val enhancementsEnabled = switches.enhancements

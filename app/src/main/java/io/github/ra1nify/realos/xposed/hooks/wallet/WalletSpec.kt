@@ -28,7 +28,20 @@ object WalletSpec : SpecLoader {
     @Volatile
     private var symbols: WalletSymbols? = null
 
-    override fun onPackageReady(module: XposedModule, packageName: String, classLoader: ClassLoader) {
+    @Volatile
+    private var handles: WalletHandles? = null
+
+    private fun currentApplication(): android.content.Context? = runCatching {
+        val activityThread = Class.forName("android.app.ActivityThread")
+        activityThread.getMethod("currentApplication").invoke(null) as? android.content.Context
+    }.getOrNull()
+
+    override fun onPackageReady(
+        module: XposedModule,
+        packageName: String,
+        classLoader: ClassLoader,
+        sourceDir: String?
+    ) {
         module.log(Log.INFO, TAG, "onPackageReady enter: packageName=$packageName")
         if (packageName !in SpecPackages.WALLET_VARIANTS) return
 
@@ -38,32 +51,38 @@ object WalletSpec : SpecLoader {
         }
 
         try {
-            // 1. Structured symbol resolution
-            val resolvedSymbols = WalletSymbolResolver.resolve(module, classLoader)
+            // 1. Structured symbol resolution (cached descriptors; restore is memoized)
+            val resolvedSymbols = WalletSymbolResolver.resolve(
+                module,
+                currentApplication(),
+                classLoader,
+                sourceDir
+            )
             symbols = resolvedSymbols
 
             // 2. Status output (fail closed: FOUND / MISSING and reason per hook point)
             logHookPointStatus(module, resolvedSymbols)
 
-            // 3. Installs the independent per-feature hooks
-            // Registers the route entry first; business paths such as openSceneTheme consume resolved symbols only.
-            WalletSymbolResolverEntry.register(resolvedSymbols.routerBuilderClass?.enclosingClass)
+            // 3. Restore live handles and install the independent per-feature hooks
+            val restoredHandles = WalletHandles.restore(resolvedSymbols, classLoader)
+            handles = restoredHandles
+            WalletSymbolResolverEntry.register(restoredHandles.routerBuilderClass?.enclosingClass)
 
             if (resolvedSymbols.isFaceViewResolved) {
-                WalletCardFaceHook.install(module, resolvedSymbols)
+                WalletCardFaceHook.install(module, restoredHandles)
             } else {
                 module.log(Log.WARN, TAG, "HookPoint[CardFace] state=MISSING reason=FinUINfcCardFaceView symbols")
             }
 
             if (resolvedSymbols.isThemeViewModelResolved) {
-                WalletSceneThemeHook.install(module, resolvedSymbols)
+                WalletSceneThemeHook.install(module, restoredHandles)
             } else {
                 module.log(Log.WARN, TAG, "HookPoint[SceneTheme] state=MISSING reason=EntranceSceneViewModel/CardTheme symbols")
             }
 
             // External scene coverage: depends on the NfcCardDetail data layer
             if (resolvedSymbols.isCardDataResolved) {
-                WalletCardDataHook.install(module, resolvedSymbols)
+                WalletCardDataHook.install(module, restoredHandles)
             } else {
                 module.log(
                     Log.WARN,
@@ -82,7 +101,7 @@ object WalletSpec : SpecLoader {
                 )
             }
 
-            WalletDetailInjectHook.install(module, resolvedSymbols)
+            WalletDetailInjectHook.install(module, restoredHandles)
 
             module.log(Log.INFO, TAG, "onPackageReady finished for $packageName")
         } catch (t: Throwable) {
@@ -106,9 +125,10 @@ object WalletSpec : SpecLoader {
         )
         if (!isMainProcess) return
 
-        val current = symbols ?: return
-        if (!current.isNfcCardResolved) return
-        WalletCardDataHook.installNfcCardLayer(module, current)
+        val currentSymbols = symbols ?: return
+        val currentHandles = handles ?: return
+        if (!currentSymbols.isNfcCardResolved) return
+        WalletCardDataHook.installNfcCardLayer(module, currentHandles)
     }
 
     private fun logHookPointStatus(module: XposedModule, s: WalletSymbols) {
@@ -137,6 +157,7 @@ object WalletSpec : SpecLoader {
 
     override fun onHotReloadCleanup() {
         symbols = null
+        handles = null
         WalletCardFaceHook.reset()
         WalletSceneThemeHook.reset()
         WalletDetailInjectHook.reset()
@@ -152,7 +173,11 @@ object WalletSpec : SpecLoader {
         onAppStart(module, app)
     }
 
+    override fun onPackageReady(module: XposedModule, packageName: String, classLoader: ClassLoader) {
+        onPackageReady(module, packageName, classLoader, null)
+    }
+
     override fun onPackageReady(module: XposedModule, classLoader: ClassLoader) {
-        onPackageReady(module, SpecPackages.WALLET, classLoader)
+        onPackageReady(module, SpecPackages.WALLET, classLoader, null)
     }
 }

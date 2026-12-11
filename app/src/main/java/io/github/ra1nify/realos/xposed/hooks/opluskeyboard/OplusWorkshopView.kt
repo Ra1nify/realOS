@@ -94,11 +94,8 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 summary = OplusWorkshopUiText.getSwitchBypassAllLimitsSummary(context),
                 initialChecked = OplusInputPrefs.isBypassAllLimits(context),
                 onCheckedChange = { enabled ->
+                    // The setter publishes to the live pipeline, which refreshes both bypasses.
                     OplusInputPrefs.setBypassAllLimits(context, enabled)
-                    // (a) Whitelist bypass: rewrites the host static whitelist field at runtime, no restart.
-                    OplusInputWhitelistBypass.refresh(context)
-                    // (b) Dark bypass reads the volatile cache on each check; no live refresh needed.
-                    OplusLiquidGlassHook.updateBypassAllLimits(enabled)
                 }
             )
         )
@@ -118,7 +115,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 formatValue = { "${it}px" },
                 onProgressChange = { value ->
                     OplusInputPrefs.setBlurRadius(context, value)
-                    OplusLiquidGlassHook.updateLiveBlurRadius(value, context)
                 }
             )
         )
@@ -140,7 +136,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 onProgressChange = { value ->
                     val alpha = value / 100f
                     OplusInputPrefs.setKeyAlpha(context, alpha)
-                    OplusLiquidGlassHook.updateLiveKeyAlpha(alpha)
                 }
             )
         )
@@ -149,7 +144,7 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
         // 4. Keyboard corner radius (bottom bar top corners, 0 ~ 40dp)
         //    Applies to docked (bottom bar) mode only; rewritten when the host passes top
         //    corners > 0, while handwriting mode (host passes 0) stays square.
-        //    No light/dark split needed, so it lives in Card 1.
+        //    Card 1 only (no light/dark split).
         val cornerRadius = OplusInputPrefs.getCornerRadius(context)
         card1.addView(
             CouiComponentFactory.createContinuousSeekBarRow(
@@ -163,7 +158,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 formatValue = { "$it dp" },
                 onProgressChange = { value ->
                     OplusInputPrefs.setCornerRadius(context, value)
-                    OplusLiquidGlassHook.updateLiveCornerRadius(value, context)
                 }
             )
         )
@@ -190,7 +184,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 ) { newHex ->
                     OplusInputPrefs.setLightMaskColor(context, newHex)
                     lightColorRow.setColor(newHex)
-                    OplusLiquidGlassHook.updateLiveMaskAlpha(context)
                 }
             }
         )
@@ -213,7 +206,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 onProgressChange = { value ->
                     val alpha = value / 100f
                     OplusInputPrefs.setLightMaskAlpha(context, alpha)
-                    OplusLiquidGlassHook.updateLiveMaskAlpha(context, explicitLightAlpha = alpha)
                 }
             )
         )
@@ -306,7 +298,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 ) { newHex ->
                     OplusInputPrefs.setDarkMaskColor(context, newHex)
                     darkColorRow.setColor(newHex)
-                    OplusLiquidGlassHook.updateLiveMaskAlpha(context)
                 }
             }
         )
@@ -329,7 +320,6 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
                 onProgressChange = { value ->
                     val alpha = value / 100f
                     OplusInputPrefs.setDarkMaskAlpha(context, alpha)
-                    OplusLiquidGlassHook.updateLiveMaskAlpha(context, explicitDarkAlpha = alpha)
                 }
             )
         )

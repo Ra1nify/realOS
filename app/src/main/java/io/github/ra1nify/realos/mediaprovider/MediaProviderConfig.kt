@@ -1,7 +1,9 @@
 package io.github.ra1nify.realos.mediaprovider
 
 import android.content.Context
+import android.os.SystemClock
 import io.github.libxposed.api.XposedModule
+import java.util.concurrent.atomic.AtomicBoolean
 import io.github.ra1nify.realos.service.XposedServiceManager
 import io.github.ra1nify.realos.util.RealOSLog as Log
 
@@ -24,11 +26,57 @@ object MediaProviderConfig {
 
     const val DEFAULT_PICKER_REFRESH_ENABLED = true
 
-    /** Host process read; returns the latest value on every call. */
-    fun isPickerRefreshEnabled(module: XposedModule): Boolean = runCatching {
-        module.getRemotePreferences(PREFS_NAME)
-            .getBoolean(KEY_PICKER_REFRESH_ENABLED, DEFAULT_PICKER_REFRESH_ENABLED)
-    }.getOrDefault(DEFAULT_PICKER_REFRESH_ENABLED)
+    private const val CACHE_TTL_MS = 5_000L
+
+    @Volatile
+    private var cachedEnabled: Boolean? = null
+
+    @Volatile
+    private var cachedAtMs: Long = 0L
+
+    @Volatile
+    private var hostModule: XposedModule? = null
+
+    private val refreshInFlight = AtomicBoolean(false)
+
+    /**
+     * Host process read. The notify hooks call this per media change, and the
+     * remote handle is a cross-process snapshot fetch, so reads serve the
+     * cached value and an expired entry refreshes in the background
+     * (stale-while-revalidate); the first read fetches synchronously.
+     */
+    fun isPickerRefreshEnabled(module: XposedModule): Boolean {
+        hostModule = module
+        val cached = cachedEnabled
+        val now = SystemClock.elapsedRealtime()
+        if (cached != null && now - cachedAtMs < CACHE_TTL_MS) return cached
+        if (cached != null) {
+            if (refreshInFlight.compareAndSet(false, true)) {
+                Thread {
+                    try {
+                        refreshFromRemote(module)
+                    } finally {
+                        refreshInFlight.set(false)
+                    }
+                }.apply {
+                    name = "realos-mediaprovider-config-refresh"
+                    isDaemon = true
+                }.start()
+            }
+            return cached
+        }
+        return refreshFromRemote(module)
+    }
+
+    private fun refreshFromRemote(module: XposedModule): Boolean {
+        val value = runCatching {
+            module.getRemotePreferences(PREFS_NAME)
+                .getBoolean(KEY_PICKER_REFRESH_ENABLED, DEFAULT_PICKER_REFRESH_ENABLED)
+        }.getOrDefault(DEFAULT_PICKER_REFRESH_ENABLED)
+        cachedEnabled = value
+        cachedAtMs = SystemClock.elapsedRealtime()
+        return value
+    }
 
     /** realOS app-side read. */
     fun isPickerRefreshEnabled(context: Context): Boolean = runCatching {

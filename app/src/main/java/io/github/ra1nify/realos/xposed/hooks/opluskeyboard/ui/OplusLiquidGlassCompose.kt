@@ -19,8 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
-import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.OplusInputWhitelistBypass
-import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.OplusLiquidGlassHook
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusWorkshopUiText
 import io.github.ra1nify.realos.ui.components.Text
 import io.github.ra1nify.realos.ui.theme.AppTheme
@@ -108,7 +107,12 @@ fun OplusLiquidGlassCompose(activity: Activity) {
         lightAlphaOverride: Float? = null,
         darkAlphaOverride: Float? = null
     ) {
-    OplusLiquidGlassHook.updateLiveMaskAlpha(context, lightAlphaOverride, darkAlphaOverride)
+    OplusLiveConfig.update { snap ->
+        snap.copy(
+            lightMaskAlpha = lightAlphaOverride ?: snap.lightMaskAlpha,
+            darkMaskAlpha = darkAlphaOverride ?: snap.darkMaskAlpha
+        )
+    }
 }
 
 InjectPage(
@@ -127,8 +131,6 @@ InjectPage(
                 onCheckedChange = { checked ->
                     bypassAllLimits = checked
                     OplusInputPrefs.setBypassAllLimits(context, checked)
-                    OplusLiquidGlassHook.updateBypassAllLimits(checked)
-                    OplusInputWhitelistBypass.refresh(context)
                 }
             )
 
@@ -141,7 +143,7 @@ InjectPage(
                 valueText = "${blurRadius.toInt()} px",
                 onValueChange = { value ->
                     blurRadius = value
-                    OplusLiquidGlassHook.updateLiveBlurRadius(value.toInt(), context, refreshDelegates = false)
+                    OplusLiveConfig.update { it.copy(blurRadius = value.toInt()) }
                     writer.submit("blur") {
                         OplusInputPrefs.setBlurRadius(context, value.toInt())
                     }
@@ -157,7 +159,7 @@ InjectPage(
                 valueText = "${(keyAlpha * 100).toInt()}%",
                 onValueChange = { value ->
                     keyAlpha = value
-                    OplusLiquidGlassHook.updateLiveKeyAlpha(value)
+                    OplusLiveConfig.update { it.copy(keyAlpha = value) }
                     writer.submit("key_alpha") {
                         OplusInputPrefs.setKeyAlpha(context, value)
                     }
@@ -173,7 +175,7 @@ InjectPage(
                 valueText = "${cornerRadius.toInt()} px",
                 onValueChange = { value ->
                     cornerRadius = value
-                    OplusLiquidGlassHook.updateLiveCornerRadius(value.toInt(), context, refreshDelegates = false)
+                    OplusLiveConfig.update { it.copy(cornerRadiusDp = value.toInt()) }
                     writer.submit("corner") {
                         OplusInputPrefs.setCornerRadius(context, value.toInt())
                     }

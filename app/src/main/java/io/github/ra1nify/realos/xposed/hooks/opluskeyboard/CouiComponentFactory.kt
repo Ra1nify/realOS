@@ -640,8 +640,7 @@ object CouiComponentFactory {
         // show/hide does not change the window layout and onGlobalLayout never fires.
         // IME insets are dispatched regardless of softInputMode.
         //
-        // The listener is attached to the page root container (anchorHost) instead of decorView,
-        // which keeps the host insets listener intact.
+        // Listener on anchorHost; host insets listener stays intact.
         val insetsTarget: View? = anchorHost
             ?: runCatching { (context as android.app.Activity).window.decorView }.getOrNull()
         if (insetsTarget != null) {
@@ -2254,8 +2253,7 @@ object CouiComponentFactory {
 
             // Sets max and progress.
             //
-            // The onFailure lambda runs outside the outer runCatching, so it is wrapped in its
-            // own runCatching to keep exceptions from reaching the caller.
+            // onFailure wrapped in its own runCatching.
             if (step > 1) {
                 runCatching {
                     barClass.getMethod("setMax", Int::class.javaPrimitiveType).invoke(barInstance, totalSteps)

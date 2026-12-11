@@ -19,6 +19,7 @@ import io.github.ra1nify.realos.util.ModuleResources
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Applies combination-mode naming, recent-install visibility and custom group membership. */
@@ -117,6 +118,14 @@ object LauncherCategoryModeHook {
     private var titleEpoch: Long = 0L
 
     private val boundCategoryEpochs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Resolved span-size context per sizer instance; the sizer runs per item per layout pass. */
+    private class SpanContext(val adapter: Any, val appsList: Any, val layoutManager: Any)
+
+    private val spanContextBySizer = Collections.synchronizedMap(WeakHashMap<Any, SpanContext>())
+    private val nonCategorySizers = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Any, Boolean>()))
+    private val columnsInitializedProviders = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Any, Boolean>()))
+    private val registeredCategoryAdapterByRv = Collections.synchronizedMap(WeakHashMap<ViewGroup, Any>())
 
     private val bypassTitleOverride = ThreadLocal<Boolean>()
 
@@ -510,6 +519,10 @@ object LauncherCategoryModeHook {
         lastCategoryRecyclerRef = null
         titleEpoch = 0L
         boundCategoryEpochs.clear()
+        synchronized(spanContextBySizer) { spanContextBySizer.clear() }
+        nonCategorySizers.clear()
+        columnsInitializedProviders.clear()
+        synchronized(registeredCategoryAdapterByRv) { registeredCategoryAdapterByRv.clear() }
         bypassTitleOverride.remove()
         lastConfigSnapshot = null
         otherCategoryAlias = null
@@ -1081,12 +1094,35 @@ object LauncherCategoryModeHook {
         }
         runCatching {
             module.hook(getSpanSize).intercept { chain ->
-                val adapter = runCatching { sizerAdapterField.get(chain.thisObject) }.getOrNull()
-                    ?: return@intercept chain.proceed()
-                val appsList = runCatching { adapterAppsField.get(adapter) }.getOrNull()
-                    ?: return@intercept chain.proceed()
-                if (runCatching { isCategoryPageField.getBoolean(appsList) }.getOrDefault(false) != true) {
-                    return@intercept chain.proceed()
+                val sizer = chain.thisObject
+                if (sizer != null && nonCategorySizers.contains(sizer)) return@intercept chain.proceed()
+                val cached = sizer?.let { synchronized(spanContextBySizer) { spanContextBySizer[it] } }
+                val adapter: Any
+                val appsList: Any
+                val manager: Any
+                if (cached != null) {
+                    adapter = cached.adapter
+                    appsList = cached.appsList
+                    manager = cached.layoutManager
+                } else {
+                    val resolvedAdapter = runCatching { sizerAdapterField.get(sizer) }.getOrNull()
+                        ?: return@intercept chain.proceed()
+                    val resolvedApps = runCatching { adapterAppsField.get(resolvedAdapter) }.getOrNull()
+                        ?: return@intercept chain.proceed()
+                    if (runCatching { isCategoryPageField.getBoolean(resolvedApps) }.getOrDefault(false) != true) {
+                        if (sizer != null) nonCategorySizers.add(sizer)
+                        return@intercept chain.proceed()
+                    }
+                    val resolvedManager = runCatching { getLayoutManager.invoke(resolvedAdapter) }.getOrNull()
+                        ?: return@intercept chain.proceed()
+                    if (sizer != null) {
+                        synchronized(spanContextBySizer) {
+                            spanContextBySizer[sizer] = SpanContext(resolvedAdapter, resolvedApps, resolvedManager)
+                        }
+                    }
+                    adapter = resolvedAdapter
+                    appsList = resolvedApps
+                    manager = resolvedManager
                 }
                 val position = chain.args.getOrNull(0) as? Int ?: return@intercept chain.proceed()
                 @Suppress("UNCHECKED_CAST")
@@ -1096,8 +1132,6 @@ object LauncherCategoryModeHook {
                 val viewType = runCatching { viewTypeField.getInt(item) }.getOrNull()
                     ?: return@intercept chain.proceed()
                 val typeId = runCatching { typeField.get(item) as? String }.getOrNull()
-                val manager = runCatching { getLayoutManager.invoke(adapter) }.getOrNull()
-                    ?: return@intercept chain.proceed()
                 val spanCount = runCatching { spanCountMethod.invoke(manager) as? Int }.getOrNull()
                 if (spanCount == null || spanCount <= 0) return@intercept chain.proceed()
                 if (LauncherCategoryCardLayoutHelper.hostColumns(manager) == null) {
@@ -1146,10 +1180,21 @@ object LauncherCategoryModeHook {
         }
     }
 
+    private fun registerCategoryRecycler(rv: ViewGroup, adapter: Any, handles: CategoryModeHandles) {
+        if (LauncherCategory2DGridController.ready) {
+            synchronized(registeredCategoryAdapterByRv) {
+                if (registeredCategoryAdapterByRv[rv] === adapter) return
+                registeredCategoryAdapterByRv[rv] = adapter
+            }
+        }
+        LauncherCategory2DGridController.registerRecyclerView(rv, adapter, handles)
+    }
+
     private fun ensureCategoryColumnsInitialized(
         provider: Any,
         handles: CategoryModeHandles,
     ) {
+        if (columnsInitializedProviders.contains(provider)) return
         val appsListAdapterField = handles.categoryAppsListAdapterField ?: return
         val getLayoutManager = handles.categoryGetLayoutManagerMethod ?: return
         val spanCountMethod = handles.categorySpanCountMethod ?: return
@@ -1165,7 +1210,7 @@ object LauncherCategoryModeHook {
         }.getOrNull()
         if (recyclerView != null) {
             lastCategoryRecyclerRef = java.lang.ref.WeakReference(recyclerView)
-            LauncherCategory2DGridController.registerRecyclerView(recyclerView, adapter, handles)
+            registerCategoryRecycler(recyclerView, adapter, handles)
         }
         val initialSpanCount = runCatching { spanCountMethod.invoke(layoutManager) as? Int }.getOrNull()
         if (initialSpanCount != null && initialSpanCount > 0 &&
@@ -1178,6 +1223,9 @@ object LauncherCategoryModeHook {
                 }
                 LauncherCategoryCardLayoutHelper.invalidateSpanCache(layoutManager, handles)
             }
+        }
+        if (LauncherCategoryCardLayoutHelper.hostColumns(layoutManager) != null) {
+            columnsInitializedProviders.add(provider)
         }
     }
 
@@ -2335,8 +2383,7 @@ object LauncherCategoryModeHook {
 
     private fun restoreCategoryRow(itemView: ViewGroup) {
         itemView.alpha = 1f
-        // No widget cell means this row was never converted; leaving the host's own child visibility
-        // untouched, because some category rows hide children on purpose.
+        // No widget cell: leave host child visibility untouched.
         val cell = itemView.findViewWithTag<android.view.View>(WIDGET_CELL_TAG) ?: return
         if (cell is WidgetDragWrapper) {
             for (i in 0 until cell.childCount) {
@@ -2653,7 +2700,7 @@ object LauncherCategoryModeHook {
         runCatching {
             module.hook(interceptMethod).intercept { chain ->
                 val rv = chain.args.getOrNull(0) as? ViewGroup
-                if (rv != null) {
+                if (rv != null && rv !== lastCategoryRecyclerRef?.get()) {
                     val appsList = widgetAppsListRef?.get()
                     val adapter = appsList?.let {
                         runCatching { handles.categoryAppsListAdapterField?.get(it) }.getOrNull()
@@ -2664,7 +2711,7 @@ object LauncherCategoryModeHook {
                     }
                     if (categoryRv === rv) {
                         lastCategoryRecyclerRef = java.lang.ref.WeakReference(rv)
-                        LauncherCategory2DGridController.registerRecyclerView(rv, adapter, handles)
+                        registerCategoryRecycler(rv, adapter, handles)
                     }
                 }
                 val ev = chain.args.getOrNull(1) as? android.view.MotionEvent

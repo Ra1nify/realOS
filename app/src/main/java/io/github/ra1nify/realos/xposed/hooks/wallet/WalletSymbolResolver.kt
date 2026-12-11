@@ -1,9 +1,16 @@
 package io.github.ra1nify.realos.xposed.hooks.wallet
 
+import android.content.Context
+import java.io.File
 import android.os.Bundle
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.View
 import io.github.libxposed.api.XposedModule
+import io.github.ra1nify.realos.xposed.symbol.AntiTearingCache
+import io.github.ra1nify.realos.xposed.symbol.ClassDescriptor
+import io.github.ra1nify.realos.xposed.symbol.ConstructorDescriptor
+import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
+import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -23,6 +30,9 @@ import java.lang.reflect.Modifier
 object WalletSymbolResolver {
 
     private const val TAG = "RealOS-WalletSymbolResolver"
+
+    const val RULE_VERSION = 1
+    private const val CACHE_PREFS = "realos_wallet_symbols"
 
     private const val CLS_FACE_VIEW = "com.finshell.finui.widget.atomic.card.FinUINfcCardFaceView"
     private const val CLS_BIG_CARD_FACE_VIEW = "com.finshell.finui.widget.atomic.FinBigCardFaceView"
@@ -45,7 +55,124 @@ object WalletSymbolResolver {
     private const val CLS_BUS_SERIES_CARD_ADAPTER = "com.nearme.wallet.nfc.ui.adapter.BusSeriesCardAdapter"
     private const val CLS_NFC_CARD = "com.nearme.wallet.db.NfcCard"
 
-    fun resolve(module: XposedModule, classLoader: ClassLoader): WalletSymbols {
+    fun resolve(
+        module: XposedModule,
+        context: Context?,
+        classLoader: ClassLoader,
+        apkPath: String?
+    ): WalletSymbols {
+        val fingerprint = buildFingerprint(apkPath)
+        val cache = AntiTearingCache(context, CACHE_PREFS, RULE_VERSION, tag = TAG)
+
+        if (fingerprint.isNotBlank()) {
+            val cachedPayload = cache.read(fingerprint)
+            if (cachedPayload != null) {
+                val cached = runCatching {
+                    WalletSymbols.fromCachePayload(cachedPayload)
+                }.getOrNull()
+                if (cached != null && cached.isFullyResolved && verifyCached(cached, classLoader)) {
+                    module.log(Log.INFO, TAG, "Symbol cache hit (Wallet, fingerprint=$fingerprint)")
+                    return cached
+                }
+                module.log(Log.WARN, TAG, "Symbol cache verification failed, falling back to full scan")
+            }
+        }
+
+        module.log(Log.INFO, TAG, "Cache miss; performing wallet symbol scan")
+        val scanned = scan(module, classLoader)
+        val symbols = scanned.copy(ruleVersion = RULE_VERSION, hostFingerprint = fingerprint)
+
+        if (fingerprint.isNotBlank() && symbols.isFullyResolved) {
+            if (cache.write(symbols.toCachePayload(fingerprint))) {
+                module.log(Log.INFO, TAG, "Persisted Wallet symbols to cache (ruleVersion=$RULE_VERSION)")
+            }
+        }
+
+        return symbols
+    }
+
+    private fun verifyCached(symbols: WalletSymbols, classLoader: ClassLoader): Boolean {
+        if (symbols.finUINfcCardFaceViewClass != null && symbols.finUINfcCardFaceViewClass?.restore(classLoader) == null) return false
+        if (symbols.setTitleVisibilityMethod != null && symbols.setTitleVisibilityMethod?.restore(classLoader) == null) return false
+        if (symbols.setLogoVisibilityMethod != null && symbols.setLogoVisibilityMethod?.restore(classLoader) == null) return false
+        if (symbols.setCardIconAndNameMethod != null && symbols.setCardIconAndNameMethod?.restore(classLoader) == null) return false
+        if (symbols.showCardImgMethod != null && symbols.showCardImgMethod?.restore(classLoader) == null) return false
+        if (symbols.finBigCardFaceViewClass != null && symbols.finBigCardFaceViewClass?.restore(classLoader) == null) return false
+        if (symbols.finBigCardSetUrlMethod != null && symbols.finBigCardSetUrlMethod?.restore(classLoader) == null) return false
+        if (symbols.cardDetailRspClass != null && symbols.cardDetailRspClass?.restore(classLoader) == null) return false
+        if (symbols.cardDetailGetCountThemesMethod != null && symbols.cardDetailGetCountThemesMethod?.restore(classLoader) == null) return false
+        if (symbols.cardDetailGetCardImgMethod != null && symbols.cardDetailGetCardImgMethod?.restore(classLoader) == null) return false
+        if (symbols.cardDetailGetCardNameMethod != null && symbols.cardDetailGetCardNameMethod?.restore(classLoader) == null) return false
+        if (symbols.cardDetailGetAidMethod != null && symbols.cardDetailGetAidMethod?.restore(classLoader) == null) return false
+        if (symbols.routerBuilderClass != null && symbols.routerBuilderClass?.restore(classLoader) == null) return false
+        if (symbols.routerBuilderVMethod != null && symbols.routerBuilderVMethod?.restore(classLoader) == null) return false
+        if (symbols.routerBuilderLMethod != null && symbols.routerBuilderLMethod?.restore(classLoader) == null) return false
+        if (symbols.entranceSceneViewModelClass != null && symbols.entranceSceneViewModelClass?.restore(classLoader) == null) return false
+        if (symbols.buildThemeItemListMethod != null && symbols.buildThemeItemListMethod?.restore(classLoader) == null) return false
+        if (symbols.buildThemeNameItemMethod != null && symbols.buildThemeNameItemMethod?.restore(classLoader) == null) return false
+        if (symbols.uploadEntranceInfoMethod != null && symbols.uploadEntranceInfoMethod?.restore(classLoader) == null) return false
+        if (symbols.entranceThemeInfoField != null && symbols.entranceThemeInfoField?.restore(classLoader) == null) return false
+        if (symbols.themeLiveDataField != null && symbols.themeLiveDataField?.restore(classLoader) == null) return false
+        if (symbols.cardThemeClass != null && symbols.cardThemeClass?.restore(classLoader) == null) return false
+        if (symbols.cardThemeConstructor != null && symbols.cardThemeConstructor?.restore(classLoader) == null) return false
+        if (symbols.cardThemeSetCardImgMethod != null && symbols.cardThemeSetCardImgMethod?.restore(classLoader) == null) return false
+        if (symbols.cardThemeSetCardThumbMethod != null && symbols.cardThemeSetCardThumbMethod?.restore(classLoader) == null) return false
+        if (symbols.cardThemeSetNameMethod != null && symbols.cardThemeSetNameMethod?.restore(classLoader) == null) return false
+        if (symbols.cardThemeSetCardThemeIdMethod != null && symbols.cardThemeSetCardThemeIdMethod?.restore(classLoader) == null) return false
+        if (symbols.cardThemeSetSelectedMethod != null && symbols.cardThemeSetSelectedMethod?.restore(classLoader) == null) return false
+        if (symbols.listUsageScenarioRspClass != null && symbols.listUsageScenarioRspClass?.restore(classLoader) == null) return false
+        if (symbols.getScenarioMethod != null && symbols.getScenarioMethod?.restore(classLoader) == null) return false
+        if (symbols.getDefaultCardThemeListMethod != null && symbols.getDefaultCardThemeListMethod?.restore(classLoader) == null) return false
+        if (symbols.nfcDbHelperClass != null && symbols.nfcDbHelperClass?.restore(classLoader) == null) return false
+        if (symbols.queryNfcCardMethod != null && symbols.queryNfcCardMethod?.restore(classLoader) == null) return false
+        if (symbols.insertOrUpdateNfcCardMethod != null && symbols.insertOrUpdateNfcCardMethod?.restore(classLoader) == null) return false
+        if (symbols.nfcCardDetailClass != null && symbols.nfcCardDetailClass?.restore(classLoader) == null) return false
+        if (symbols.getOfficalUrlMethod != null && symbols.getOfficalUrlMethod?.restore(classLoader) == null) return false
+        if (symbols.setCardImgUrlMethod != null && symbols.setCardImgUrlMethod?.restore(classLoader) == null) return false
+        if (symbols.setCardImgMethod != null && symbols.setCardImgMethod?.restore(classLoader) == null) return false
+        if (symbols.setCardNameMethod != null && symbols.setCardNameMethod?.restore(classLoader) == null) return false
+        if (symbols.getCardNameMethod != null && symbols.getCardNameMethod?.restore(classLoader) == null) return false
+        if (symbols.busDetailActivityClass != null && symbols.busDetailActivityClass?.restore(classLoader) == null) return false
+        if (symbols.entranceSceneThemeActivityClass != null && symbols.entranceSceneThemeActivityClass?.restore(classLoader) == null) return false
+        if (symbols.cardThemeActivityClass != null && symbols.cardThemeActivityClass?.restore(classLoader) == null) return false
+        if (symbols.cardThemeD4Method != null && symbols.cardThemeD4Method?.restore(classLoader) == null) return false
+        if (symbols.cardThemeF4Method != null && symbols.cardThemeF4Method?.restore(classLoader) == null) return false
+        if (symbols.cardThemeSelectedField != null && symbols.cardThemeSelectedField?.restore(classLoader) == null) return false
+        if (symbols.cardThemeGetCardImgMethod != null && symbols.cardThemeGetCardImgMethod?.restore(classLoader) == null) return false
+        if (symbols.cardThemePresentHClass != null && symbols.cardThemePresentHClass?.restore(classLoader) == null) return false
+        if (symbols.cardThemeHMethodA != null && symbols.cardThemeHMethodA?.restore(classLoader) == null) return false
+        if (symbols.editCardNameActivityClass != null && symbols.editCardNameActivityClass?.restore(classLoader) == null) return false
+        if (symbols.editCardNameO3Method != null && symbols.editCardNameO3Method?.restore(classLoader) == null) return false
+        if (symbols.editCardNameR3Method != null && symbols.editCardNameR3Method?.restore(classLoader) == null) return false
+        if (symbols.doorDetailFragmentClass != null && symbols.doorDetailFragmentClass?.restore(classLoader) == null) return false
+        if (symbols.doorDetailS0Method != null && symbols.doorDetailS0Method?.restore(classLoader) == null) return false
+        if (symbols.doorDetailO1Method != null && symbols.doorDetailO1Method?.restore(classLoader) == null) return false
+        if (symbols.doorDetailFieldA != null && symbols.doorDetailFieldA?.restore(classLoader) == null) return false
+        if (symbols.busCardThemeChooseActivityClass != null && symbols.busCardThemeChooseActivityClass?.restore(classLoader) == null) return false
+        if (symbols.busCardThemeCMethod != null && symbols.busCardThemeCMethod?.restore(classLoader) == null) return false
+        if (symbols.busCardThemeInitViewMethod != null && symbols.busCardThemeInitViewMethod?.restore(classLoader) == null) return false
+        if (symbols.cropViewUtilsClass != null && symbols.cropViewUtilsClass?.restore(classLoader) == null) return false
+        if (symbols.cropCompressMethod != null && symbols.cropCompressMethod?.restore(classLoader) == null) return false
+        if (symbols.doorCardPageClass != null && symbols.doorCardPageClass?.restore(classLoader) == null) return false
+        if (symbols.doorCardPageIsInterceptMethod != null && symbols.doorCardPageIsInterceptMethod?.restore(classLoader) == null) return false
+        if (symbols.busSeriesCardAdapterClass != null && symbols.busSeriesCardAdapterClass?.restore(classLoader) == null) return false
+        if (symbols.nfcCardClass != null && symbols.nfcCardClass?.restore(classLoader) == null) return false
+        if (symbols.nfcCardGetCardImgMethod != null && symbols.nfcCardGetCardImgMethod?.restore(classLoader) == null) return false
+        if (symbols.nfcCardGetAidMethod != null && symbols.nfcCardGetAidMethod?.restore(classLoader) == null) return false
+        return true
+    }
+
+    private fun buildFingerprint(apkPath: String?): String {
+        if (apkPath.isNullOrBlank()) return ""
+        val file = File(apkPath)
+        return if (file.exists()) {
+            "${file.absolutePath}|${file.lastModified()}|${file.length()}"
+        } else {
+            apkPath
+        }
+    }
+
+    private fun scan(module: XposedModule, classLoader: ClassLoader): WalletSymbols {
         module.log(Log.INFO, TAG, "Starting wallet symbols resolution...")
         val errors = mutableListOf<String>()
 
@@ -433,74 +560,74 @@ object WalletSymbolResolver {
         }
 
         val symbols = WalletSymbols(
-            finUINfcCardFaceViewClass = faceViewClass,
-            setTitleVisibilityMethod = setTitleVisibilityMethod,
-            setLogoVisibilityMethod = setLogoVisibilityMethod,
-            setCardIconAndNameMethod = setCardIconAndNameMethod,
-            showCardImgMethod = showCardImgMethod,
-            finBigCardFaceViewClass = bigCardFaceViewClass,
-            finBigCardSetUrlMethod = finBigCardSetUrlMethod,
-            cardDetailRspClass = cardDetailRspClass,
-            cardDetailGetCountThemesMethod = cardDetailGetCountThemesMethod,
-            cardDetailGetCardImgMethod = cardDetailGetCardImgMethod,
-            cardDetailGetCardNameMethod = cardDetailGetCardNameMethod,
-            cardDetailGetAidMethod = cardDetailGetAidMethod,
-            routerBuilderClass = routerBuilderClass,
-            routerBuilderVMethod = routerBuilderVMethod,
-            routerBuilderLMethod = routerBuilderLMethod,
-            entranceSceneViewModelClass = viewModelClass,
-            buildThemeItemListMethod = buildThemeItemListMethod,
-            buildThemeNameItemMethod = buildThemeNameItemMethod,
-            uploadEntranceInfoMethod = uploadEntranceInfoMethod,
-            entranceThemeInfoField = entranceThemeInfoField,
-            themeLiveDataField = themeLiveDataField,
-            cardThemeClass = cardThemeClass,
-            cardThemeConstructor = cardThemeConstructor,
-            cardThemeSetCardImgMethod = setCardImgMethod,
-            cardThemeSetCardThumbMethod = setCardThumbMethod,
-            cardThemeSetNameMethod = setNameMethod,
-            cardThemeSetCardThemeIdMethod = setCardThemeIdMethod,
-            cardThemeSetSelectedMethod = setSelectedMethod,
-            listUsageScenarioRspClass = usageScenarioClass,
-            getScenarioMethod = getScenarioMethod,
-            getDefaultCardThemeListMethod = getDefaultCardThemeListMethod,
-            nfcDbHelperClass = nfcDbHelperClass,
-            queryNfcCardMethod = queryNfcCardMethod,
-            insertOrUpdateNfcCardMethod = insertOrUpdateNfcCardMethod,
-            nfcCardDetailClass = nfcCardDetailClass,
-            getOfficalUrlMethod = getOfficalUrlMethod,
-            setCardImgUrlMethod = setCardImgUrlMethod,
-            setCardImgMethod = setCardImgFieldMethod,
-            setCardNameMethod = setCardNameMethod,
-            getCardNameMethod = getCardNameMethod,
-            busDetailActivityClass = busDetailActivityClass,
-            entranceSceneThemeActivityClass = entranceSceneThemeActivityClass,
-            cardThemeActivityClass = cardThemeActivityClass,
-            cardThemeD4Method = cardThemeD4Method,
-            cardThemeF4Method = cardThemeF4Method,
-            cardThemeSelectedField = cardThemeSelectedField,
-            cardThemeGetCardImgMethod = cardThemeGetCardImgMethod,
-            cardThemePresentHClass = cardThemePresentHClass,
-            cardThemeHMethodA = cardThemeHMethodA,
-            editCardNameActivityClass = editCardNameActivityClass,
-            editCardNameO3Method = editCardNameO3Method,
-            editCardNameR3Method = editCardNameR3Method,
-            doorDetailFragmentClass = doorDetailFragmentClass,
-            doorDetailS0Method = doorDetailS0Method,
-            doorDetailO1Method = doorDetailO1Method,
-            doorDetailFieldA = doorDetailFieldA,
+            finUINfcCardFaceViewClass = faceViewClass?.let { ClassDescriptor(it.name) },
+            setTitleVisibilityMethod = setTitleVisibilityMethod?.let { MethodDescriptor.of(it) },
+            setLogoVisibilityMethod = setLogoVisibilityMethod?.let { MethodDescriptor.of(it) },
+            setCardIconAndNameMethod = setCardIconAndNameMethod?.let { MethodDescriptor.of(it) },
+            showCardImgMethod = showCardImgMethod?.let { MethodDescriptor.of(it) },
+            finBigCardFaceViewClass = bigCardFaceViewClass?.let { ClassDescriptor(it.name) },
+            finBigCardSetUrlMethod = finBigCardSetUrlMethod?.let { MethodDescriptor.of(it) },
+            cardDetailRspClass = cardDetailRspClass?.let { ClassDescriptor(it.name) },
+            cardDetailGetCountThemesMethod = cardDetailGetCountThemesMethod?.let { MethodDescriptor.of(it) },
+            cardDetailGetCardImgMethod = cardDetailGetCardImgMethod?.let { MethodDescriptor.of(it) },
+            cardDetailGetCardNameMethod = cardDetailGetCardNameMethod?.let { MethodDescriptor.of(it) },
+            cardDetailGetAidMethod = cardDetailGetAidMethod?.let { MethodDescriptor.of(it) },
+            routerBuilderClass = routerBuilderClass?.let { ClassDescriptor(it.name) },
+            routerBuilderVMethod = routerBuilderVMethod?.let { MethodDescriptor.of(it) },
+            routerBuilderLMethod = routerBuilderLMethod?.let { MethodDescriptor.of(it) },
+            entranceSceneViewModelClass = viewModelClass?.let { ClassDescriptor(it.name) },
+            buildThemeItemListMethod = buildThemeItemListMethod?.let { MethodDescriptor.of(it) },
+            buildThemeNameItemMethod = buildThemeNameItemMethod?.let { MethodDescriptor.of(it) },
+            uploadEntranceInfoMethod = uploadEntranceInfoMethod?.let { MethodDescriptor.of(it) },
+            entranceThemeInfoField = entranceThemeInfoField?.let { FieldDescriptor.of(it) },
+            themeLiveDataField = themeLiveDataField?.let { FieldDescriptor.of(it) },
+            cardThemeClass = cardThemeClass?.let { ClassDescriptor(it.name) },
+            cardThemeConstructor = cardThemeConstructor?.let { ConstructorDescriptor.of(it) },
+            cardThemeSetCardImgMethod = setCardImgMethod?.let { MethodDescriptor.of(it) },
+            cardThemeSetCardThumbMethod = setCardThumbMethod?.let { MethodDescriptor.of(it) },
+            cardThemeSetNameMethod = setNameMethod?.let { MethodDescriptor.of(it) },
+            cardThemeSetCardThemeIdMethod = setCardThemeIdMethod?.let { MethodDescriptor.of(it) },
+            cardThemeSetSelectedMethod = setSelectedMethod?.let { MethodDescriptor.of(it) },
+            listUsageScenarioRspClass = usageScenarioClass?.let { ClassDescriptor(it.name) },
+            getScenarioMethod = getScenarioMethod?.let { MethodDescriptor.of(it) },
+            getDefaultCardThemeListMethod = getDefaultCardThemeListMethod?.let { MethodDescriptor.of(it) },
+            nfcDbHelperClass = nfcDbHelperClass?.let { ClassDescriptor(it.name) },
+            queryNfcCardMethod = queryNfcCardMethod?.let { MethodDescriptor.of(it) },
+            insertOrUpdateNfcCardMethod = insertOrUpdateNfcCardMethod?.let { MethodDescriptor.of(it) },
+            nfcCardDetailClass = nfcCardDetailClass?.let { ClassDescriptor(it.name) },
+            getOfficalUrlMethod = getOfficalUrlMethod?.let { MethodDescriptor.of(it) },
+            setCardImgUrlMethod = setCardImgUrlMethod?.let { MethodDescriptor.of(it) },
+            setCardImgMethod = setCardImgFieldMethod?.let { MethodDescriptor.of(it) },
+            setCardNameMethod = setCardNameMethod?.let { MethodDescriptor.of(it) },
+            getCardNameMethod = getCardNameMethod?.let { MethodDescriptor.of(it) },
+            busDetailActivityClass = busDetailActivityClass?.let { ClassDescriptor(it.name) },
+            entranceSceneThemeActivityClass = entranceSceneThemeActivityClass?.let { ClassDescriptor(it.name) },
+            cardThemeActivityClass = cardThemeActivityClass?.let { ClassDescriptor(it.name) },
+            cardThemeD4Method = cardThemeD4Method?.let { MethodDescriptor.of(it) },
+            cardThemeF4Method = cardThemeF4Method?.let { MethodDescriptor.of(it) },
+            cardThemeSelectedField = cardThemeSelectedField?.let { FieldDescriptor.of(it) },
+            cardThemeGetCardImgMethod = cardThemeGetCardImgMethod?.let { MethodDescriptor.of(it) },
+            cardThemePresentHClass = cardThemePresentHClass?.let { ClassDescriptor(it.name) },
+            cardThemeHMethodA = cardThemeHMethodA?.let { MethodDescriptor.of(it) },
+            editCardNameActivityClass = editCardNameActivityClass?.let { ClassDescriptor(it.name) },
+            editCardNameO3Method = editCardNameO3Method?.let { MethodDescriptor.of(it) },
+            editCardNameR3Method = editCardNameR3Method?.let { MethodDescriptor.of(it) },
+            doorDetailFragmentClass = doorDetailFragmentClass?.let { ClassDescriptor(it.name) },
+            doorDetailS0Method = doorDetailS0Method?.let { MethodDescriptor.of(it) },
+            doorDetailO1Method = doorDetailO1Method?.let { MethodDescriptor.of(it) },
+            doorDetailFieldA = doorDetailFieldA?.let { FieldDescriptor.of(it) },
             doorDetailStringFieldCandidates = doorDetailStringFieldCandidates,
-            doorCardPageClass = doorCardPageClass,
-            doorCardPageIsInterceptMethod = doorCardPageIsInterceptMethod,
-            busCardThemeChooseActivityClass = busCardThemeChooseActivityClass,
-            busCardThemeCMethod = busCardThemeCMethod,
-            busCardThemeInitViewMethod = busCardThemeInitViewMethod,
-            cropViewUtilsClass = cropViewUtilsClass,
-            cropCompressMethod = cropCompressMethod,
-            busSeriesCardAdapterClass = busSeriesCardAdapterClass,
-            nfcCardClass = nfcCardClass,
-            nfcCardGetCardImgMethod = nfcCardGetCardImgMethod,
-            nfcCardGetAidMethod = nfcCardGetAidMethod,
+            doorCardPageClass = doorCardPageClass?.let { ClassDescriptor(it.name) },
+            doorCardPageIsInterceptMethod = doorCardPageIsInterceptMethod?.let { MethodDescriptor.of(it) },
+            busCardThemeChooseActivityClass = busCardThemeChooseActivityClass?.let { ClassDescriptor(it.name) },
+            busCardThemeCMethod = busCardThemeCMethod?.let { MethodDescriptor.of(it) },
+            busCardThemeInitViewMethod = busCardThemeInitViewMethod?.let { MethodDescriptor.of(it) },
+            cropViewUtilsClass = cropViewUtilsClass?.let { ClassDescriptor(it.name) },
+            cropCompressMethod = cropCompressMethod?.let { MethodDescriptor.of(it) },
+            busSeriesCardAdapterClass = busSeriesCardAdapterClass?.let { ClassDescriptor(it.name) },
+            nfcCardClass = nfcCardClass?.let { ClassDescriptor(it.name) },
+            nfcCardGetCardImgMethod = nfcCardGetCardImgMethod?.let { MethodDescriptor.of(it) },
+            nfcCardGetAidMethod = nfcCardGetAidMethod?.let { MethodDescriptor.of(it) },
             scanErrors = errors
         )
 

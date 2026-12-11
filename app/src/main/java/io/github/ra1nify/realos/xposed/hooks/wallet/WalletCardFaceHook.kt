@@ -31,17 +31,17 @@ object WalletCardFaceHook {
     @Volatile
     private var isInstalled = false
 
-    fun install(module: XposedModule, symbols: WalletSymbols) {
+    fun install(module: XposedModule, handles: WalletHandles) {
         if (isInstalled) return
-        val faceViewClass = symbols.finUINfcCardFaceViewClass ?: return
-        val setTitleMethod = symbols.setTitleVisibilityMethod ?: return
-        val setLogoMethod = symbols.setLogoVisibilityMethod ?: return
+        val faceViewClass = handles.finUINfcCardFaceViewClass ?: return
+        val setTitleMethod = handles.setTitleVisibilityMethod ?: return
+        val setLogoMethod = handles.setLogoVisibilityMethod ?: return
 
         module.log(Log.INFO, TAG, "Installing WalletCardFaceHook...")
 
         try {
             // 1. Hooks showCardImg(url, name, ...): binds the current card AID and attaches the long-press entry
-            val showCardImgMethod = symbols.showCardImgMethod
+            val showCardImgMethod = handles.showCardImgMethod
             if (showCardImgMethod != null) {
                 module.hook(showCardImgMethod).intercept { chain ->
                     val result = chain.proceed()
@@ -50,7 +50,7 @@ object WalletCardFaceHook {
                     if (view != null) {
                         view.setTag(VIEW_TAG_CURRENT_CARD_NAME, cardName)
                         bindAidTag(view, cardName)
-                        attachCardFaceLongClick(view, symbols)
+                        attachCardFaceLongClick(view, handles)
                     }
                     result
                 }
@@ -59,7 +59,7 @@ object WalletCardFaceHook {
             }
 
             // 2. Hooks setCardIconAndName: main binding entry for access card and widget card faces
-            val setIconAndNameMethod = symbols.setCardIconAndNameMethod
+            val setIconAndNameMethod = handles.setCardIconAndNameMethod
             if (setIconAndNameMethod != null) {
                 module.hook(setIconAndNameMethod).intercept { chain ->
                     val result = chain.proceed()
@@ -68,7 +68,7 @@ object WalletCardFaceHook {
                     if (view != null) {
                         view.setTag(VIEW_TAG_CURRENT_CARD_NAME, cardName)
                         bindAidTag(view, cardName)
-                        attachCardFaceLongClick(view, symbols)
+                        attachCardFaceLongClick(view, handles)
                     }
                     result
                 }
@@ -122,11 +122,11 @@ object WalletCardFaceHook {
         view.setTag(VIEW_TAG_CURRENT_AID, aid)
     }
 
-    private fun attachCardFaceLongClick(view: View, symbols: WalletSymbols) {
+    private fun attachCardFaceLongClick(view: View, handles: WalletHandles) {
         if (view.getTag(VIEW_TAG_LONG_CLICK_BOUND) == true) return
         view.setTag(VIEW_TAG_LONG_CLICK_BOUND, true)
         view.setOnLongClickListener { v ->
-            showCardManagementDialog(v.context, v, symbols)
+            showCardManagementDialog(v.context, v, handles)
             true
         }
     }
@@ -137,7 +137,7 @@ object WalletCardFaceHook {
         WalletConfig.setHideNameEnabled(context, aid, hide)
     }
 
-    fun showCardManagementDialog(context: Context, cardView: View, symbols: WalletSymbols) {
+    fun showCardManagementDialog(context: Context, cardView: View, handles: WalletHandles) {
         val currentAid = cardView.getTag(VIEW_TAG_CURRENT_AID) as? String ?: ""
         val currentName = cardView.getTag(VIEW_TAG_CURRENT_CARD_NAME) as? String ?: ""
 
@@ -155,8 +155,8 @@ object WalletCardFaceHook {
                 if (currentAid.isEmpty()) return@setOnCheckedChangeListener
                 WalletConfig.setHideNameEnabled(context, currentAid, isChecked)
                 // Updates the card face immediately
-                symbols.setTitleVisibilityMethod?.invoke(cardView, !isChecked)
-                symbols.setLogoVisibilityMethod?.invoke(cardView, !isChecked)
+                handles.setTitleVisibilityMethod?.invoke(cardView, !isChecked)
+                handles.setLogoVisibilityMethod?.invoke(cardView, !isChecked)
             }
         }
         layout.addView(hideSwitch)
@@ -175,7 +175,7 @@ object WalletCardFaceHook {
                 val newName = nameInput.text.toString().trim()
                 if (newName.isNotEmpty() && currentAid.isNotEmpty()) {
                     WalletConfig.setCustomName(context, currentAid, newName)
-                    WalletCardDataHook.applyNameToCardDetail(context, currentAid, newName, symbols)
+                    WalletCardDataHook.applyNameToCardDetail(context, currentAid, newName, handles)
                     cardView.setTag(VIEW_TAG_CURRENT_CARD_NAME, newName)
                     Toast.makeText(context, WalletUiText.t(context, WalletUiText.TOAST_NAME_UPDATED), Toast.LENGTH_SHORT).show()
                 }

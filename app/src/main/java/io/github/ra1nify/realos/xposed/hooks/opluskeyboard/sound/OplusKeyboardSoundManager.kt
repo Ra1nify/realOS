@@ -9,7 +9,9 @@ import android.media.SoundPool
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import android.view.View
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusModuleRef
+import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.effects.OplusPerKeyTarget
 import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.effects.OplusPerKeyBoundsProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -199,7 +201,8 @@ object OplusKeyboardSoundManager {
         keyboardView: View,
         localX: Float,
         localY: Float,
-        perKeyProvider: OplusPerKeyBoundsProvider? = null
+        perKeyProvider: OplusPerKeyBoundsProvider? = null,
+        precomputedTarget: OplusPerKeyTarget? = null
     ) {
         val context = keyboardView.context ?: return
 
@@ -209,15 +212,17 @@ object OplusKeyboardSoundManager {
         }
 
         // 2. Loads the sound set if needed
-        val styleKey = OplusInputPrefs.getKeyboardSoundStyle(context)
+        val styleKey = OplusLiveConfig.current()?.keyboardSoundStyle
+            ?: OplusInputPrefs.getKeyboardSoundStyle(context)
         val style = KeyboardSoundStyle.fromKey(styleKey)
         ensureLoaded(context, style)
 
-        // 3. Resolves the 3-track key class
-        val keyType = resolveKeyType(keyboardView, localX, localY, perKeyProvider)
+        // 3. Resolves the 3-track key class (reuses the effects hit test when already resolved)
+        val keyType = resolveKeyType(keyboardView, localX, localY, perKeyProvider, precomputedTarget)
 
         // 4. Reads the configured volume and plays
-        val volume = OplusInputPrefs.getKeyboardSoundVolume(context).coerceIn(0.0f, 1.0f)
+        val volume = (OplusLiveConfig.current()?.keyboardSoundVolume
+            ?: OplusInputPrefs.getKeyboardSoundVolume(context)).coerceIn(0.0f, 1.0f)
         if (volume <= 0.001f) return
 
         playSound(keyType, volume)
@@ -238,7 +243,8 @@ object OplusKeyboardSoundManager {
         keyboardView: View,
         localX: Float,
         localY: Float,
-        perKeyProvider: OplusPerKeyBoundsProvider? = null
+        perKeyProvider: OplusPerKeyBoundsProvider? = null,
+        precomputedTarget: OplusPerKeyTarget? = null
     ): SoundKeyType {
         val kbWidth = keyboardView.width.toFloat()
         val kbHeight = keyboardView.height.toFloat()
@@ -248,7 +254,7 @@ object OplusKeyboardSoundManager {
         }
 
         // Prefers the per-key real key rects for high-confidence identification
-        val target = perKeyProvider?.targetFor(keyboardView, localX, localY)
+        val target = precomputedTarget ?: perKeyProvider?.targetFor(keyboardView, localX, localY)
         if (target != null) {
             val r = target.localBounds
             val keyWidth = r.width()

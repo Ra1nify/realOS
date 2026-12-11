@@ -885,9 +885,7 @@ object OplusInputSymbolResolver {
                         )
                     }
 
-                    // Buffered key renderers paint the keys into a cached Bitmap and only rebuild
-                    // it when a refresh flag is set. Structural rule, so it survives host versions
-                    // that rename the accessor:
+                    // Buffered key renderers rebuild only with the refresh flag. Matcher:
                     //   1. class declares onDraw(Canvas) and owns an instance Bitmap + Canvas pair
                     //      (the off-screen key buffer), and
                     //   2. the refresh setter is setDrawRefresh(boolean) when present, otherwise the
@@ -1651,7 +1649,7 @@ object OplusInputSymbolResolver {
         }
 
         // P6. Single-key redraw: void redrawKey(entity)
-        // Uses per-key invalidation instead of rebuilding all keys in the offscreen buffer.
+        // Per-key invalidation redraw.
         val singleKeyCandidates = runCatching {
             bridge.findMethod {
                 matcher {

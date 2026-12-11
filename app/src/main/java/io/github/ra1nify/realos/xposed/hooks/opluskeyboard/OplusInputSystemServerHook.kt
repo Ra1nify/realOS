@@ -21,6 +21,10 @@ object OplusInputSystemServerHook {
     private const val TAG = "OplusSystemServerHook"
     private val installed = AtomicBoolean(false)
 
+    /** Cached `InputMethodInfo.getPackageName` Method; the intercept runs for every IME query. */
+    @Volatile
+    private var getPackageNameMethod: java.lang.reflect.Method? = null
+
     fun install(module: XposedModule, classLoader: ClassLoader) {
         if (!installed.compareAndSet(false, true)) {
             module.log(Log.DEBUG, TAG, "OplusInputSystemServerHook already installed; skipping.")
@@ -31,6 +35,7 @@ object OplusInputSystemServerHook {
 
         try {
             val imiClass = classLoader.loadClass("android.view.inputmethod.InputMethodInfo")
+            getPackageNameMethod = runCatching { imiClass.getMethod("getPackageName") }.getOrNull()
 
             // 1. Hook public boolean isInlineSuggestionsEnabled()
             try {
@@ -38,7 +43,7 @@ object OplusInputSystemServerHook {
                 module.hook(isInlineMethod).intercept { chain ->
                     val imi = chain.thisObject
                     val pkgName = runCatching {
-                        val getPkg = imi.javaClass.getMethod("getPackageName")
+                        val getPkg = getPackageNameMethod ?: imi.javaClass.getMethod("getPackageName")
                         getPkg.invoke(imi) as? String
                     }.getOrNull()
 
@@ -84,7 +89,7 @@ object OplusInputSystemServerHook {
                             val imi = chain.thisObject
                             if (imi != null) {
                                 val pkgName = runCatching {
-                                    val getPkg = imi.javaClass.getMethod("getPackageName")
+                                    val getPkg = getPackageNameMethod ?: imi.javaClass.getMethod("getPackageName")
                                     getPkg.invoke(imi) as? String
                                 }.getOrNull()
 
