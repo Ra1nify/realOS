@@ -76,9 +76,9 @@
     <string name="oplus_input_autofill_switch_summary">Display inline autofill suggestions from password managers above keyboard candidates (Android 11+)</string>
     <string name="oplus_input_autofill_switch_native_summary">Keyboard natively declares inline suggestions support; automatically enabled</string>
     <string name="oplus_input_autofill_button_switch_title">Toolbar Autofill Button</string>
-    <string name="oplus_input_autofill_button_switch_summary">Show a shortcut key icon on the keyboard toolbar to manually trigger system autofill</string>
+    <string name="oplus_input_autofill_button_switch_summary">Keyboard toolbar shortcut icon that opens system autofill.</string>
 
-    <string name="oplus_input_banner_restriction_warn">Environment Restriction: Non-official skin or system theme auto-switch not following system detected. Liquid Glass only works under system default skin.</string>
+    <string name="oplus_input_banner_restriction_warn">Non-official skin or non-system theme detected. Liquid Glass requires the system default skin.</string>
     <string name="oplus_input_banner_reset_button">Apply Official Default Theme &amp; Follow System</string>
 
     <string name="oplus_input_toolbar_preview_keyboard_desc">Keyboard Effects Preview</string>
@@ -90,7 +90,7 @@
     <string name="oplus_input_switch_bypass_dark_title">Bypass System Dark Mode Limit</string>
     <string name="oplus_input_switch_bypass_dark_summary">Maintain dark liquid glass rendering even when dark mode is forced on</string>
     <string name="oplus_input_switch_bypass_all_limits_title">Bypass Liquid Glass limits</string>
-    <string name="oplus_input_switch_bypass_all_limits_summary">Bypass both the app whitelist and the follow-system dark-mode limit, enabling glass blur everywhere</string>
+    <string name="oplus_input_switch_bypass_all_limits_summary">Bypass the app whitelist and follow-system dark-mode limit.</string>
 
     <string name="oplus_input_group_material_sliders">Material Sliders</string>
     <string name="oplus_input_slider_light_alpha">Light Mask Opacity</string>
@@ -121,7 +121,7 @@
     <string name="oplus_input_dialog_ok">OK</string>
 
     <string name="oplus_input_keys_cafe_title">Samsung Keys Cafe Motion</string>
-    <string name="oplus_input_keys_cafe_desc">Ported from Samsung Honeyboard motion engine, supporting real-time key lighting and background particle rendering.</string>
+    <string name="oplus_input_keys_cafe_desc">Samsung Honeyboard motion engine port: real-time key lighting, background particles.</string>
     <string name="oplus_input_switch_effects_master_title">Key Motion Engine</string>
     <string name="oplus_input_switch_effects_master_summary">Render light flashes, background ripples, and elastic key deform when typing</string>
 
@@ -222,7 +222,7 @@
     <string name="settings_nav_button_glass_spotlight_title">Touch Light Effect</string>
     <string name="settings_nav_button_glass_spotlight_summary">Project the official touch light effect when buttons are pressed or swiped</string>
     <string name="settings_nav_button_glass_capsule_section">Capsule Background</string>
-    <string name="settings_nav_button_glass_capsule_summary">Wrap navigation buttons in floating rounded capsules with native touch light effects</string>
+    <string name="settings_nav_button_glass_capsule_summary">Floating rounded capsules around the nav buttons, with native touch light effects.</string>
     <string name="settings_nav_button_glass_capsule_mode_none">None (Buttons only)</string>
     <string name="settings_nav_button_glass_capsule_mode_single">Single Island (All 3 buttons merged)</string>
     <string name="settings_nav_button_glass_capsule_mode_triple">Triple Pills (3 independent pills)</string>
@@ -318,11 +318,11 @@
     <string name="settings_nav_appear_stroke_diy">Outline DIY</string>
     <string name="settings_nav_appear_stroke_diy_summary">Override the outline colour, opacity and width</string>
     <string name="settings_nav_appear_handle_diy">Handle DIY</string>
-    <string name="settings_nav_appear_handle_diy_summary">Enable to override handle length, color, and opacity; disable for stock defaults</string>
+    <string name="settings_nav_appear_handle_diy_summary">Override handle length scale, color and opacity. Off restores stock defaults.</string>
     <string name="settings_nav_button_conflict_back">Back button</string>
     <string name="settings_nav_button_conflict_home">Home button</string>
     <string name="settings_nav_button_conflict_recent">Recents button</string>
-    <string name="settings_nav_button_conflict_override">realOS settings will override them at runtime</string>
+    <string name="settings_nav_button_conflict_override">realOS settings override at runtime.</string>
     <string name="settings_nav_vib_state1">Cancel zone (below the back threshold)</string>
     <string name="settings_nav_vib_state2">Threshold crossed (release goes back)</string>
     <string name="settings_nav_vib_weak_strength">Weak strength</string>
@@ -365,28 +365,28 @@
     <string name="settings_nav_section_logic_tuning">Logic Tuning</string>
     <string name="settings_nav_section_advanced_tuning">Misc Tuning</string>
     <string name="settings_nav_gesture_handle_mask_title">Custom Handle Mask</string>
-    <string name="settings_nav_gesture_handle_mask_summary">Enable to customize handle mask color and transparency for light and dark modes</string>
+    <string name="settings_nav_gesture_handle_mask_summary">Customize handle mask color and opacity in light and dark modes.</string>
     <string name="settings_nav_gesture_section_light_mask">Light Mode Mask</string>
     <string name="settings_nav_gesture_section_dark_mask">Dark Mode Mask</string>
     <string name="settings_nav_gesture_mask_color">Mask Color</string>
     <string name="settings_nav_gesture_mask_alpha">Mask Opacity</string>
     <string name="settings_nav_gesture_top_exclusion_title">Top Exclusion Zone</string>
-    <string name="settings_nav_gesture_top_exclusion_summary">Percentage of top screen area that ignores back gesture to prevent conflict with app drawers</string>
+    <string name="settings_nav_gesture_top_exclusion_summary">Percentage of the top screen area that ignores back gestures.</string>
     <string name="settings_nav_gesture_bottom_exclusion_title">Bottom Exclusion Zone</string>
     <string name="settings_nav_gesture_bottom_exclusion_summary">Percentage of bottom screen area that ignores back gesture</string>
     <string name="settings_nav_gesture_range_title">Gesture Vertical Range</string>
     <string name="settings_nav_gesture_range_item_title">Active Range Customization</string>
-    <string name="settings_nav_gesture_range_footer">Adjust the vertical active back gesture region. Mask overlays preview the dead zones during drag; areas inside masks ignore back gestures.</string>
-    <string name="settings_nav_button_glass_capsule_summary_special">Specialized navbar background capsule shapes providing minimal backing and droplet feel, supporting isolated pill wrapping and touch spotlight effects.</string>
+    <string name="settings_nav_gesture_range_footer">Vertical active region for the back gesture. Masks preview the dead zones while dragging; masked areas pass touches to the app.</string>
+    <string name="settings_nav_button_glass_capsule_summary_special">Capsule-shaped nav button backgrounds: minimal backing, droplet feel, isolated pill wrapping, touch spotlight.</string>
     <string name="settings_nav_button_glass_mask_title">Custom Capsule Mask Color</string>
-    <string name="settings_nav_button_glass_mask_summary">Enable to customize handle and capsule mask color and opacity for light and dark modes</string>
+    <string name="settings_nav_button_glass_mask_summary">Customize handle and capsule mask color and opacity in light and dark modes.</string>
 
     <!-- ColorOS Camera Assistant -->
     <string name="camera_tips_title">About Camera Assistant</string>
     <string name="camera_tips_message">Only the realOS tab is injected into the camera settings tab bar for now.</string>
     <string name="camera_section_injection_title">Camera Settings Injection</string>
     <string name="camera_shortcut_realos_tab_title">realOS Tab</string>
-    <string name="camera_shortcut_realos_tab_summary">Append a realOS tab after General, Photo and Video; the page currently shows placeholder content</string>
+    <string name="camera_shortcut_realos_tab_summary">Adds a realOS tab after General, Photo, Video (placeholder content for now).</string>
     <string name="camera_shortcut_realos_tab_hint">Open the realOS tab</string>
     <string name="camera_open_settings_failed">Failed to open camera settings</string>
 
@@ -397,7 +397,6 @@
 
     <!-- Launcher combination mode -->
     <string name="launcher_category_mode_title">Combination</string>
-    <string name="launcher_category_enhanced_title">Enhanced category page</string>
     <string name="launcher_category_mode_summary">Use custom groups and control the Recently installed group</string>
     <string name="launcher_category_recent_install_title">Recently installed group</string>
     <string name="launcher_category_recent_install_summary">Show the recently installed apps group</string>
@@ -434,7 +433,7 @@
     <string name="launcher_category_name_dialog_placeholder">Enter a group name</string>
     <string name="launcher_category_unnamed_group">Unnamed group</string>
     <string name="launcher_category_delete_dialog_title">Delete group</string>
-    <string name="launcher_category_delete_dialog_message">Apps in this group will move to Other.</string>
+    <string name="launcher_category_delete_dialog_message">Apps in this group move to Other.</string>
     <string name="launcher_category_clear_input">Clear</string>
     <string name="launcher_category_group_visible_title">Show group</string>
     <string name="launcher_category_loading_apps">Loading apps…</string>
@@ -452,7 +451,7 @@
     <string name="launcher_category_layout_panel_title">Card layout</string>
     <string name="launcher_category_layout_reset">Reset to 2×2</string>
     <string name="launcher_memory_hooks_title">Recents Memory Display</string>
-    <string name="launcher_memory_hooks_summary">Unlock the stock memory display and add the real-memory switch in launcher settings</string>
+    <string name="launcher_memory_hooks_summary">Unlocks the stock memory display; adds the real-memory switch in launcher settings.</string>
     <string name="launcher_recents_extra_styles_title">Recents UI Enhancement</string>
     <string name="launcher_recents_extra_styles_summary">Add extra styles to the recents style picker in launcher settings</string>
     <string name="launcher_color_filter_title">Color Filter for More Icon Packs</string>
@@ -462,12 +461,11 @@
     <string name="launcher_dock_entry_summary">From realOS</string>
     <string name="launcher_docker_bg_section_title">Bottom Dock Background</string>
     <string name="launcher_docker_bg_footer">Changes apply without restarting the launcher.</string>
-    <string name="launcher_docker_bg_title">Dock background layer</string>
     <string name="launcher_docker_bg_summary">Wrap the bottom icons in a rounded background on all devices</string>
     <string name="launcher_docker_bg_blur_title">Blur overlay</string>
     <string name="launcher_docker_bg_blur_summary">Add the ColorOS native blur to the dock background</string>
     <string name="launcher_docker_bg_radius_title">Dock Radius</string>
-    <string name="launcher_docker_bg_radius_footer">Multiplier of the stock corner radius. Applied to the launcher without a restart.</string>
+    <string name="launcher_docker_bg_radius_footer">Multiplier of the stock corner radius. No launcher restart needed.</string>
     <string name="launcher_docker_bg_radius_slider_title">Radius multiplier</string>
     <string name="launcher_docker_bg_radius_value">%.2fx</string>
     <string name="launcher_docker_bg_mask_title">Mask colour</string>
@@ -505,7 +503,7 @@
     <!-- Media Provider -->
     <string name="media_provider_app_name">Media Provider</string>
     <string name="media_provider_tips_title">About Media Picker Refresh</string>
-    <string name="media_provider_tips_message">Media Provider normally waits for Gallery\'s throttled sync before telling the system photo picker that media changed. This switch triggers a local picker sync as soon as a photo or video is added, updated, or removed.</string>
+    <string name="media_provider_tips_message">Triggers a local picker sync immediately when a photo or video is added, updated, or removed. Off: Gallery throttled sync applies.</string>
     <string name="media_provider_section_features_title">Photo Picker</string>
     <string name="media_provider_picker_refresh_title">Real-time Media Refresh</string>
     <string name="media_provider_picker_refresh_summary">Refresh the system photo picker immediately after media changes</string>
@@ -513,7 +511,7 @@
     <!-- Wallet -->
     <string name="wallet_app_name">Wallet</string>
     <string name="wallet_tips_title">About Non-NFC Card Customization</string>
-    <string name="wallet_tips_message">Official customization is limited to simulated NFC door cards. Enable this feature to add custom cover support for more card types.</string>
+    <string name="wallet_tips_message">Adds custom cover support for more card types. Official customization covers simulated NFC door cards only.</string>
     <string name="wallet_section_features_title">Card Personalization</string>
     <string name="wallet_non_nfc_diy_title">Non-NFC Card Customization</string>
     <string name="wallet_non_nfc_diy_summary">Allow customizing cover and name for transit and bank cards</string>
@@ -528,7 +526,7 @@
     <string name="wallet_custom_page_cover_label">Card Cover</string>
     <string name="wallet_custom_page_cover_add">Add</string>
     <string name="wallet_custom_page_cover_delete_title">Delete cover</string>
-    <string name="wallet_custom_page_cover_delete_message">The image will be removed from the local pool.</string>
+    <string name="wallet_custom_page_cover_delete_message">Remove this image from the local pool.</string>
     <string name="wallet_crop_title">Crop Cover</string>
     <string name="wallet_crop_confirm">Done</string>
     <string name="wallet_crop_saving">Saving...</string>
@@ -555,7 +553,7 @@
     <string name="settings_feature_switch_app_name">System Settings</string>
     <string name="settings_detail_title">System Settings</string>
     <string name="settings_tips_title">Staging Feature Switches</string>
-    <string name="settings_tips_message">These software features run entirely in the Android framework user space without hardware chips or custom kernel drivers. Toggling a feature modifies system feature queries in Settings and related apps. Tap the restart icon on the top right to restart Settings for changes to take effect.</string>
+    <string name="settings_tips_message">Software features only. No hardware chips or custom drivers. Restart Settings after toggling.</string>
     <string name="restart_success_settings">Settings restarted</string>
     <string name="restart_success_clock_font">Clock font hosts restarted</string>
 
@@ -659,7 +657,7 @@
     <string name="oplus_input_restart_action">Force restart keyboard</string>
     <string name="oplus_input_restart_success">Keyboard restarted</string>
     <string name="oplus_input_tips_title">Settings entry</string>
-    <string name="oplus_input_tips_message">When enabled, tap an item to open the keyboard settings page. If blocked, grant root permission.</string>
+    <string name="oplus_input_tips_message">Tap an item to open the keyboard settings page. If blocked, grant root.</string>
     <string name="oplus_input_section_core_features">Core features</string>
     <string name="oplus_input_host_app_footer">Light and sound effects inspired by Samsung Keyboard &amp; KeysCafe</string>
     <string name="oplus_input_liquid_glass_summary">ColorOS 17 native dynamic frosted liquid glass workshop</string>
@@ -687,13 +685,13 @@
     <string name="system_framework_autofill_section">Inline Autofill</string>
     <string name="system_framework_fido_section">FIDO2 Scan</string>
     <string name="system_framework_fido_redirect_title">FIDO2 scan redirect</string>
-    <string name="system_framework_fido_redirect_summary">Open system passkey authentication for FIDO:/ QR codes instead of a browser search</string>
+    <string name="system_framework_fido_redirect_summary">FIDO:/ QR codes open system passkey authentication instead of a browser search.</string>
     <string name="system_framework_intent_section">Intent Resolution</string>
     <string name="system_framework_intent_align_title">Align link resolution (Scanner / Fluid Cloud)</string>
-    <string name="system_framework_intent_align_summary">Only applies to OPPO Scanner and Fluid Cloud: ignore their hardcoded targets and resolve by default app, apps that declare support, then the default browser</string>
+    <string name="system_framework_intent_align_summary">OPPO Scanner and Fluid Cloud only: drop their hardcoded targets and resolve by default app, supporting apps, then default browser.</string>
     <string name="system_framework_mydevices_section">Device Space</string>
     <string name="system_framework_mydevices_hans_bypass_title">Allow background Controls binding</string>
-    <string name="system_framework_mydevices_hans_bypass_summary">Allow realOS and Device Space to bind ControlsProviderService without OplusHans background restriction</string>
+    <string name="system_framework_mydevices_hans_bypass_summary">Let realOS and Device Space bind ControlsProviderService past the Hans background restriction.</string>
 
     <!-- SystemUI navigation detail page -->
     <string name="system_nav_section_title">System navigation</string>
@@ -724,7 +722,7 @@
     <string name="log_level_debug">Debug and above</string>
     <string name="log_level_verbose">Verbose</string>
     <string name="settings_hide_launcher_icon_title">Hide launcher icon</string>
-    <string name="settings_hide_launcher_icon_summary">Hide the module entry from the app drawer; open it from LSPosed Manager instead</string>
+    <string name="settings_hide_launcher_icon_summary">Hidden from the app drawer. Open from LSPosed Manager.</string>
     <string name="settings_section_about">About and support</string>
     <string name="settings_version_title">Version</string>
     <string name="settings_ui_system_title">Control library</string>
@@ -737,19 +735,19 @@
     <string name="clock_font_system_clock_section">System clocks</string>
     <string name="clock_font_system_clock_title">Status bar and notification clock</string>
     <string name="clock_font_system_clock_summary">Use the applied clock font for the status bar and notification center clocks.</string>
-    <string name="clock_font_system_clock_footer">The control center clock stays unchanged. Restart clock font hosts if the change does not appear immediately.</string>
+    <string name="clock_font_system_clock_footer">Control-center clock unchanged. Restart clock font hosts if the change does not appear.</string>
 
     <!-- Status bar clock seconds conversion -->
     <string name="clock_seconds_always">Hours, minutes, and seconds</string>
     <string name="clock_seconds_config_section">Status bar clock</string>
     <string name="clock_seconds_config_title">Enable persistent clock seconds</string>
-    <string name="clock_seconds_config_summary">Changes “Hours, minutes, and seconds (5 minutes)” to persistent “Hours, minutes, and seconds” in Settings &gt; Status bar &gt; Display Time. Restart Settings after changing.</string>
-    <string name="clock_seconds_config_footer">After turning this off and restarting Settings, the native 5-minute option returns; an active persistent state is downgraded to 5 minutes.</string>
+    <string name="clock_seconds_config_summary">Renames “Hours, minutes, and seconds (5 minutes)” to “Hours, minutes, and seconds” in Settings &gt; Status bar &gt; Display Time. Restart Settings.</string>
+    <string name="clock_seconds_config_footer">Off + restart Settings restores the native 5-minute option; an active persistent state downgrades to 5 minutes.</string>
     <string name="clock_font_section_imported">Imported fonts</string>
     <string name="clock_font_import_action">Import TTF</string>
     <string name="clock_font_importing">Validating and importing…</string>
     <string name="clock_font_empty">No imported clock fonts</string>
-    <string name="clock_font_footer">Fonts are stored inside realOS. Removing a font hides it from the clock font list but keeps the clock using it; permanently delete it from Hidden.</string>
+    <string name="clock_font_footer">Fonts stored in realOS. Removing hides a font from the list; clocks using it keep working. Delete permanently from Hidden.</string>
     <string name="clock_font_type_fixed">Fixed</string>
     <string name="clock_font_type_flex">Flex</string>
     <string name="clock_font_weight_dynamic">Variable weight</string>
@@ -761,11 +759,11 @@
     <string name="clock_font_restore">Restore</string>
     <string name="clock_font_delete">Remove</string>
     <string name="clock_font_remove_title">Remove this font?</string>
-    <string name="clock_font_remove_message">It disappears from the clock font list but stays available to the clock currently using it. Restore it from Hidden at any time.</string>
+    <string name="clock_font_remove_message">Removed from the clock font list. Clocks using it keep rendering. Restore from Hidden any time.</string>
     <string name="clock_font_remove_confirm">Remove</string>
     <string name="clock_font_purge">Delete permanently</string>
     <string name="clock_font_delete_title">Permanently delete this font?</string>
-    <string name="clock_font_delete_message">The font file will be deleted. If a clock is still using it, the clock will fall back to the default font.</string>
+    <string name="clock_font_delete_message">Delete the font file? Clocks using it fall back to the default font.</string>
     <string name="clock_font_delete_confirm">Delete</string>
     <string name="clock_font_cancel">Cancel</string>
     <string name="clock_font_import_success">Imported %1$s</string>
@@ -778,13 +776,13 @@
     <string name="clock_font_error_unsupported_format">Only TrueType .ttf fonts with glyf outlines are supported.</string>
     <string name="clock_font_error_missing_glyphs">The font must contain digits 0-9 and a colon.</string>
     <string name="clock_font_error_no_variation">The font has no usable variable weight axis.</string>
-    <string name="clock_font_error_weight_range">The weight axis must cover 100 to 700 for Fixed fonts, or 100 to 1000 for Flex fonts.</string>
+    <string name="clock_font_error_weight_range">Weight axis must cover 100–700 (Fixed) or 100–1000 (Flex).</string>
     <string name="clock_font_error_height_range">The HGHT axis must cover 1 to 1000 for Flex fonts.</string>
     <string name="clock_font_error_avar_unsupported">Flex fonts with an avar table are not supported.</string>
     <string name="clock_font_error_io">The font could not be read or written.</string>
     <string name="clock_font_error_duplicate">This font is already imported.</string>
     <string name="clock_font_tips_title">Clock font notes</string>
-    <string name="clock_font_tips_message">Fixed fonts use a continuous weight axis. Flex fonts additionally need an HGHT 1-1000 axis for vertical stretching. Reopen the clock font panel after importing.</string>
+    <string name="clock_font_tips_message">Fixed: continuous weight axis. Flex: also requires an HGHT 1–1000 axis. Reopen the clock font panel after importing.</string>
     <string name="clock_font_restart_action">Restart clock font hosts</string>
 
     <!-- realOS system font manager -->
@@ -794,7 +792,7 @@
     <string name="system_font_empty">No imported fonts</string>
     <string name="system_font_delete">Delete</string>
     <string name="system_font_in_use">In use</string>
-    <string name="system_font_deleted_slot">Font file deleted; the system keeps using the current slot copy until another font is selected</string>
+    <string name="system_font_deleted_slot">Font file deleted. The current slot copy remains until another font is selected.</string>
     <string name="system_font_preview_sample">Aa Font preview The quick brown fox jumps over the lazy dog</string>
     <string name="system_font_import_success">Imported %1$s</string>
     <string name="system_font_duplicate">Already imported: %1$s</string>
@@ -802,20 +800,20 @@
     <string name="system_font_error_format">TTC/WOFF fonts are not supported; use TTF or OTF</string>
     <string name="system_font_error_invalid">Font file is malformed or incomplete</string>
     <string name="system_font_error_io">Failed to read the font file</string>
-    <string name="system_font_footer">Fonts are stored inside realOS. Select a card in the Settings font page and tap Apply to use it. Deleting the active font removes its stored file; the system keeps using the current slot copy until another font is selected.</string>
+    <string name="system_font_footer">Fonts stored in realOS. Select a card in Settings and tap Apply. Deleting the active font removes its file; the slot copy remains until another font is selected.</string>
     <string name="system_font_tips_title">About font sideloading</string>
-    <string name="system_font_tips_message">Use fonts that cover the system language. Deleting the active font does not change the current system font; select another font in Settings to replace it.</string>
+    <string name="system_font_tips_message">Use a font that covers the system language. Deleting the active font does not replace the current system font; select another font in Settings.</string>
     <string name="settings_font_section">Fonts</string>
     <string name="settings_font_config_title">Custom font configuration</string>
-    <string name="settings_font_config_summary">Shows imported fonts and appends the realOS font manager card. Turning this off only hides the realOS font entries; the font library and current font stay unchanged.</string>
+    <string name="settings_font_config_summary">Shows imported fonts and the realOS font manager card. Off only hides realOS entries; the library and current font stay unchanged.</string>
     <string name="settings_font_hide_theme_store_title">Hide theme-store font entry</string>
     <string name="settings_font_hide_theme_store_summary">Hides the theme-store \"More fonts\" card on the Settings font page.</string>
     <string name="settings_font_tips_title">Custom font configuration</string>
-    <string name="settings_font_tips_message">The first switch appends realOS font cards and the font manager to the Settings font page. The second hides the theme-store \"More fonts\" card. Disabling the first switch only hides the realOS entries; stored fonts and the current system font stay unchanged.</string>
+    <string name="settings_font_tips_message">First switch: show realOS fonts in the Settings font page. Second switch: hide the theme-store card. Turning the first off only hides realOS entries; stored fonts and the current system font stay unchanged.</string>
     <string name="camera_realos_tab_appearance">Appearance</string>
     <string name="camera_realos_tab_appearance_footer">Applies to the settings page only; the viewfinder stays unchanged</string>
     <string name="camera_realos_tab_theme_follow_title">Follow system theme and accent color</string>
-    <string name="camera_realos_tab_theme_follow_summary">Switch the settings page with the system dark mode and match the closest palette to the system accent color</string>
+    <string name="camera_realos_tab_theme_follow_summary">Settings page follows system dark mode; palette matches the closest system accent color.</string>
     <string name="launcher_real_memory_title">Real memory info</string>
     <string name="launcher_real_memory_summary">Replace the official placeholder text with real kernel data: physical RAM usage, zRAM compression ratio and swap usage</string>
     <string name="launcher_memory_available_suffix">" available"</string>
@@ -840,7 +838,7 @@
     <string name="games_skin_genshin_shenlilinghua">Genshin Impact - Ayaka</string>
     <string name="games_skin_naruto">Naruto</string>
     <string name="games_page_tips_title">Skin list</string>
-    <string name="games_page_tips_message">Game Assistant only lists three skins by default. This adds the remaining skins it already ships. Restart Game Assistant, then pick a skin in the panel settings.</string>
+    <string name="games_page_tips_message">Adds the built-in skins Game Assistant only lists on limited models. Restart Game Assistant, then pick a skin in the panel settings.</string>
 <string name="color_picker_alpha_value">%1$d%%</string>
     <string name="color_picker_alpha_title">Opacity</string>
     <string name="color_picker_hex_title">Hex value</string>

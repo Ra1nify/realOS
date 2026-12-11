@@ -416,7 +416,7 @@ class OplusWorkshopView(context: Context) : FrameLayout(context) {
 
         val pageRoot = CouiComponentFactory.createOfficialPageRoot(
             context = context,
-            title = OplusWorkshopUiText.getLiquidGlassTitle(context),
+            title = OplusWorkshopUiText.getLiquidGlassPrefTitle(context),
             contentScrollView = scrollView,
             onBackClick = { (context as? Activity)?.finish() },
             showKeyboardPreview = true

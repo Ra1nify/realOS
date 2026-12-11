@@ -41,7 +41,7 @@ fun OplusEnhancementsCompose(activity: Activity) {
     }
 
     InjectPage(
-        title = OplusWorkshopUiText.getEnhancementsTitle(context),
+        title = OplusWorkshopUiText.getEnhancementsPrefTitle(context),
         onBack = { activity.finish() },
     ) {
         BasicComponentGroup(

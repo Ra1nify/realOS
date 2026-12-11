@@ -88,7 +88,7 @@ class OplusEnhancementsView(context: Context) : FrameLayout(context) {
 
         val pageRoot = CouiComponentFactory.createOfficialPageRoot(
             context = context,
-            title = OplusWorkshopUiText.getEnhancementsTitle(context),
+            title = OplusWorkshopUiText.getEnhancementsPrefTitle(context),
             contentScrollView = scrollView,
             onBackClick = { (context as? Activity)?.finish() }
         )
