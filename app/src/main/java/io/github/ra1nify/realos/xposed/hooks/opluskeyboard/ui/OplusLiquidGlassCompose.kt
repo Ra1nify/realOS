@@ -116,7 +116,7 @@ fun OplusLiquidGlassCompose(activity: Activity) {
 }
 
 InjectPage(
-    title = OplusWorkshopUiText.getToolbarTitle(context),
+    title = OplusWorkshopUiText.getLiquidGlassPrefTitle(context),
     onBack = { activity.finish() },
     actions = { KeyboardPreviewActionButton() },
 ) {

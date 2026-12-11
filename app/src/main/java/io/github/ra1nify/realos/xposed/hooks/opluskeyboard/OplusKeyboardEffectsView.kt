@@ -311,7 +311,7 @@ class OplusKeyboardEffectsView(context: Context) : FrameLayout(context) {
 
         val pageRoot = CouiComponentFactory.createOfficialPageRoot(
             context = context,
-            title = OplusWorkshopUiText.getKeyboardEffectsTitle(context),
+            title = OplusWorkshopUiText.getKeyboardEffectsPrefTitle(context),
             contentScrollView = scrollView,
             onBackClick = { (context as? Activity)?.finish() },
             showKeyboardPreview = true

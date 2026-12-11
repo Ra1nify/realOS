@@ -100,7 +100,7 @@ fun LauncherDetailScreen(
             )
             HorizontalDivider()
             SwitchPreference(
-                title = stringResource(R.string.launcher_category_enhanced_title),
+                title = stringResource(R.string.launcher_category_page_title),
                 summary = stringResource(R.string.launcher_category_mode_summary),
                 startAction = { Icon(Icons.Outlined.Widgets, null) },
                 checked = categoryModeEnabled,
@@ -111,7 +111,7 @@ fun LauncherDetailScreen(
             )
             HorizontalDivider()
             SwitchPreference(
-                title = stringResource(R.string.launcher_docker_bg_title),
+                title = stringResource(R.string.launcher_dock_page_title),
                 summary = stringResource(R.string.launcher_docker_bg_summary),
                 startAction = { Icon(Icons.Outlined.Layers, null) },
                 checked = dockerBgEnabled,

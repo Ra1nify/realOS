@@ -50,7 +50,7 @@ fun OplusKeyboardSoundCompose(activity: Activity) {
     }
 
     InjectPage(
-        title = OplusWorkshopUiText.getKeyboardSoundsTitle(context),
+        title = OplusWorkshopUiText.getKeyboardSoundsPrefTitle(context),
         onBack = { activity.finish() },
         actions = { KeyboardPreviewActionButton() },
     ) {

@@ -102,7 +102,7 @@ fun OplusKeyboardEffectsCompose(activity: Activity) {
     }
 
     InjectPage(
-        title = OplusWorkshopUiText.getKeyboardEffectsTitle(context),
+        title = OplusWorkshopUiText.getKeyboardEffectsPrefTitle(context),
         onBack = { activity.finish() },
         actions = { KeyboardPreviewActionButton() },
     ) {
