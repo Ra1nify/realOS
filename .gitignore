@@ -37,6 +37,8 @@ app/src/main/keepRules/realos-scope.keep
 /.agents/skills/smart-agent-orchestrator/calibration
 local.properties
 /app/release
+# Local scratch (jadx dumps, etc.)
+/scratch/
 
 # Development notes: working documents, not shipped or published
 /docs/dev/
