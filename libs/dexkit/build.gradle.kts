@@ -65,6 +65,6 @@ android {
 }
 
 dependencies {
-    // DexKit schema ABI 23.5.26; Java runtime 25.2.10.
-    implementation("com.google.flatbuffers:flatbuffers-java:25.2.10")
+    // DexKit schema ABI: 23.5.26.
+    implementation("com.google.flatbuffers:flatbuffers-java:23.5.26")
 }
