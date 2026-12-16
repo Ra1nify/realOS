@@ -90,6 +90,7 @@ if (buildMode != BUILD_MODE_FULL && buildMode != BUILD_MODE_LITE) {
             " Build aborted, nothing produced."
     )
 }
+@Deprecated("Lite mode is deprecated; use the full build.", level = DeprecationLevel.WARNING)
 val isLiteBuild = buildMode == BUILD_MODE_LITE
 
 val liteTarget: String? = if (isLiteBuild) {
@@ -840,8 +841,10 @@ androidComponents {
             output.versionCode.set(if (isRelease) releaseVersionCode else debugVersionCode)
             val baseVersionName = if (isRelease) releaseVersionName else debugVersionName
             output.versionName.set(if (isLiteBuild) "$baseVersionName-lite-$liteTarget" else baseVersionName)
-            // Artifact naming: app-full-release.apk / app-lite-release.apk (and the debug equivalents).
-            output.outputFileName.set("app-$flavor-${variant.buildType}.apk")
+            // Full release artifact is app-release.apk; others keep flavor-buildType naming.
+            output.outputFileName.set(
+                if (isRelease && flavor == "full") "app-release.apk" else "app-$flavor-${variant.buildType}.apk"
+            )
         }
     }
 }
