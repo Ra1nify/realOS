@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -82,9 +84,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -234,7 +234,7 @@ private fun DevicePanelHalfSheet(
     var moreMenuExpanded by remember { mutableStateOf(false) }
     val moreMenuAnchor = rememberCouiMenuAnchor()
     var editingTextEntity by remember { mutableStateOf<SmartRelatedEntity?>(null) }
-    var textDialogValue by remember { mutableStateOf(TextFieldValue("")) }
+    val textState = rememberTextFieldState("")
 
     // Keyed on Unit so later layout height changes never cancel the enter spring mid-flight.
     LaunchedEffect(Unit) {
@@ -468,10 +468,7 @@ private fun DevicePanelHalfSheet(
                                             enabled = rel.isOnline,
                                             onClick = {
                                                 editingTextEntity = rel
-                                                textDialogValue = TextFieldValue(
-                                                    text = rel.state,
-                                                    selection = TextRange(rel.state.length),
-                                                )
+                                                textState.setTextAndPlaceCursorAtEnd(rel.state)
                                             },
                                         )
                                     }
@@ -621,8 +618,7 @@ private fun DevicePanelHalfSheet(
     val textTarget = editingTextEntity
     if (textTarget != null) {
         InputDialog(
-            value = textDialogValue,
-            onValueChange = { textDialogValue = it },
+            state = textState,
             onDismissRequest = { editingTextEntity = null },
             title = textTarget.name,
             placeholder = stringResource(R.string.mydevices_text_input_hint),
@@ -631,7 +627,7 @@ private fun DevicePanelHalfSheet(
                 text = stringResource(R.string.mydevices_text_confirm),
                 style = CouiDialogActionStyle.Primary,
                 onClick = {
-                    val nextVal = textDialogValue.text.trim()
+                    val nextVal = textState.text.toString().trim()
                     editingTextEntity = null
                     dispatch(textTarget.entityId, SmartActionType.SET_TEXT, value = nextVal)
                 },

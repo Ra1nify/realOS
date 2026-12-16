@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material3.Surface
@@ -138,9 +140,9 @@ fun LauncherCategoryPage(
     var renameTarget by remember { mutableStateOf<LauncherCategoryGroup?>(null) }
     var renameStockId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<LauncherCategoryGroup?>(null) }
-    var inputValue by remember { mutableStateOf(TextFieldValue()) }
+    val inputState = rememberTextFieldState()
     var pendingSelectedKeys by remember(initialSelectedKeys) { mutableStateOf(initialSelectedKeys) }
-    var selectionNameValue by remember { mutableStateOf(TextFieldValue()) }
+    val selectionNameState = rememberTextFieldState()
     var showSelectionNameDialog by remember { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<LauncherCategoryAppEntry>>(emptyList()) }
     var loadingApps by remember { mutableStateOf(true) }
@@ -167,20 +169,14 @@ fun LauncherCategoryPage(
     fun openNameDialog(group: LauncherCategoryGroup?) {
         renameTarget = group
         renameStockId = null
-        inputValue = TextFieldValue(
-            text = group?.name.orEmpty(),
-            selection = TextRange(group?.name?.length ?: 0),
-        )
+        inputState.setTextAndPlaceCursorAtEnd(group?.name.orEmpty())
         showAddDialog = group == null
     }
 
     fun openStockRenameDialog(stockId: String, currentTitle: String) {
         renameTarget = null
         renameStockId = stockId
-        inputValue = TextFieldValue(
-            text = currentTitle,
-            selection = TextRange(currentTitle.length),
-        )
+        inputState.setTextAndPlaceCursorAtEnd(currentTitle)
         showAddDialog = false
     }
 
@@ -367,7 +363,7 @@ fun LauncherCategoryPage(
                                 },
                                 enabled = config.groups.size < LauncherCategoryConfig.MAX_GROUPS,
                                 onClick = {
-                                    selectionNameValue = TextFieldValue()
+                                    selectionNameState.setTextAndPlaceCursorAtEnd("")
                                     showSelectionNameDialog = true
                                 },
                             )
@@ -690,13 +686,12 @@ fun LauncherCategoryPage(
                 val stockTargetId = renameStockId
                 val renaming = renameTarget != null || stockTargetId != null
                 val editingId = renameTarget?.id ?: stockTargetId
-                val trimmedInput = inputValue.text.trim()
+                val trimmedInput = inputState.text.toString().trim()
                 val duplicateName = isDuplicateCategoryName(config, editingId, trimmedInput)
                 val validLength = trimmedInput.length <= LauncherCategoryConfig.MAX_NAME_LENGTH &&
                     (stockTargetId == null || trimmedInput.isNotEmpty())
                 InputDialog(
-                    value = inputValue,
-                    onValueChange = { inputValue = it },
+                    state = inputState,
                     onDismissRequest = {
                         showAddDialog = false
                         renameTarget = null
@@ -758,13 +753,13 @@ fun LauncherCategoryPage(
             }
 
             if (showSelectionNameDialog) {
+                val selectionNameTrimmed = selectionNameState.text.toString().trim()
                 val duplicateName = config.groups.any {
                     it.name.isNotBlank() &&
-                        it.name.equals(selectionNameValue.text.trim(), ignoreCase = true)
+                        it.name.equals(selectionNameTrimmed, ignoreCase = true)
                 }
                 InputDialog(
-                    value = selectionNameValue,
-                    onValueChange = { selectionNameValue = it },
+                    state = selectionNameState,
                     onDismissRequest = { showSelectionNameDialog = false },
                     title = stringResource(R.string.launcher_category_new_group),
                     placeholder = stringResource(R.string.launcher_category_name_dialog_placeholder),
@@ -772,9 +767,9 @@ fun LauncherCategoryPage(
                     placement = CouiDialogPlacement.Center,
                     confirmAction = CouiDialogAction(
                         text = stringResource(R.string.oplus_input_dialog_ok),
-                        enabled = selectionNameValue.text.trim().length <= LauncherCategoryConfig.MAX_NAME_LENGTH &&
+                        enabled = selectionNameTrimmed.length <= LauncherCategoryConfig.MAX_NAME_LENGTH &&
                             !duplicateName,
-                        onClick = { createGroupForPending(selectionNameValue.text) },
+                        onClick = { createGroupForPending(selectionNameState.text.toString()) },
                         style = CouiDialogActionStyle.Primary,
                     ),
                     dismissAction = CouiDialogAction(

@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,8 +60,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionColors
@@ -288,15 +289,13 @@ private fun HexInputDialog(
     onDismissRequest: () -> Unit,
 ) {
     val scheme = CouiTheme.colorScheme
-    var value by remember { mutableStateOf(TextFieldValue(initialColor.toHexArgb())) }
-    val parsed = parseHexArgb(value.text)
+    val textState = rememberTextFieldState(initialColor.toHexArgb())
+    val parsed = parseHexArgb(textState.text.toString())
 
     InputDialog(
-        value = value,
-        onValueChange = { new ->
-            val filtered = filterHexInput(new.text)
-            // Only rewrite the value when filtering changed something, so the caret survives typing.
-            value = if (filtered == new.text) new else TextFieldValue(filtered, TextRange(filtered.length))
+        state = textState,
+        inputTransformation = InputTransformation.byValue { _, proposed ->
+            filterHexInput(proposed.toString())
         },
         onDismissRequest = onDismissRequest,
         confirmAction =
