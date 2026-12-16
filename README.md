@@ -1,7 +1,7 @@
 <p align="center">
-  <img src="app/src/main/stencil-playstore.png" width="108" height="108" alt="realOS Stencil Icon" />
+  <img src="https://github.com/user-attachments/assets/80c26726-4982-40d3-a69b-ff8b4009bf7a" width="108" height="108" alt="realOS Stencil Icon" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="app/src/main/dotmatrix-playstore.png" width="108" height="108" alt="realOS Dot Matrix Icon" />
+  <img src="https://github.com/user-attachments/assets/7f3d2992-b467-4120-a15d-f4432b42c412" width="108" height="108" alt="realOS Dot Matrix Icon" />
 </p>
 
 <h1 align="center">realOS</h1>
