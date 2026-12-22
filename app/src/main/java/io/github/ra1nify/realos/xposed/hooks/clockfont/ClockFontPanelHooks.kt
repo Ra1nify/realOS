@@ -31,12 +31,12 @@ internal object ClockFontPanelHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        hookFontPanelData(module, loader, symbols)
-        hookFontPanelSelected(module, loader, symbols)
         hookFontPanelSeekBarEnable(module, loader, symbols)
         hookFontPanelListListener(module, loader, symbols)
-        hookCommonUtilsTypeface(module, loader, symbols)
-        hookKStyleUtil(module, loader, symbols)
+        hookFontListSetup(module, loader, symbols)
+        hookLegacyFontPanelData(module, loader, symbols)
+        hookLegacyFontPanelSelected(module, loader, symbols)
+        hookLegacyKStyleUtil(module, loader, symbols)
         hookClockLayoutSelectionPanel(module, loader, symbols)
     }
 
@@ -47,16 +47,12 @@ internal object ClockFontPanelHooks {
         seekBarEnableMethod = null
     }
 
-    private fun hookFontPanelData(
+    private fun hookLegacyFontPanelData(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val method = symbols.panelSetFontData?.restore(loader)
-        if (method == null) {
-            return ClockFontHookSupport.logMissing(module, "panelSetFontData")
-        }
-
+        val method = symbols.legacyPanelSetFontData?.restore(loader) ?: return
         ClockFontHookSupport.safeHook(
             module,
             method,
@@ -88,16 +84,12 @@ internal object ClockFontPanelHooks {
         }
     }
 
-    private fun hookFontPanelSelected(
+    private fun hookLegacyFontPanelSelected(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val method = symbols.panelSetFontSelected?.restore(loader)
-        if (method == null) {
-            return ClockFontHookSupport.logMissing(module, "panelSetFontSelected")
-        }
-
+        val method = symbols.legacyPanelSetFontSelected?.restore(loader) ?: return
         ClockFontHookSupport.safeHook(
             module,
             method,
@@ -145,15 +137,72 @@ internal object ClockFontPanelHooks {
         }
     }
 
+    /**
+     * New controller entry point: jh0.n(owner, previewText, layoutType, currentFamily,
+     * fontList, weight, rate, stateHolder, fontListener, weightListener, defaultMask).
+     * Injects custom fonts into the time-font list and tracks the initial selection.
+     */
+    private fun hookFontListSetup(
+        module: XposedModule,
+        loader: ClassLoader,
+        symbols: ClockFontPluginSymbols
+    ) {
+        val method = symbols.panelListSetupMethod?.restore(loader) ?: return
+        val panelField = symbols.panelListSetupOwnerField?.restore(loader) ?: return
+        if (method.parameterTypes.size != 11) return
+
+        ClockFontHookSupport.safeHook(
+            module,
+            method,
+            "KeyguardStyleFontListSetup"
+        ) { chain ->
+            val args = chain.args.toTypedArray()
+            val defaultMask = (args.getOrNull(10) as? Number)?.toInt() ?: 0
+            val layoutType = if ((defaultMask and 2) != 0) {
+                0
+            } else {
+                (args.getOrNull(2) as? Number)?.toInt() ?: 0
+            }
+            val rawSelected = args.getOrNull(3) as? String
+            val selected = normalizeCustomValue(rawSelected)
+            if (selected != rawSelected && selected != null) args[3] = selected
+
+            var visibleList: List<String>? = null
+            if (layoutType == 0) {
+                val original = (args.getOrNull(4) as? Array<*>)?.filterIsInstance<String>()
+                    ?: emptyList()
+                val custom = ClockFontHost.listValues()
+                val augmented = ClockFontListAugmenter.augment(original, custom, true)
+                if (augmented.size != original.size) {
+                    args[4] = augmented.toTypedArray()
+                }
+                visibleList = augmented
+            }
+
+            val result = chain.proceed(args)
+            val owner = args.getOrNull(0)
+            val panel = if (owner != null) {
+                runCatching { panelField.get(owner) }.getOrNull()
+            } else {
+                null
+            }
+            if (panel != null) {
+                panelLayoutTypes[panel] = layoutType
+                if (selected != null) selectedFonts[panel] = selected
+                if (visibleList != null) panelFontLists[panel] = visibleList
+                applyCustomFontSeekBarIfApplicable(panel, selected)
+            }
+            result
+        }
+    }
+
     private fun hookFontPanelSeekBarEnable(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
         val method = symbols.panelSetSeekBarEnable?.restore(loader)
-        if (method == null) {
-            return ClockFontHookSupport.logMissing(module, "panelSetSeekBarEnable")
-        }
+            ?: return ClockFontHookSupport.logMissing(module, "panelSetSeekBarEnable")
         seekBarEnableMethod = method
 
         ClockFontHookSupport.safeHook(
@@ -184,9 +233,13 @@ internal object ClockFontPanelHooks {
         if (listenerInterface == null || method == null) {
             return ClockFontHookSupport.logMissing(module, "panelSetOnFontListListener")
         }
-        val onItemSelectName = symbols.panelFontListenerOnItemSelect?.methodName
+        val selectionMethod = symbols.panelFontListenerOnItemSelect?.restore(loader)
+        val onItemSelectName = selectionMethod?.name
+        val stringArgIndex = selectionMethod?.parameterTypes
+            ?.indexOfFirst { it == String::class.java }
+            ?.takeIf { it >= 0 } ?: 0
         if (onItemSelectName == null) {
-            Log.w(TAG, "onItemSelect descriptor missing; font selection tracking disabled")
+            Log.w(TAG, "font selection listener method missing; tracking disabled")
         }
 
         ClockFontHookSupport.safeHook(
@@ -209,7 +262,7 @@ internal object ClockFontPanelHooks {
                     }
 
                 if (onItemSelectName != null && invokedMethod.name == onItemSelectName) {
-                    val selected = args?.getOrNull(0) as? String
+                    val selected = args?.getOrNull(stringArgIndex) as? String
                     if (selected != null) {
                         selectedFonts[panel] = selected
                     }
@@ -239,36 +292,17 @@ internal object ClockFontPanelHooks {
         runCatching {
             method.isAccessible = true
             method.invoke(panel, dynamic)
+        }.onFailure {
+            Log.w(TAG, "failed to update seek bar enable: ${it.message}")
         }
     }
 
-    private fun hookCommonUtilsTypeface(
+    private fun hookLegacyKStyleUtil(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val method = symbols.commonUtilsBuildTypeFace?.restore(loader)
-            ?: return ClockFontHookSupport.logMissing(module, "commonUtilsBuildTypeFace")
-
-        ClockFontHookSupport.safeHook(module, method, "CommonUtils.buildTypeFace") { chain ->
-            val context = chain.args.getOrNull(0) as? Context
-            val value = chain.args.getOrNull(1) as? String
-            if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
-            val weight = (chain.args.getOrNull(2) as? Number)?.toInt() ?: 600
-            val height = (chain.args.getOrNull(3) as? Number)?.toInt() ?: 50
-            ClockFontHost.buildTypeface(context, value, weight, height, "CommonUtils")
-                ?: chain.proceed()
-        }
-    }
-
-    private fun hookKStyleUtil(
-        module: XposedModule,
-        loader: ClassLoader,
-        symbols: ClockFontPluginSymbols
-    ) {
-        val method = symbols.kStyleGetClockNumFont?.restore(loader)
-            ?: return ClockFontHookSupport.logMissing(module, "kStyleGetClockNumFont")
-
+        val method = symbols.legacyKStyleGetClockNumFont?.restore(loader) ?: return
         ClockFontHookSupport.safeHook(module, method, "KStyleUtil.getClockNumFont") { chain ->
             val context = chain.args.getOrNull(0) as? Context
             val value = chain.args.getOrNull(1) as? String
@@ -290,8 +324,9 @@ internal object ClockFontPanelHooks {
         symbols: ClockFontPluginSymbols
     ) {
         val method = symbols.clockLayoutPanelGetTargetTypeFace?.restore(loader)
-        val fontFamilyField = symbols.clockLayoutPanelFontFamily?.restore(loader)
-        if (method == null || fontFamilyField == null) {
+        val fontFamilyGetter = symbols.clockLayoutPanelFontFamilyGetter?.restore(loader)
+        val fontFamilyField = symbols.clockLayoutPanelFontFamilyField?.restore(loader)
+        if (method == null || (fontFamilyGetter == null && fontFamilyField == null)) {
             return ClockFontHookSupport.logMissing(module, "clockLayoutPanel")
         }
 
@@ -301,7 +336,10 @@ internal object ClockFontPanelHooks {
             "ClockLayoutSelectionPanel.getTargetTypeFace"
         ) { chain ->
             val panel = chain.thisObject as? View ?: return@safeHook chain.proceed()
-            val value = runCatching { fontFamilyField.get(panel) as? String }.getOrNull()
+            val value = runCatching {
+                (fontFamilyGetter?.invoke(panel) as? String)
+                    ?: (fontFamilyField?.get(panel) as? String)
+            }.getOrNull()
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
             // The host builds this one with wght only; HGHT stays at the font default.
             ClockFontHost.buildTypeface(

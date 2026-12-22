@@ -1,7 +1,6 @@
 package io.github.ra1nify.realos.xposed.hooks.clockfont
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.graphics.Typeface
 import android.util.AttributeSet
 import io.github.libxposed.api.XposedModule
@@ -9,20 +8,23 @@ import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.ra1nify.realos.xposed.symbol.AntiTearingCache
 import io.github.ra1nify.realos.xposed.symbol.ClassDescriptor
 import io.github.ra1nify.realos.xposed.symbol.ConstructorDescriptor
+import io.github.ra1nify.realos.xposed.symbol.DexKitRunner
 import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
 import io.github.ra1nify.realos.xposed.symbol.HookPointState
 import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.result.MethodData
 import java.io.File
-import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
-/** Resolves jadx-verified clock-plugin and SystemUI symbols with cache support. */
+/** Resolves clock-plugin and SystemUI symbols with cache support. */
 internal object ClockFontSymbolResolver {
 
     private const val TAG = "RealOS-ClockFontSymbols"
 
     /** Cache rule version. */
-    const val PLUGIN_RULE_VERSION = 2
+    const val PLUGIN_RULE_VERSION = 3
     const val SYSTEM_RULE_VERSION = 2
 
     private const val PLUGIN_CACHE_PREFS = "realos_clockfont_plugin_symbols"
@@ -31,30 +33,25 @@ internal object ClockFontSymbolResolver {
     /** Personality clock plugin package. */
     const val TARGET_PLUGIN = "com.oplus.keyguard.personality.clocks"
 
-    // Plugin classes.
+    // Stable class names used as structural anchors.
     private const val PANEL_CLASS =
         "com.oplus.keyguard.clock.common.view.font.OplusKeyguardStyleFontSettingPanel"
-    private const val FONT_LISTENER_INTERFACE =
-        "com.oplus.keyguard.clock.common.callback.IOplusKeyguardStyleFontListener"
-    private const val FONT_TYPEFACE_CACHE = "com.oplus.keyguard.clock.digital.util.FontTypefaceCache"
-    private const val COMMON_UTILS = "com.oplus.keyguard.clock.common.util.CommonUtils"
-    private const val KSTYLE_UTIL = "com.oplus.keyguard.clock.common.util.KStyleUtil"
-    private const val CLOCK_CONTAINER = "com.oplus.keyguard.clock.base.ui.view.ClockContainer"
-    private const val DIGITAL_COMPAT =
-        "com.oplus.keyguard.clock.digital.util.ext.DigitalClockStyleConfigCompatEx"
+    private const val CLOCK_CONTAINER =
+        "com.oplus.keyguard.clock.base.ui.view.ClockContainer"
     private const val CLOCK_LAYOUT_PANEL =
         "com.oplus.keyguard.clock.base.widget.stylepanel.ClockLayoutSelectionPanel"
-    private const val TEXT_UTILS = "com.oplus.keyguard.clock.text.util.Utils"
-    private const val TEXT_TIME_UTILS =
-        "com.oplus.keyguard.clock.text.ui.magazine.TextTimeUtils"
-    private const val GALLERY_TYPEFACE_CACHE =
-        "com.oplus.keyguard.clock.gallery.utils.TypefaceVariantCache"
-    private const val GALLERY_STATE =
-        "com.oplus.keyguard.clock.gallery.domain.state.SingleClockViewState"
-    private const val GALLERY_DEFAULT_VIEW =
-        "com.oplus.keyguard.clock.gallery.view.DefaultSingleClockView"
     private const val GALLERY_OLD_VIEW =
         "com.oplus.keyguard.clock.gallery.view.OldSingleClockView"
+    private const val GALLERY_DEFAULT_VIEW =
+        "com.oplus.keyguard.clock.gallery.view.DefaultSingleClockView"
+    private const val GALLERY_LEGACY_TYPEFACE_CACHE =
+        "com.oplus.keyguard.clock.gallery.utils.TypefaceVariantCache"
+    private const val LEGACY_COMMON_UTILS =
+        "com.oplus.keyguard.clock.common.util.CommonUtils"
+    private const val LEGACY_COMPAT_EX =
+        "com.oplus.keyguard.clock.digital.util.ext.DigitalClockStyleConfigCompatEx"
+    private const val LEGACY_KSTYLE_UTIL =
+        "com.oplus.keyguard.clock.common.util.KStyleUtil"
 
     // SystemUI classes.
     private const val SYSTEM_CLOCK = "com.android.systemui.statusbar.policy.Clock"
@@ -68,6 +65,18 @@ internal object ClockFontSymbolResolver {
     private val STYLE_CHANGE_METHOD_NAMES = setOf(
         "recordKeyguardClockStyleData",
         "recordPersonalityData"
+    )
+
+    private data class GalleryEntry(val method: Method, val state: Class<*>)
+
+    private data class DexLocated(
+        val contextBuilders: List<MethodDescriptor>,
+        val previewBuilders: List<MethodDescriptor>,
+        val assetBuilders: List<MethodDescriptor>,
+        val previewTunableChecks: List<MethodDescriptor>,
+        val fontTypeChecks: List<MethodDescriptor>,
+        val panelListSetupMethod: MethodDescriptor?,
+        val textPanelPreviewMethod: MethodDescriptor?
     )
 
     // Plugin symbols.
@@ -106,7 +115,7 @@ internal object ClockFontSymbolResolver {
             }
         }
 
-        val symbols = scanPlugin(pluginLoader, includePanel, fingerprint)
+        val symbols = scanPlugin(module, pluginContext, pluginLoader, fingerprint)
         logStates(module, symbols.statusMap, symbols.scanErrors)
 
         if (fingerprint.isNotBlank() && symbols.canRender && (!includePanel || symbols.canPanel)) {
@@ -121,371 +130,580 @@ internal object ClockFontSymbolResolver {
         return symbols
     }
 
-    private class ScanContext(val loader: ClassLoader) {
-        val states = mutableMapOf<String, HookPointState>()
+    private fun scanPlugin(
+        module: XposedModule,
+        pluginContext: Context,
+        loader: ClassLoader,
+        fingerprint: String
+    ): ClockFontPluginSymbols {
+        val states = LinkedHashMap<String, HookPointState>()
         val errors = mutableListOf<String>()
-
-        fun loadClass(name: String): Class<*>? =
-            runCatching { loader.loadClass(name) }.getOrNull()
 
         fun report(key: String, found: Boolean, detail: String) {
             states[key] = if (found) HookPointState.FOUND else HookPointState.MISSING
             if (!found) errors += "$key: $detail"
         }
-    }
 
-    private fun scanMethod(
-        scan: ScanContext,
-        key: String,
-        clazz: Class<*>?,
-        name: String,
-        returnType: Class<*>?,
-        vararg params: Class<*>
-    ): MethodDescriptor? {
-        if (clazz == null) {
-            scan.report(key, false, "class missing")
-            return null
+        fun loadClass(name: String): Class<*>? =
+            runCatching { loader.loadClass(name) }.getOrNull()
+
+        // 1. Structural scan of the plugin APK (DexKit).
+        val apkPath = runCatching { pluginContext.applicationInfo.sourceDir }.getOrNull()
+        val located = if (apkPath.isNullOrBlank()) {
+            errors += "plugin_apk: empty plugin APK path"
+            null
+        } else {
+            DexKitRunner.withBridge(module, apkPath) { bridge ->
+                locateWithDexKit(bridge)
+            }.also { if (it == null) errors += "plugin_dexkit: structural scan failed" }
         }
-        val method = findDeclaredMethod(clazz, name, returnType, *params)
-        scan.report(key, method != null, "$name signature missing")
-        return method?.let { MethodDescriptor.of(it) }
-    }
 
-    private fun scanPlugin(
-        loader: ClassLoader,
-        includePanel: Boolean,
-        fingerprint: String
-    ): ClockFontPluginSymbols {
-        val scan = ScanContext(loader)
+        val contextBuilders = located?.contextBuilders.orEmpty()
+        val previewBuilders = located?.previewBuilders.orEmpty()
+        val assetBuilders = located?.assetBuilders.orEmpty()
+        val panelListSetupMethod = located?.panelListSetupMethod
+        val textPanelPreviewMethod = located?.textPanelPreviewMethod
 
-        fun loadClass(name: String): Class<*>? = scan.loadClass(name)
+        // 1b. Legacy predicate method names (pre-17.00.070 plugins).
+        fun legacyCheck(className: String, methodName: String): MethodDescriptor? {
+            val clazz = loadClass(className) ?: return null
+            return findDeclaredMethod(
+                clazz,
+                methodName,
+                Boolean::class.javaPrimitiveType,
+                String::class.java
+            )?.let { MethodDescriptor.of(it) }
+        }
+        val previewTunableChecks = (
+            located?.previewTunableChecks.orEmpty() +
+                listOfNotNull(legacyCheck(LEGACY_COMMON_UTILS, "isTunableFont"))
+            ).distinct()
+        val fontTypeChecks = (
+            located?.fontTypeChecks.orEmpty() +
+                listOfNotNull(
+                    legacyCheck(LEGACY_COMPAT_EX, "isTunableFont"),
+                    legacyCheck(LEGACY_COMPAT_EX, "isVariableFont")
+                )
+            ).distinct()
 
-        fun report(key: String, found: Boolean, detail: String) =
-            scan.report(key, found, detail)
-
-        fun methodPoint(
-            key: String,
-            clazz: Class<*>?,
-            name: String,
-            returnType: Class<*>?,
-            vararg params: Class<*>
-        ): MethodDescriptor? = scanMethod(scan, key, clazz, name, returnType, *params)
-
-        // Render symbols.
-        val typefaceCacheClass = loadClass(FONT_TYPEFACE_CACHE)
-        val fontTypefaceCacheBuild = methodPoint(
-            ClockFontPluginSymbols.KEY_FONT_TYPEFACE_CACHE_BUILD,
-            typefaceCacheClass,
-            "buildTypeFace",
-            Typeface::class.java,
-            Context::class.java,
-            String::class.java,
-            Integer.TYPE,
-            Integer.TYPE
-        )
-
-        val commonUtilsClass = loadClass(COMMON_UTILS)
-        val commonUtilsIsTunable = methodPoint(
-            ClockFontPluginSymbols.KEY_COMMON_UTILS_IS_TUNABLE,
-            commonUtilsClass,
-            "isTunableFont",
-            java.lang.Boolean.TYPE,
-            String::class.java
-        )
-
+        // 2. ClockContainer Typeface builder (stable class, any arg order).
         val clockContainerClass = loadClass(CLOCK_CONTAINER)
-        val clockContainerBuild = methodPoint(
-            ClockFontPluginSymbols.KEY_CLOCK_CONTAINER_BUILD_TYPEFACE,
-            clockContainerClass,
-            "buildTimeTypeface",
-            Typeface::class.java,
+        val clockContainerBuild = clockContainerClass?.declaredMethods?.firstOrNull { method ->
+            method.returnType == Typeface::class.java &&
+                method.parameterTypes.size == 3 &&
+                method.parameterTypes.any { it == String::class.java } &&
+                method.parameterTypes.any { it == Int::class.javaPrimitiveType } &&
+                method.parameterTypes.any { it == Boolean::class.javaPrimitiveType }
+        }?.let { MethodDescriptor.of(it) }
+
+        // 3. Font setting panel and its listener.
+        val panelClassObj = loadClass(PANEL_CLASS)
+        val panelClass = panelClassObj?.let { ClassDescriptor(it.name) }
+        val panelSetSeekBarEnable = findDeclaredMethod(
+            panelClassObj,
+            "setSeekBarEnable",
+            Void.TYPE,
+            Boolean::class.javaPrimitiveType!!
+        )?.let { MethodDescriptor.of(it) }
+        val panelSetOnFontListListener = panelClassObj?.declaredMethods?.firstOrNull {
+            it.name == "setOnFontListListener" && it.parameterTypes.size == 1
+        }?.let { MethodDescriptor.of(it) }
+        val listenerType = panelClassObj?.declaredMethods
+            ?.firstOrNull { it.name == "setOnFontListListener" && it.parameterTypes.size == 1 }
+            ?.parameterTypes?.firstOrNull()
+            ?.takeIf { it.isInterface }
+        val panelFontListenerInterface = listenerType?.let { ClassDescriptor(it.name) }
+        val listenerSelectionMethod = listenerType?.declaredMethods?.firstOrNull { candidate ->
+            candidate.name == "onItemSelect" &&
+                candidate.returnType == Void.TYPE &&
+                candidate.parameterTypes.firstOrNull() == String::class.java
+        } ?: listenerType?.declaredMethods?.firstOrNull { candidate ->
+            candidate.returnType == Void.TYPE &&
+                candidate.parameterTypes.size == 2 &&
+                candidate.parameterTypes.any { it == String::class.java } &&
+                candidate.parameterTypes.any {
+                    it == Int::class.javaPrimitiveType || it == Int::class.javaObjectType
+                }
+        }
+        val panelFontListenerOnItemSelect = listenerSelectionMethod?.let { MethodDescriptor.of(it) }
+
+        val legacyPanelSetFontData = findDeclaredMethod(
+            panelClassObj,
+            "setFontData",
+            Void.TYPE,
             String::class.java,
-            Integer.TYPE,
-            java.lang.Boolean.TYPE
-        )
-
-        val digitalCompatClass = loadClass(DIGITAL_COMPAT)
-        val digitalIsTunable = methodPoint(
-            ClockFontPluginSymbols.KEY_DIGITAL_COMPAT_IS_TUNABLE,
-            digitalCompatClass,
-            "isTunableFont",
-            java.lang.Boolean.TYPE,
-            String::class.java
-        )
-        val digitalIsVariable = methodPoint(
-            ClockFontPluginSymbols.KEY_DIGITAL_COMPAT_IS_VARIABLE,
-            digitalCompatClass,
-            "isVariableFont",
-            java.lang.Boolean.TYPE,
-            String::class.java
-        )
-
-        val textUtilsBuild = methodPoint(
-            ClockFontPluginSymbols.KEY_TEXT_UTILS_BUILD_TYPEFACE,
-            loadClass(TEXT_UTILS),
-            "buildTypeFace",
+            Int::class.javaPrimitiveType!!,
+            Array<String>::class.java,
+            Boolean::class.javaPrimitiveType!!
+        )?.let { MethodDescriptor.of(it) }
+        val legacyPanelSetFontSelected = findDeclaredMethod(
+            panelClassObj,
+            "setFontSelected",
+            Void.TYPE,
+            String::class.java,
+            Array<String>::class.java
+        )?.let { MethodDescriptor.of(it) }
+        val legacyKStyle = findDeclaredMethod(
+            loadClass(LEGACY_KSTYLE_UTIL),
+            "getClockNumFont",
             Typeface::class.java,
             Context::class.java,
-            String::class.java,
-            Integer.TYPE,
-            Integer.TYPE
-        )
-
-        val textTimeGet = methodPoint(
-            ClockFontPluginSymbols.KEY_TEXT_TIME_GET_TYPEFACE,
-            loadClass(TEXT_TIME_UTILS),
-            "getTextTypeFace",
-            Typeface::class.java,
-            AssetManager::class.java,
-            Integer.TYPE,
             String::class.java
-        )
+        )?.let { MethodDescriptor.of(it) }
 
-        val galleryCreate = methodPoint(
-            ClockFontPluginSymbols.KEY_GALLERY_CREATE_TYPEFACE,
-            loadClass(GALLERY_TYPEFACE_CACHE),
+        val panelListSetupOwnerField = if (panelListSetupMethod != null && panelClassObj != null) {
+            val ownerClass = loadClass(panelListSetupMethod.className)
+            ownerClass?.declaredFields?.firstOrNull { it.type == panelClassObj }
+                ?.let { FieldDescriptor.of(it) }
+        } else {
+            null
+        }
+
+        // 4. Clock layout selection panel preview.
+        val layoutPanelClassObj = loadClass(CLOCK_LAYOUT_PANEL)
+        val layoutPanelClass = layoutPanelClassObj?.let { ClassDescriptor(it.name) }
+        val layoutPanelGetTarget = layoutPanelClassObj?.declaredMethods?.firstOrNull {
+            it.name == "getTargetTypeFace" &&
+                it.returnType == Typeface::class.java &&
+                it.parameterTypes.isEmpty()
+        } ?: layoutPanelClassObj?.declaredMethods?.firstOrNull {
+            it.returnType == Typeface::class.java && it.parameterTypes.isEmpty()
+        }
+        val layoutPanelFontFamilyGetter = layoutPanelClassObj?.declaredMethods?.firstOrNull {
+            it.name == "getFontFamily" &&
+                it.parameterTypes.isEmpty() &&
+                it.returnType == String::class.java
+        } ?: layoutPanelClassObj?.methods?.firstOrNull {
+            it.name == "getFontFamily" &&
+                it.parameterTypes.isEmpty() &&
+                it.returnType == String::class.java
+        }
+        val layoutPanelFontFamilyField = layoutPanelClassObj?.declaredFields?.firstOrNull {
+            it.name == "fontFamily" && it.type == String::class.java
+        }
+
+        // 5. Gallery single clock views and state accessors.
+        val oldViewClassObj = loadClass(GALLERY_OLD_VIEW)
+        val galleryViewClasses = listOfNotNull(
+            loadClass(GALLERY_DEFAULT_VIEW),
+            oldViewClassObj
+        )
+        val galleryEntries = galleryViewClasses.flatMap { clazz ->
+            clazz.declaredMethods.mapNotNull { method ->
+                if (method.returnType == Void.TYPE &&
+                    method.parameterTypes.size == 3 &&
+                    method.parameterTypes[1] == Typeface::class.java &&
+                    method.parameterTypes[2] == Typeface::class.java &&
+                    method.parameterTypes[0] != Typeface::class.java
+                ) {
+                    GalleryEntry(method, method.parameterTypes[0])
+                } else {
+                    null
+                }
+            }
+        }
+        val gallerySetFontStyleMethods = galleryEntries.map { MethodDescriptor.of(it.method) }
+        val galleryStateClassObj = galleryEntries.firstOrNull()?.state
+        val galleryStateClass = galleryStateClassObj?.let { ClassDescriptor(it.name) }
+
+        fun hasClockConfigAccessors(type: Class<*>): Boolean =
+            runCatching { type.getMethod("getTimeFamilyName") }.isSuccess &&
+                runCatching { type.getMethod("getTimeFontWeight") }.isSuccess
+
+        val galleryStateConfigGetter = galleryStateClassObj?.declaredMethods?.firstOrNull {
+            it.parameterTypes.isEmpty() && hasClockConfigAccessors(it.returnType)
+        }
+        val galleryStateConfigField = if (galleryStateConfigGetter == null) {
+            galleryStateClassObj?.declaredFields?.firstOrNull {
+                hasClockConfigAccessors(it.type)
+            }
+        } else {
+            null
+        }
+        val galleryConfigType =
+            galleryStateConfigGetter?.returnType ?: galleryStateConfigField?.type
+        val galleryTimeFamilyGetter = galleryConfigType?.methods?.firstOrNull {
+            it.name == "getTimeFamilyName" &&
+                it.parameterTypes.isEmpty() &&
+                it.returnType == String::class.java
+        }
+        val galleryTimeFontWeightGetter = galleryConfigType?.methods?.firstOrNull {
+            it.name == "getTimeFontWeight" &&
+                it.parameterTypes.isEmpty() &&
+                (it.returnType == Int::class.javaPrimitiveType ||
+                    it.returnType == Int::class.javaObjectType)
+        }
+        val galleryStateStyleGetter = galleryStateClassObj?.declaredMethods?.firstOrNull {
+            it.name == "getGalleryStyleType" &&
+                it.parameterTypes.isEmpty() &&
+                (it.returnType == Int::class.javaPrimitiveType ||
+                    it.returnType == Int::class.javaObjectType)
+        }
+        val galleryStateStyleField = if (galleryStateStyleGetter == null) {
+            galleryStateClassObj?.declaredFields?.filter {
+                it.type == Int::class.javaPrimitiveType ||
+                    it.type == Int::class.javaObjectType
+            }?.singleOrNull()
+        } else {
+            null
+        }
+
+        val galleryLegacyCreate = findDeclaredMethod(
+            loadClass(GALLERY_LEGACY_TYPEFACE_CACHE),
             "createNewTypeFace",
             Typeface::class.java,
             Context::class.java,
             String::class.java
-        )
+        )?.let { MethodDescriptor.of(it) }
 
-        // Text and gallery symbols.
-        val textUtilsGet = methodPoint(
-            ClockFontPluginSymbols.KEY_TEXT_UTILS_GET_TYPEFACE,
-            loadClass(TEXT_UTILS),
-            "getTextTypeFace",
-            Typeface::class.java,
-            AssetManager::class.java,
-            Integer.TYPE,
-            String::class.java
-        )
+        // 6. Status output.
+        val modernPlugin = panelListSetupMethod != null ||
+            previewBuilders.isNotEmpty() ||
+            textPanelPreviewMethod != null
 
-        val galleryOldView = loadClass(GALLERY_OLD_VIEW)?.let { ClassDescriptor(it.name) }
         report(
-            ClockFontPluginSymbols.KEY_GALLERY_OLD_VIEW_CLASS,
-            galleryOldView != null,
-            "class $GALLERY_OLD_VIEW missing"
+            ClockFontPluginSymbols.KEY_CONTEXT_BUILDERS,
+            contextBuilders.isNotEmpty(),
+            "no (Context,String,int,int)->Typeface method"
         )
-
-        val galleryState = loadClass(GALLERY_STATE)?.let { ClassDescriptor(it.name) }
         report(
-            ClockFontPluginSymbols.KEY_GALLERY_STATE_CLASS,
-            galleryState != null,
-            "class $GALLERY_STATE missing"
+            ClockFontPluginSymbols.KEY_ASSET_BUILDERS,
+            assetBuilders.isNotEmpty(),
+            "no (AssetManager,int,String)->Typeface method"
         )
-        val galleryStateClass = galleryState?.restore(loader)
-
-        val galleryStyleType = methodPoint(
-            ClockFontPluginSymbols.KEY_GALLERY_STYLE_TYPE,
-            galleryStateClass,
-            "getGalleryStyleType",
-            Integer.TYPE
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_CONTAINER_BUILD_TYPEFACE,
+            clockContainerBuild != null,
+            "no ClockContainer Typeface builder"
         )
-        val galleryConfig = methodPoint(
-            ClockFontPluginSymbols.KEY_GALLERY_CLOCK_STYLE_CONFIG,
-            galleryStateClass,
-            "getClockStyleConfig",
-            null
+        report(
+            ClockFontPluginSymbols.KEY_PREVIEW_TUNABLE,
+            previewTunableChecks.isNotEmpty(),
+            "no (String)->boolean tunable check"
         )
-        val galleryConfigClass = galleryConfig?.restore(loader)?.returnType
-        val galleryFamily = methodPoint(
-            ClockFontPluginSymbols.KEY_GALLERY_TIME_FAMILY,
-            galleryConfigClass,
-            "getTimeFamilyName",
-            String::class.java
+        report(
+            ClockFontPluginSymbols.KEY_FONT_TYPE_CHECKS,
+            fontTypeChecks.isNotEmpty(),
+            "no (String)->boolean font type check"
         )
-        val galleryWeight = methodPoint(
-            ClockFontPluginSymbols.KEY_GALLERY_TIME_FONT_WEIGHT,
-            galleryConfigClass,
-            "getTimeFontWeight",
-            Integer.TYPE
+        report(
+            ClockFontPluginSymbols.KEY_PANEL_CLASS,
+            panelClass != null,
+            "class $PANEL_CLASS missing"
         )
-
-        val gallerySetFontStyle = if (galleryStateClass != null) {
-            listOf(GALLERY_DEFAULT_VIEW, GALLERY_OLD_VIEW)
-                .mapNotNull { loadClass(it) }
-                .mapNotNull { clazz ->
-                    findDeclaredMethod(
-                        clazz,
-                        "setFontStyle",
-                        java.lang.Void.TYPE,
-                        galleryStateClass,
-                        Typeface::class.java,
-                        Typeface::class.java
-                    )
-                }
-                .map { MethodDescriptor.of(it) }
+        report(
+            ClockFontPluginSymbols.KEY_PANEL_SET_SEEK_BAR_ENABLE,
+            panelSetSeekBarEnable != null,
+            "setSeekBarEnable missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_PANEL_SET_FONT_LISTENER,
+            panelSetOnFontListListener != null,
+            "setOnFontListListener missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_PANEL_FONT_LISTENER,
+            panelFontListenerInterface != null,
+            "font listener interface missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_PANEL_ON_ITEM_SELECT,
+            panelFontListenerOnItemSelect != null,
+            "font listener selection method missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_LAYOUT_PANEL_CLASS,
+            layoutPanelClass != null,
+            "class $CLOCK_LAYOUT_PANEL missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_LAYOUT_GET_TYPEFACE,
+            layoutPanelGetTarget != null,
+            "getTargetTypeFace missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_LAYOUT_FONT_FAMILY,
+            layoutPanelFontFamilyGetter != null || layoutPanelFontFamilyField != null,
+            "font family accessor missing"
+        )
+        if (modernPlugin) {
+            report(
+                ClockFontPluginSymbols.KEY_PREVIEW_BUILDERS,
+                previewBuilders.isNotEmpty(),
+                "no (Context,int,String)->Typeface method"
+            )
+            report(
+                ClockFontPluginSymbols.KEY_PANEL_LIST_SETUP,
+                panelListSetupMethod != null && panelListSetupOwnerField != null,
+                "panel font list setup missing"
+            )
+            report(
+                ClockFontPluginSymbols.KEY_TEXT_PANEL_PREVIEW,
+                textPanelPreviewMethod != null,
+                "text panel preview missing"
+            )
         } else {
-            emptyList()
+            report(
+                ClockFontPluginSymbols.KEY_LEGACY_PANEL_SET_FONT_DATA,
+                legacyPanelSetFontData != null,
+                "setFontData missing"
+            )
+            report(
+                ClockFontPluginSymbols.KEY_LEGACY_PANEL_SET_FONT_SELECTED,
+                legacyPanelSetFontSelected != null,
+                "setFontSelected missing"
+            )
+            report(
+                ClockFontPluginSymbols.KEY_LEGACY_KSTYLE_GET_CLOCK_NUM_FONT,
+                legacyKStyle != null,
+                "KStyleUtil.getClockNumFont missing"
+            )
         }
         report(
             ClockFontPluginSymbols.KEY_GALLERY_SET_FONT_STYLE,
-            gallerySetFontStyle.isNotEmpty(),
-            "setFontStyle missing"
+            gallerySetFontStyleMethods.isNotEmpty(),
+            "gallery view font style method missing"
         )
-
-        // Panel symbols (Wallpapers only).
-        var panelClass: ClassDescriptor? = null
-        var panelSetFontData: MethodDescriptor? = null
-        var panelSetFontSelected: MethodDescriptor? = null
-        var panelSetSeekBarEnable: MethodDescriptor? = null
-        var panelSetOnFontListListener: MethodDescriptor? = null
-        var panelListenerInterface: ClassDescriptor? = null
-        var panelOnItemSelect: MethodDescriptor? = null
-        var commonUtilsBuildTypeFace: MethodDescriptor? = null
-        var kStyleGetClockNumFont: MethodDescriptor? = null
-        var clockLayoutPanelClass: ClassDescriptor? = null
-        var clockLayoutGetTargetTypeFace: MethodDescriptor? = null
-        var clockLayoutFontFamily: FieldDescriptor? = null
-
-        if (includePanel) {
-            panelClass = loadClass(PANEL_CLASS)?.let { ClassDescriptor(it.name) }
-            report(
-                ClockFontPluginSymbols.KEY_PANEL_CLASS,
-                panelClass != null,
-                "class $PANEL_CLASS missing"
-            )
-            val panel = panelClass?.restore(loader)
-
-            panelSetFontData = methodPoint(
-                ClockFontPluginSymbols.KEY_PANEL_SET_FONT_DATA,
-                panel,
-                "setFontData",
-                java.lang.Void.TYPE,
-                String::class.java,
-                Integer.TYPE,
-                Array<String>::class.java,
-                java.lang.Boolean.TYPE
-            )
-            panelSetFontSelected = methodPoint(
-                ClockFontPluginSymbols.KEY_PANEL_SET_FONT_SELECTED,
-                panel,
-                "setFontSelected",
-                java.lang.Void.TYPE,
-                String::class.java,
-                Array<String>::class.java
-            )
-            panelSetSeekBarEnable = methodPoint(
-                ClockFontPluginSymbols.KEY_PANEL_SET_SEEK_BAR_ENABLE,
-                panel,
-                "setSeekBarEnable",
-                java.lang.Void.TYPE,
-                java.lang.Boolean.TYPE
-            )
-
-            val listenerClass = loadClass(FONT_LISTENER_INTERFACE)
-            panelListenerInterface = listenerClass?.let { ClassDescriptor(it.name) }
-            report(
-                ClockFontPluginSymbols.KEY_PANEL_FONT_LISTENER,
-                listenerClass != null,
-                "class $FONT_LISTENER_INTERFACE missing"
-            )
-            if (listenerClass != null) {
-                panelSetOnFontListListener = methodPoint(
-                    ClockFontPluginSymbols.KEY_PANEL_SET_FONT_LISTENER,
-                    panel,
-                    "setOnFontListListener",
-                    java.lang.Void.TYPE,
-                    listenerClass
-                )
-            }
-            // onItemSelect(String, int): the interface declares exactly one such method.
-            val itemSelectCandidates = listenerClass?.let { clazz ->
-                runCatching { clazz.declaredMethods }.getOrNull().orEmpty()
-                    .filter {
-                        it.name == "onItemSelect" &&
-                            it.parameterTypes.firstOrNull() == String::class.java
-                    }
-            }.orEmpty()
-            panelOnItemSelect = itemSelectCandidates.singleOrNull()?.let { MethodDescriptor.of(it) }
-            report(
-                ClockFontPluginSymbols.KEY_PANEL_ON_ITEM_SELECT,
-                panelOnItemSelect != null,
-                if (itemSelectCandidates.size > 1) {
-                    "onItemSelect ambiguous (${itemSelectCandidates.size} candidates)"
-                } else {
-                    "onItemSelect missing"
-                }
-            )
-
-            commonUtilsBuildTypeFace = methodPoint(
-                ClockFontPluginSymbols.KEY_COMMON_UTILS_BUILD_TYPEFACE,
-                commonUtilsClass,
-                "buildTypeFace",
-                Typeface::class.java,
-                Context::class.java,
-                String::class.java,
-                Integer.TYPE,
-                Integer.TYPE
-            )
-
-            val kStyleClass = loadClass(KSTYLE_UTIL)
-            kStyleGetClockNumFont = methodPoint(
-                ClockFontPluginSymbols.KEY_KSTYLE_GET_CLOCK_NUM_FONT,
-                kStyleClass,
-                "getClockNumFont",
-                Typeface::class.java,
-                Context::class.java,
-                String::class.java
-            )
-
-            clockLayoutPanelClass = loadClass(CLOCK_LAYOUT_PANEL)?.let { ClassDescriptor(it.name) }
-            report(
-                ClockFontPluginSymbols.KEY_CLOCK_LAYOUT_PANEL_CLASS,
-                clockLayoutPanelClass != null,
-                "class $CLOCK_LAYOUT_PANEL missing"
-            )
-            val layoutPanel = clockLayoutPanelClass?.restore(loader)
-            clockLayoutGetTargetTypeFace = methodPoint(
-                ClockFontPluginSymbols.KEY_CLOCK_LAYOUT_GET_TYPEFACE,
-                layoutPanel,
-                "getTargetTypeFace",
-                Typeface::class.java
-            )
-            clockLayoutFontFamily = findField(layoutPanel, "fontFamily", String::class.java)
-                ?.let { FieldDescriptor.of(it) }
-            report(
-                ClockFontPluginSymbols.KEY_CLOCK_LAYOUT_FONT_FAMILY,
-                clockLayoutFontFamily != null,
-                "field fontFamily missing"
-            )
-        }
+        report(
+            ClockFontPluginSymbols.KEY_GALLERY_OLD_VIEW_CLASS,
+            oldViewClassObj != null,
+            "class $GALLERY_OLD_VIEW missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_GALLERY_STATE_CLASS,
+            galleryStateClass != null,
+            "gallery state class missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_GALLERY_CONFIG_ACCESSOR,
+            galleryStateConfigGetter != null || galleryStateConfigField != null,
+            "gallery state config accessor missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_GALLERY_STYLE_TYPE_ACCESSOR,
+            galleryStateStyleGetter != null || galleryStateStyleField != null,
+            "gallery style type accessor missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_GALLERY_TIME_FAMILY,
+            galleryTimeFamilyGetter != null,
+            "getTimeFamilyName missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_GALLERY_TIME_FONT_WEIGHT,
+            galleryTimeFontWeightGetter != null,
+            "getTimeFontWeight missing"
+        )
 
         return ClockFontPluginSymbols(
             ruleVersion = PLUGIN_RULE_VERSION,
             hostFingerprint = fingerprint,
+            contextTypefaceBuilders = contextBuilders,
+            previewTypefaceBuilders = previewBuilders,
+            assetTypefaceBuilders = assetBuilders,
+            clockContainerBuildTypeface = clockContainerBuild,
+            previewTunableChecks = previewTunableChecks,
+            fontTypeChecks = fontTypeChecks,
             panelClass = panelClass,
-            panelSetFontData = panelSetFontData,
-            panelSetFontSelected = panelSetFontSelected,
             panelSetSeekBarEnable = panelSetSeekBarEnable,
             panelSetOnFontListListener = panelSetOnFontListListener,
-            panelFontListenerInterface = panelListenerInterface,
-            panelFontListenerOnItemSelect = panelOnItemSelect,
-            clockLayoutPanelClass = clockLayoutPanelClass,
-            clockLayoutPanelGetTargetTypeFace = clockLayoutGetTargetTypeFace,
-            clockLayoutPanelFontFamily = clockLayoutFontFamily,
-            commonUtilsBuildTypeFace = commonUtilsBuildTypeFace,
-            kStyleGetClockNumFont = kStyleGetClockNumFont,
-            fontTypefaceCacheBuildTypeFace = fontTypefaceCacheBuild,
-            commonUtilsIsTunableFont = commonUtilsIsTunable,
-            clockContainerBuildTimeTypeface = clockContainerBuild,
-            digitalCompatIsTunableFont = digitalIsTunable,
-            digitalCompatIsVariableFont = digitalIsVariable,
-            textUtilsBuildTypeFace = textUtilsBuild,
-            textUtilsGetTextTypeFace = textUtilsGet,
-            textTimeGetTextTypeFace = textTimeGet,
-            galleryCreateNewTypeFace = galleryCreate,
-            galleryOldViewClass = galleryOldView,
-            galleryStateClass = galleryState,
-            galleryGetStyleType = galleryStyleType,
-            galleryGetClockStyleConfig = galleryConfig,
-            galleryGetTimeFamilyName = galleryFamily,
-            galleryGetTimeFontWeight = galleryWeight,
-            gallerySetFontStyleMethods = gallerySetFontStyle,
-            statusMap = scan.states,
-            scanErrors = scan.errors
+            panelFontListenerInterface = panelFontListenerInterface,
+            panelFontListenerOnItemSelect = panelFontListenerOnItemSelect,
+            panelListSetupMethod = panelListSetupMethod,
+            panelListSetupOwnerField = panelListSetupOwnerField,
+            legacyPanelSetFontData = legacyPanelSetFontData,
+            legacyPanelSetFontSelected = legacyPanelSetFontSelected,
+            legacyKStyleGetClockNumFont = legacyKStyle,
+            clockLayoutPanelClass = layoutPanelClass,
+            clockLayoutPanelGetTargetTypeFace = layoutPanelGetTarget?.let {
+                MethodDescriptor.of(it)
+            },
+            clockLayoutPanelFontFamilyGetter = layoutPanelFontFamilyGetter?.let {
+                MethodDescriptor.of(it)
+            },
+            clockLayoutPanelFontFamilyField = layoutPanelFontFamilyField?.let {
+                FieldDescriptor.of(it)
+            },
+            textPanelPreviewMethod = textPanelPreviewMethod,
+            gallerySetFontStyleMethods = gallerySetFontStyleMethods,
+            galleryOldViewClass = oldViewClassObj?.let { ClassDescriptor(it.name) },
+            galleryStateClass = galleryStateClass,
+            galleryStateConfigField = galleryStateConfigField?.let { FieldDescriptor.of(it) },
+            galleryStateConfigGetter = galleryStateConfigGetter?.let {
+                MethodDescriptor.of(it)
+            },
+            galleryStateStyleTypeField = galleryStateStyleField?.let { FieldDescriptor.of(it) },
+            galleryStateStyleTypeGetter = galleryStateStyleGetter?.let {
+                MethodDescriptor.of(it)
+            },
+            galleryGetTimeFamilyName = galleryTimeFamilyGetter?.let {
+                MethodDescriptor.of(it)
+            },
+            galleryGetTimeFontWeight = galleryTimeFontWeightGetter?.let {
+                MethodDescriptor.of(it)
+            },
+            galleryCreateNewTypeface = galleryLegacyCreate,
+            statusMap = states,
+            scanErrors = errors
         )
+    }
+
+    private fun locateWithDexKit(bridge: DexKitBridge): DexLocated {
+        fun isPluginClass(rawName: String): Boolean {
+            val name = normalizeClassName(rawName)
+            return !name.startsWith("android.") &&
+                !name.startsWith("androidx.") &&
+                !name.startsWith("com.google.") &&
+                !name.startsWith("com.itos.") &&
+                !name.startsWith("com.coui.") &&
+                !name.startsWith("com.bumptech.") &&
+                !name.startsWith("com.airbnb.") &&
+                !name.startsWith("kotlin.") &&
+                !name.startsWith("kotlinx.") &&
+                !name.startsWith("org.jetbrains.") &&
+                !name.startsWith("org.json.") &&
+                !name.startsWith("java.") &&
+                !name.startsWith("javax.")
+        }
+
+        fun MethodData.toDescriptor(): MethodDescriptor = MethodDescriptor(
+            className = normalizeClassName(className),
+            methodName = name,
+            returnType = normalizeTypeName(returnTypeName),
+            parameterTypes = paramTypeNames.map(::normalizeTypeName)
+        )
+
+        val contextBuilders = bridge.findMethod {
+            matcher {
+                paramTypes("android.content.Context", "java.lang.String", "int", "int")
+                returnType("android.graphics.Typeface")
+            }
+        }.filter { isPluginClass(it.className) }
+            .map { it.toDescriptor() }
+            .distinct()
+
+        val previewBuilders = bridge.findMethod {
+            matcher {
+                paramTypes("android.content.Context", "int", "java.lang.String")
+                returnType("android.graphics.Typeface")
+            }
+        }.filter { isPluginClass(it.className) }
+            .map { it.toDescriptor() }
+            .distinct()
+
+        val assetBuilders = bridge.findMethod {
+            matcher {
+                paramTypes("android.content.res.AssetManager", "int", "java.lang.String")
+                returnType("android.graphics.Typeface")
+            }
+        }.filter { isPluginClass(it.className) }
+            .map { it.toDescriptor() }
+            .distinct()
+
+        val tunableCandidates = bridge.findMethod {
+            matcher {
+                paramTypes("java.lang.String")
+                returnType("boolean")
+                usingStrings("OPPODigit00.ttf")
+            }
+        }.filter { method ->
+            isPluginClass(method.className) && run {
+                val values = runCatching { method.usingStrings }.getOrDefault(emptyList())
+                values.any { it.contains("OPPOSans4.0No.ttf") } &&
+                    values.any { it.contains("OPPOSerif.ttf") } &&
+                    values.any { it.contains("OPPODigit00.ttf") }
+            }
+        }
+        val previewTunable = mutableListOf<MethodDescriptor>()
+        val fontTypeChecks = mutableListOf<MethodDescriptor>()
+        tunableCandidates.forEach { method ->
+            val calledByContainer = runCatching {
+                method.callers.any { normalizeClassName(it.className) == CLOCK_CONTAINER }
+            }.getOrDefault(false)
+            if (calledByContainer) {
+                previewTunable += method.toDescriptor()
+            } else {
+                fontTypeChecks += method.toDescriptor()
+            }
+        }
+
+        val panelSetupCandidates = bridge.findMethod {
+            matcher { usingStrings("formatTimeFontPreviewText: invalid content=") }
+        }.filter { method ->
+            isPluginClass(method.className) &&
+                Modifier.isStatic(method.modifiers) &&
+                method.paramCount == 11 &&
+                method.paramTypeNames.getOrNull(4) == "java.lang.String[]" &&
+                normalizeTypeName(method.returnTypeName) == "void"
+        }
+        val panelListSetupMethod = panelSetupCandidates.singleOrNull()?.toDescriptor()
+
+        val textPanelCandidates = bridge.findMethod {
+            matcher {
+                paramTypes("android.view.View", "long", "java.lang.String")
+                returnType("void")
+            }
+        }.filter { isPluginClass(it.className) }
+        val textPanelPreviewMethod = textPanelCandidates.singleOrNull()?.toDescriptor()
+
+        return DexLocated(
+            contextBuilders = contextBuilders,
+            previewBuilders = previewBuilders,
+            assetBuilders = assetBuilders,
+            previewTunableChecks = previewTunable.distinct(),
+            fontTypeChecks = fontTypeChecks.distinct(),
+            panelListSetupMethod = panelListSetupMethod,
+            textPanelPreviewMethod = textPanelPreviewMethod
+        )
+    }
+
+    private fun normalizeClassName(raw: String): String {
+        var name = raw.trim()
+        if (name.startsWith("L") && name.endsWith(";")) {
+            name = name.substring(1, name.length - 1)
+        }
+        return name.replace('/', '.')
+    }
+
+    private fun normalizeTypeName(raw: String): String {
+        val name = raw.trim()
+        if (name.endsWith("[]")) {
+            val component = normalizeTypeName(name.substring(0, name.length - 2))
+            return "[" + arrayElementDescriptor(component)
+        }
+        if (name.startsWith("[")) {
+            return name.replace('/', '.')
+        }
+        if (name.length == 1) {
+            return when (name) {
+                "V" -> "void"
+                "Z" -> "boolean"
+                "B" -> "byte"
+                "S" -> "short"
+                "I" -> "int"
+                "J" -> "long"
+                "F" -> "float"
+                "D" -> "double"
+                "C" -> "char"
+                else -> name
+            }
+        }
+        if (name.startsWith("L") && name.endsWith(";")) {
+            return name.substring(1, name.length - 1).replace('/', '.')
+        }
+        return name.replace('/', '.')
+    }
+
+    private fun arrayElementDescriptor(component: String): String = when (component) {
+        "boolean" -> "Z"
+        "byte" -> "B"
+        "short" -> "S"
+        "int" -> "I"
+        "long" -> "J"
+        "float" -> "F"
+        "double" -> "D"
+        "char" -> "C"
+        else -> "L$component;"
     }
 
     private fun verifyPluginCached(
@@ -495,11 +713,16 @@ internal object ClockFontSymbolResolver {
     ): Boolean {
         if (!symbols.canRender) return false
         if (includePanel && !symbols.canPanel) return false
-        if (symbols.fontTypefaceCacheBuildTypeFace?.restore(loader) == null) return false
+        if (symbols.contextTypefaceBuilders.firstOrNull()?.restore(loader) == null) return false
         if (includePanel) {
             if (symbols.panelClass?.restore(loader) == null) return false
-            if (symbols.panelSetFontData?.restore(loader) == null) return false
-            if (symbols.panelSetFontSelected?.restore(loader) == null) return false
+            val modernSetup = symbols.panelListSetupMethod?.restore(loader) != null &&
+                symbols.panelListSetupOwnerField?.restore(loader) != null
+            val legacySetup = symbols.legacyPanelSetFontData?.restore(loader) != null &&
+                symbols.legacyPanelSetFontSelected?.restore(loader) != null
+            if (!modernSetup && !legacySetup) return false
+            if (symbols.panelSetSeekBarEnable?.restore(loader) == null) return false
+            if (symbols.panelSetOnFontListListener?.restore(loader) == null) return false
         }
         return true
     }
@@ -698,6 +921,36 @@ internal object ClockFontSymbolResolver {
 
     // Reflection helpers.
 
+    private class ScanContext(val loader: ClassLoader) {
+        val states = mutableMapOf<String, HookPointState>()
+        val errors = mutableListOf<String>()
+
+        fun loadClass(name: String): Class<*>? =
+            runCatching { loader.loadClass(name) }.getOrNull()
+
+        fun report(key: String, found: Boolean, detail: String) {
+            states[key] = if (found) HookPointState.FOUND else HookPointState.MISSING
+            if (!found) errors += "$key: $detail"
+        }
+    }
+
+    private fun scanMethod(
+        scan: ScanContext,
+        key: String,
+        clazz: Class<*>?,
+        name: String,
+        returnType: Class<*>?,
+        vararg params: Class<*>
+    ): MethodDescriptor? {
+        if (clazz == null) {
+            scan.report(key, false, "class missing")
+            return null
+        }
+        val method = findDeclaredMethod(clazz, name, returnType, *params)
+        scan.report(key, method != null, "$name signature missing")
+        return method?.let { MethodDescriptor.of(it) }
+    }
+
     /** Finds a declared method with an exact signature. */
     private fun findDeclaredMethod(
         clazz: Class<*>?,
@@ -736,17 +989,6 @@ internal object ClockFontSymbolResolver {
             it.parameterTypes.size == params.size &&
                 params.indices.all { index -> sameType(it.parameterTypes[index], params[index]) }
         }
-
-    private fun findField(clazz: Class<*>?, name: String, type: Class<*>): Field? {
-        var current = clazz
-        while (current != null && current != Any::class.java) {
-            runCatching { current.declaredFields }.getOrNull().orEmpty()
-                .firstOrNull { it.name == name && it.type == type }
-                ?.let { return it }
-            current = current.superclass
-        }
-        return null
-    }
 
     private fun returnMatches(actual: Class<*>, expected: Class<*>?): Boolean =
         expected == null || sameType(actual, expected)

@@ -1,90 +1,98 @@
 package io.github.ra1nify.realos.xposed.hooks.clockfont
 
-import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import io.github.libxposed.api.XposedModule
-import java.lang.reflect.Method
 
 /** Text clock hooks. */
 internal object ClockFontTextHooks {
+
+    private const val TEXT_PANEL_PREVIEW_WEIGHT = 700
+
+    private val TIME_TEXT = Regex("""\d{1,2}[:：]\d{2}""")
 
     fun install(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        hookTextUtils(module, loader, symbols)
-        hookTextUtilsGetTypeFace(module, loader, symbols)
-        hookTextTimeUtils(module, loader, symbols)
+        hookAssetTypefaceBuilders(module, loader, symbols)
+        hookTextPanelPreview(module, loader, symbols)
     }
 
-    private fun hookTextUtils(
+    private fun hookAssetTypefaceBuilders(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val method = symbols.textUtilsBuildTypeFace?.restore(loader)
-            ?: return ClockFontHookSupport.logMissing(module, "textUtilsBuildTypeFace")
-
-        ClockFontHookSupport.safeHook(module, method, "TextUtils.buildTypeFace") { chain ->
-            val context = chain.args.getOrNull(0) as? Context
-            val value = chain.args.getOrNull(1) as? String
-            if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
-            val weight = (chain.args.getOrNull(2) as? Number)?.toInt() ?: 600
-            val height = (chain.args.getOrNull(3) as? Number)?.toInt() ?: 50
-            ClockFontHost.buildTypeface(context, value, weight, height, "TextUtils")
-                ?: chain.proceed()
+        symbols.assetTypefaceBuilders.forEachIndexed { index, descriptor ->
+            val method = descriptor.restore(loader) ?: return@forEachIndexed
+            ClockFontHookSupport.safeHook(
+                module,
+                method,
+                "AssetTypefaceBuilder#$index"
+            ) { chain ->
+                val value = chain.args.getOrNull(2) as? String
+                if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
+                val weight = (chain.args.getOrNull(1) as? Number)?.toInt() ?: 600
+                // The host only writes wght here; no HGHT axis is requested.
+                ClockFontHost.buildTypeface(
+                    ClockFontHost.context(),
+                    value,
+                    weight,
+                    ClockFontTypefaceFactory.NO_HEIGHT,
+                    "TextTypefaceBuilder"
+                ) ?: chain.proceed()
+            }
         }
     }
 
-    private fun hookTextUtilsGetTypeFace(
+    private fun hookTextPanelPreview(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val method = symbols.textUtilsGetTextTypeFace?.restore(loader)
-            ?: return ClockFontHookSupport.logMissing(module, "textUtilsGetTextTypeFace")
-        hookAssetManagerTypeface(
+        val method = symbols.textPanelPreviewMethod?.restore(loader) ?: return
+        ClockFontHookSupport.safeHook(
             module,
             method,
-            "TextUtils.getTextTypeFace",
-            "TextUtilsPreview"
-        )
-    }
-
-    private fun hookTextTimeUtils(
-        module: XposedModule,
-        loader: ClassLoader,
-        symbols: ClockFontPluginSymbols
-    ) {
-        val method = symbols.textTimeGetTextTypeFace?.restore(loader)
-            ?: return ClockFontHookSupport.logMissing(module, "textTimeGetTextTypeFace")
-        hookAssetManagerTypeface(
-            module,
-            method,
-            "TextTimeUtils.getTextTypeFace",
-            "TextTimeUtils"
-        )
-    }
-
-    /** Handles AssetManager + weight + family helpers. */
-    private fun hookAssetManagerTypeface(
-        module: XposedModule,
-        method: Method,
-        hookKey: String,
-        origin: String
-    ) {
-        ClockFontHookSupport.safeHook(module, method, hookKey) { chain ->
+            "TextClockLayoutSelectionPanel.preview"
+        ) { chain ->
             val value = chain.args.getOrNull(2) as? String
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
-            val weight = (chain.args.getOrNull(1) as? Number)?.toInt() ?: 600
-            // The host only writes wght here; no HGHT axis is requested.
-            ClockFontHost.buildTypeface(
-                ClockFontHost.context(),
+            val result = chain.proceed()
+            val itemView = chain.args.getOrNull(0) as? View
+            val panelView = chain.thisObject as? View
+            val typeface = ClockFontHost.buildTypeface(
+                itemView?.context ?: panelView?.context ?: ClockFontHost.context(),
                 value,
-                weight,
+                TEXT_PANEL_PREVIEW_WEIGHT,
                 ClockFontTypefaceFactory.NO_HEIGHT,
-                origin
-            ) ?: chain.proceed()
+                "TextPanelPreview"
+            ) ?: return@safeHook result
+            if (itemView != null) {
+                findTimeTextViews(itemView).forEach { it.typeface = typeface }
+            }
+            result
         }
+    }
+
+    private fun findTimeTextViews(view: View): List<TextView> {
+        val matches = mutableListOf<TextView>()
+        fun walk(current: View) {
+            if (current is TextView) {
+                val text = current.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty() && TIME_TEXT.matches(text)) matches += current
+                return
+            }
+            if (current is ViewGroup) {
+                for (index in 0 until current.childCount) {
+                    walk(current.getChildAt(index))
+                }
+            }
+        }
+        walk(view)
+        return matches
     }
 }

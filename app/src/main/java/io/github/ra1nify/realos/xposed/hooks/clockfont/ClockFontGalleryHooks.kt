@@ -7,7 +7,7 @@ import io.github.libxposed.api.XposedModule
 /** Gallery clock hooks. */
 internal object ClockFontGalleryHooks {
 
-    /** Weight the host hardcodes in `TypefaceVariantCache.createNewTypeFace`. */
+    /** Weight the host hardcodes in the legacy preview typeface builder. */
     private const val GALLERY_PREVIEW_WEIGHT = 500
 
     fun install(
@@ -15,17 +15,16 @@ internal object ClockFontGalleryHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        hookGalleryTypeface(module, loader, symbols)
+        hookGalleryLegacyTypeface(module, loader, symbols)
         hookGallerySetFontStyle(module, loader, symbols)
     }
 
-    private fun hookGalleryTypeface(
+    private fun hookGalleryLegacyTypeface(
         module: XposedModule,
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val method = symbols.galleryCreateNewTypeFace?.restore(loader)
-            ?: return ClockFontHookSupport.logMissing(module, "galleryCreateNewTypeFace")
+        val method = symbols.galleryCreateNewTypeface?.restore(loader) ?: return
 
         ClockFontHookSupport.safeHook(
             module,
@@ -50,30 +49,23 @@ internal object ClockFontGalleryHooks {
         loader: ClassLoader,
         symbols: ClockFontPluginSymbols
     ) {
-        val stateClass = symbols.galleryStateClass?.restore(loader)
-        val styleTypeMethod = symbols.galleryGetStyleType?.restore(loader)
-        val configMethod = symbols.galleryGetClockStyleConfig?.restore(loader)
-        val familyMethod = symbols.galleryGetTimeFamilyName?.restore(loader)
-            ?: configMethod?.returnType?.let {
-                runCatching { it.getMethod("getTimeFamilyName") }.getOrNull()
-            }
-        val weightMethod = symbols.galleryGetTimeFontWeight?.restore(loader)
-            ?: configMethod?.returnType?.let {
-                runCatching { it.getMethod("getTimeFontWeight") }.getOrNull()
-            }
+        val configGetter = symbols.galleryStateConfigGetter?.restore(loader)
+        val configField = symbols.galleryStateConfigField?.restore(loader)
+        val styleGetter = symbols.galleryStateStyleTypeGetter?.restore(loader)
+        val styleField = symbols.galleryStateStyleTypeField?.restore(loader)
+        val familyGetter = symbols.galleryGetTimeFamilyName?.restore(loader)
+        val weightGetter = symbols.galleryGetTimeFontWeight?.restore(loader)
 
-        val oldViewName = symbols.galleryOldViewClass?.className
-        val hasDefaultView = symbols.gallerySetFontStyleMethods.any { it.className != oldViewName }
-
-        if (stateClass == null ||
-            configMethod == null ||
-            familyMethod == null ||
-            weightMethod == null ||
+        if ((configGetter == null && configField == null) ||
+            familyGetter == null ||
+            weightGetter == null ||
             symbols.gallerySetFontStyleMethods.isEmpty() ||
-            (hasDefaultView && styleTypeMethod == null)
+            (styleGetter == null && styleField == null)
         ) {
             return ClockFontHookSupport.logMissing(module, "gallerySetFontStyle")
         }
+
+        val oldViewName = symbols.galleryOldViewClass?.className
         symbols.gallerySetFontStyleMethods.forEachIndexed { index, descriptor ->
             val method = descriptor.restore(loader) ?: return@forEachIndexed
             val isOldView = descriptor.className == oldViewName
@@ -82,14 +74,16 @@ internal object ClockFontGalleryHooks {
 
             ClockFontHookSupport.safeHook(module, method, hookKey) { chain ->
                 val state = chain.args.getOrNull(0) ?: return@safeHook chain.proceed()
-                val config = runCatching { configMethod.invoke(state) }.getOrNull()
+                val config = runCatching {
+                    configGetter?.invoke(state) ?: configField?.get(state)
+                }.getOrNull() ?: return@safeHook chain.proceed()
                 val family = runCatching {
-                    config?.let { familyMethod.invoke(it) } as? String
+                    familyGetter.invoke(config) as? String
                 }.getOrNull()
                 if (!ClockFontHost.isCustom(family)) return@safeHook chain.proceed()
 
                 val weight = runCatching {
-                    config?.let { weightMethod.invoke(it) } as? Int
+                    weightGetter.invoke(config) as? Int
                 }.getOrNull() ?: 600
                 val view = chain.thisObject as? View
                 val custom = ClockFontHost.buildTypeface(
@@ -105,10 +99,10 @@ internal object ClockFontGalleryHooks {
                     // Old view: arg 1 applies to time/date/week.
                     args[1] = custom
                 } else {
+                    val style = runCatching {
+                        styleGetter?.invoke(state) as? Int ?: styleField?.getInt(state)
+                    }.getOrNull() ?: return@safeHook chain.proceed()
                     // Default view: style 0 uses arg 1, otherwise arg 2.
-                    val style = styleTypeMethod?.let {
-                        runCatching { it.invoke(state) as? Int }.getOrNull()
-                    } ?: return@safeHook chain.proceed()
                     if (style == 0) args[1] = custom else args[2] = custom
                 }
                 chain.proceed(args)
