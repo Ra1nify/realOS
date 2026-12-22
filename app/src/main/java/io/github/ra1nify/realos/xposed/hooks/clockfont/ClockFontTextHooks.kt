@@ -1,7 +1,6 @@
 package io.github.ra1nify.realos.xposed.hooks.clockfont
 
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 
@@ -9,8 +8,8 @@ import io.github.libxposed.api.XposedModule
 internal object ClockFontTextHooks {
 
     private const val TEXT_PANEL_PREVIEW_WEIGHT = 700
-
-    private val TIME_TEXT = Regex("""\d{1,2}[:：]\d{2}""")
+    private const val TIME_VIEW_ID_CLASS = "com.oplus.keyguard.clock.text.R\$id"
+    private const val TIME_VIEW_ID_FIELD = "item_clock_time"
 
     fun install(
         module: XposedModule,
@@ -54,6 +53,11 @@ internal object ClockFontTextHooks {
         symbols: ClockFontPluginSymbols
     ) {
         val method = symbols.textPanelPreviewMethod?.restore(loader) ?: return
+        val timeViewId = runCatching {
+            loader.loadClass(TIME_VIEW_ID_CLASS)
+                .getField(TIME_VIEW_ID_FIELD)
+                .getInt(null)
+        }.getOrNull() ?: return ClockFontHookSupport.logMissing(module, "textPanelTimeViewId")
         ClockFontHookSupport.safeHook(
             module,
             method,
@@ -63,36 +67,16 @@ internal object ClockFontTextHooks {
             if (!ClockFontHost.isCustom(value)) return@safeHook chain.proceed()
             val result = chain.proceed()
             val itemView = chain.args.getOrNull(0) as? View
-            val panelView = chain.thisObject as? View
+            if (itemView == null) return@safeHook result
             val typeface = ClockFontHost.buildTypeface(
-                itemView?.context ?: panelView?.context ?: ClockFontHost.context(),
+                itemView.context,
                 value,
                 TEXT_PANEL_PREVIEW_WEIGHT,
                 ClockFontTypefaceFactory.NO_HEIGHT,
                 "TextPanelPreview"
             ) ?: return@safeHook result
-            if (itemView != null) {
-                findTimeTextViews(itemView).forEach { it.typeface = typeface }
-            }
+            (itemView.findViewById(timeViewId) as? TextView)?.typeface = typeface
             result
         }
-    }
-
-    private fun findTimeTextViews(view: View): List<TextView> {
-        val matches = mutableListOf<TextView>()
-        fun walk(current: View) {
-            if (current is TextView) {
-                val text = current.text?.toString()?.trim().orEmpty()
-                if (text.isNotEmpty() && TIME_TEXT.matches(text)) matches += current
-                return
-            }
-            if (current is ViewGroup) {
-                for (index in 0 until current.childCount) {
-                    walk(current.getChildAt(index))
-                }
-            }
-        }
-        walk(view)
-        return matches
     }
 }

@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.xposed.hooks.clockfont
 import android.content.Context
 import android.graphics.Typeface
 import android.util.AttributeSet
+import android.view.View
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.ra1nify.realos.xposed.symbol.AntiTearingCache
@@ -46,6 +47,8 @@ internal object ClockFontSymbolResolver {
         "com.oplus.keyguard.clock.gallery.view.DefaultSingleClockView"
     private const val GALLERY_LEGACY_TYPEFACE_CACHE =
         "com.oplus.keyguard.clock.gallery.utils.TypefaceVariantCache"
+    private const val TEXT_PANEL_CLASS =
+        "com.oplus.keyguard.clock.text.widget.TextClockLayoutSelectionClockStylePanel"
     private const val LEGACY_COMMON_UTILS =
         "com.oplus.keyguard.clock.common.util.CommonUtils"
     private const val LEGACY_COMPAT_EX =
@@ -75,8 +78,7 @@ internal object ClockFontSymbolResolver {
         val assetBuilders: List<MethodDescriptor>,
         val previewTunableChecks: List<MethodDescriptor>,
         val fontTypeChecks: List<MethodDescriptor>,
-        val panelListSetupMethod: MethodDescriptor?,
-        val textPanelPreviewMethod: MethodDescriptor?
+        val panelListSetupMethod: MethodDescriptor?
     )
 
     // Plugin symbols.
@@ -116,7 +118,7 @@ internal object ClockFontSymbolResolver {
         }
 
         val symbols = scanPlugin(module, pluginContext, pluginLoader, fingerprint)
-        logStates(module, symbols.statusMap, symbols.scanErrors)
+        logStates(module, "clockfont_plugin_symbols", symbols.statusMap, symbols.scanErrors)
 
         if (fingerprint.isNotBlank() && symbols.canRender && (!includePanel || symbols.canPanel)) {
             if (cache.write(symbols.toCachePayload(fingerprint))) {
@@ -162,7 +164,15 @@ internal object ClockFontSymbolResolver {
         val previewBuilders = located?.previewBuilders.orEmpty()
         val assetBuilders = located?.assetBuilders.orEmpty()
         val panelListSetupMethod = located?.panelListSetupMethod
-        val textPanelPreviewMethod = located?.textPanelPreviewMethod
+        val textPanelClassObj = loadClass(TEXT_PANEL_CLASS)
+        val textPanelPreviewMethod = textPanelClassObj?.declaredMethods?.firstOrNull { method ->
+            method.returnType == Void.TYPE &&
+                method.parameterTypes.size == 3 &&
+                method.parameterTypes[0] == View::class.java &&
+                (method.parameterTypes[1] == Long::class.javaPrimitiveType ||
+                    method.parameterTypes[1] == Long::class.javaObjectType) &&
+                method.parameterTypes[2] == String::class.java
+        }?.let { MethodDescriptor.of(it) }
 
         // 1b. Legacy predicate method names (pre-17.00.070 plugins).
         fun legacyCheck(className: String, methodName: String): MethodDescriptor? {
@@ -573,32 +583,24 @@ internal object ClockFontSymbolResolver {
             parameterTypes = paramTypeNames.map(::normalizeTypeName)
         )
 
-        val contextBuilders = bridge.findMethod {
-            matcher {
-                paramTypes("android.content.Context", "java.lang.String", "int", "int")
-                returnType("android.graphics.Typeface")
-            }
+        val typefaceMethods = bridge.findMethod {
+            matcher { returnType("android.graphics.Typeface") }
         }.filter { isPluginClass(it.className) }
-            .map { it.toDescriptor() }
-            .distinct()
 
-        val previewBuilders = bridge.findMethod {
-            matcher {
-                paramTypes("android.content.Context", "int", "java.lang.String")
-                returnType("android.graphics.Typeface")
-            }
-        }.filter { isPluginClass(it.className) }
-            .map { it.toDescriptor() }
-            .distinct()
+        val contextBuilders = typefaceMethods.filter { method ->
+            method.paramTypeNames.map(::normalizeTypeName) ==
+                listOf("android.content.Context", "java.lang.String", "int", "int")
+        }.map { it.toDescriptor() }.distinct()
 
-        val assetBuilders = bridge.findMethod {
-            matcher {
-                paramTypes("android.content.res.AssetManager", "int", "java.lang.String")
-                returnType("android.graphics.Typeface")
-            }
-        }.filter { isPluginClass(it.className) }
-            .map { it.toDescriptor() }
-            .distinct()
+        val previewBuilders = typefaceMethods.filter { method ->
+            method.paramTypeNames.map(::normalizeTypeName) ==
+                listOf("android.content.Context", "int", "java.lang.String")
+        }.map { it.toDescriptor() }.distinct()
+
+        val assetBuilders = typefaceMethods.filter { method ->
+            method.paramTypeNames.map(::normalizeTypeName) ==
+                listOf("android.content.res.AssetManager", "int", "java.lang.String")
+        }.map { it.toDescriptor() }.distinct()
 
         val tunableCandidates = bridge.findMethod {
             matcher {
@@ -638,22 +640,13 @@ internal object ClockFontSymbolResolver {
         }
         val panelListSetupMethod = panelSetupCandidates.singleOrNull()?.toDescriptor()
 
-        val textPanelCandidates = bridge.findMethod {
-            matcher {
-                paramTypes("android.view.View", "long", "java.lang.String")
-                returnType("void")
-            }
-        }.filter { isPluginClass(it.className) }
-        val textPanelPreviewMethod = textPanelCandidates.singleOrNull()?.toDescriptor()
-
         return DexLocated(
             contextBuilders = contextBuilders,
             previewBuilders = previewBuilders,
             assetBuilders = assetBuilders,
             previewTunableChecks = previewTunable.distinct(),
             fontTypeChecks = fontTypeChecks.distinct(),
-            panelListSetupMethod = panelListSetupMethod,
-            textPanelPreviewMethod = textPanelPreviewMethod
+            panelListSetupMethod = panelListSetupMethod
         )
     }
 
@@ -713,18 +706,47 @@ internal object ClockFontSymbolResolver {
     ): Boolean {
         if (!symbols.canRender) return false
         if (includePanel && !symbols.canPanel) return false
-        if (symbols.contextTypefaceBuilders.firstOrNull()?.restore(loader) == null) return false
-        if (includePanel) {
-            if (symbols.panelClass?.restore(loader) == null) return false
-            val modernSetup = symbols.panelListSetupMethod?.restore(loader) != null &&
-                symbols.panelListSetupOwnerField?.restore(loader) != null
-            val legacySetup = symbols.legacyPanelSetFontData?.restore(loader) != null &&
-                symbols.legacyPanelSetFontSelected?.restore(loader) != null
-            if (!modernSetup && !legacySetup) return false
-            if (symbols.panelSetSeekBarEnable?.restore(loader) == null) return false
-            if (symbols.panelSetOnFontListListener?.restore(loader) == null) return false
-        }
-        return true
+
+        fun methods(list: List<MethodDescriptor>): Boolean =
+            list.all { it.restore(loader) != null }
+        fun method(descriptor: MethodDescriptor?): Boolean =
+            descriptor == null || descriptor.restore(loader) != null
+        fun clazz(descriptor: ClassDescriptor?): Boolean =
+            descriptor == null || descriptor.restore(loader) != null
+        fun field(descriptor: FieldDescriptor?): Boolean =
+            descriptor == null || descriptor.restore(loader) != null
+
+        return methods(symbols.contextTypefaceBuilders) &&
+            methods(symbols.previewTypefaceBuilders) &&
+            methods(symbols.assetTypefaceBuilders) &&
+            method(symbols.clockContainerBuildTypeface) &&
+            methods(symbols.previewTunableChecks) &&
+            methods(symbols.fontTypeChecks) &&
+            clazz(symbols.panelClass) &&
+            method(symbols.panelSetSeekBarEnable) &&
+            method(symbols.panelSetOnFontListListener) &&
+            clazz(symbols.panelFontListenerInterface) &&
+            method(symbols.panelFontListenerOnItemSelect) &&
+            method(symbols.panelListSetupMethod) &&
+            field(symbols.panelListSetupOwnerField) &&
+            method(symbols.legacyPanelSetFontData) &&
+            method(symbols.legacyPanelSetFontSelected) &&
+            method(symbols.legacyKStyleGetClockNumFont) &&
+            clazz(symbols.clockLayoutPanelClass) &&
+            method(symbols.clockLayoutPanelGetTargetTypeFace) &&
+            method(symbols.clockLayoutPanelFontFamilyGetter) &&
+            field(symbols.clockLayoutPanelFontFamilyField) &&
+            method(symbols.textPanelPreviewMethod) &&
+            methods(symbols.gallerySetFontStyleMethods) &&
+            clazz(symbols.galleryOldViewClass) &&
+            clazz(symbols.galleryStateClass) &&
+            field(symbols.galleryStateConfigField) &&
+            method(symbols.galleryStateConfigGetter) &&
+            field(symbols.galleryStateStyleTypeField) &&
+            method(symbols.galleryStateStyleTypeGetter) &&
+            method(symbols.galleryGetTimeFamilyName) &&
+            method(symbols.galleryGetTimeFontWeight) &&
+            method(symbols.galleryCreateNewTypeface)
     }
 
     // SystemUI symbols.
@@ -762,7 +784,7 @@ internal object ClockFontSymbolResolver {
         }
 
         val symbols = scanSystem(loader, fingerprint)
-        logStates(module, symbols.statusMap, symbols.scanErrors)
+        logStates(module, "clockfont_system_symbols", symbols.statusMap, symbols.scanErrors)
 
         if (fingerprint.isNotBlank() && symbols.canApplyClocks) {
             if (cache.write(symbols.toCachePayload(fingerprint))) {
@@ -1030,21 +1052,24 @@ internal object ClockFontSymbolResolver {
 
     private fun logStates(
         module: XposedModule,
+        summaryKey: String,
         states: Map<String, HookPointState>,
         errors: List<String>
     ) {
-        states.forEach { (key, state) ->
-            val detail = errors.firstOrNull { it.startsWith("$key:") }
-                ?.removePrefix("$key:")
-                ?.trim()
-            val message = buildString {
-                append("HookPoint[$key] state=$state")
-                if (!detail.isNullOrBlank()) append(" ($detail)")
+        val missing = states.filterValues { it != HookPointState.FOUND }.keys.toList()
+        val ok = missing.isEmpty() && errors.isEmpty()
+        val summary = buildString {
+            append("HookPoint[").append(summaryKey).append("] state=")
+            append(if (ok) "FOUND" else "MISSING")
+            append(" found=").append(states.size - missing.size)
+            append(" missing=").append(missing.size)
+            if (missing.isNotEmpty()) {
+                append(" missingPoints=").append(missing.joinToString(","))
             }
-            module.log(if (state == HookPointState.FOUND) Log.INFO else Log.WARN, TAG, message)
         }
+        module.log(if (ok) Log.INFO else Log.WARN, TAG, summary)
         if (errors.isNotEmpty()) {
-            module.log(Log.WARN, TAG, "clockfont symbol scan errors: ${errors.joinToString("; ")}")
+            module.log(Log.WARN, TAG, "$summaryKey scan errors: ${errors.joinToString("; ")}")
         }
     }
 }

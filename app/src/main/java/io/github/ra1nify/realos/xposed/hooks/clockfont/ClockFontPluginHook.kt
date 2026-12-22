@@ -82,9 +82,6 @@ internal object ClockFontPluginHook {
 
         val pluginContext = result as? Context ?: return result
         val hostContext = (chain.thisObject as? Context) ?: pluginContext
-        // Diagnostic only; no-op unless the package is a clock plugin and DEBUG is on.
-        ClockFontLoaderProbe.observe(pluginPackage, pluginContext, hostContext)
-
         if (pluginPackage != ClockFontSymbolResolver.TARGET_PLUGIN) return result
         ClockFontHost.attach(module, hostContext)
 

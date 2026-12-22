@@ -10,8 +10,6 @@ import io.github.ra1nify.realos.xposed.loader.SpecPackages
  * ColorOS shared clock-font spec.
  *
  * Full multi-host business hooks (Wallpapers, SystemUI, Launcher, AOD).
- * Diagnostic probe logs are unified under RealOSLog (DEBUG level) and ride the business context
- * hook, so the spec never installs a second ContextImpl hook.
  */
 object ClockFontSpec : SpecLoader {
 
@@ -45,14 +43,12 @@ object ClockFontSpec : SpecLoader {
     }
 
     override fun onHotReloadCleanup() {
-        ClockFontLoaderProbe.reset()
         ClockFontPluginHook.reset()
         SystemClockFontHook.reset()
     }
 
     override fun onHotReload(module: XposedModule, app: Application) {
         Log.d(TAG, "onHotReload pkg=${app.packageName}")
-        ClockFontLoaderProbe.reset()
         ClockFontPluginHook.reset()
         SystemClockFontHook.reset()
         ClockFontHost.attach(module, app)

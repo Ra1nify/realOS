@@ -261,82 +261,7 @@ data class ClockFontPluginSymbols(
                 galleryGetTimeFontWeight = method(KEY_GALLERY_TIME_FONT_WEIGHT),
                 galleryCreateNewTypeface = method(KEY_GALLERY_CREATE_TYPEFACE)
             )
-            return result.copy(statusMap = result.derivedStatusMap())
-        }
-    }
-
-    private fun derivedStatusMap(): Map<String, HookPointState> = buildMap {
-        if (contextTypefaceBuilders.isNotEmpty()) put(KEY_CONTEXT_BUILDERS, HookPointState.FOUND)
-        if (previewTypefaceBuilders.isNotEmpty()) put(KEY_PREVIEW_BUILDERS, HookPointState.FOUND)
-        if (assetTypefaceBuilders.isNotEmpty()) put(KEY_ASSET_BUILDERS, HookPointState.FOUND)
-        if (clockContainerBuildTypeface != null) {
-            put(KEY_CLOCK_CONTAINER_BUILD_TYPEFACE, HookPointState.FOUND)
-        }
-        if (previewTunableChecks.isNotEmpty()) put(KEY_PREVIEW_TUNABLE, HookPointState.FOUND)
-        if (fontTypeChecks.isNotEmpty()) put(KEY_FONT_TYPE_CHECKS, HookPointState.FOUND)
-        if (panelClass != null) put(KEY_PANEL_CLASS, HookPointState.FOUND)
-        if (panelSetSeekBarEnable != null) put(KEY_PANEL_SET_SEEK_BAR_ENABLE, HookPointState.FOUND)
-        if (panelSetOnFontListListener != null) {
-            put(KEY_PANEL_SET_FONT_LISTENER, HookPointState.FOUND)
-        }
-        if (panelFontListenerInterface != null) put(KEY_PANEL_FONT_LISTENER, HookPointState.FOUND)
-        if (panelFontListenerOnItemSelect != null) put(KEY_PANEL_ON_ITEM_SELECT, HookPointState.FOUND)
-        if (panelListSetupMethod != null) put(KEY_PANEL_LIST_SETUP, HookPointState.FOUND)
-        if (panelListSetupOwnerField != null) put(KEY_PANEL_LIST_OWNER_FIELD, HookPointState.FOUND)
-        if (legacyPanelSetFontData != null) {
-            put(KEY_LEGACY_PANEL_SET_FONT_DATA, HookPointState.FOUND)
-        }
-        if (legacyPanelSetFontSelected != null) {
-            put(KEY_LEGACY_PANEL_SET_FONT_SELECTED, HookPointState.FOUND)
-        }
-        if (legacyKStyleGetClockNumFont != null) {
-            put(KEY_LEGACY_KSTYLE_GET_CLOCK_NUM_FONT, HookPointState.FOUND)
-        }
-        if (clockLayoutPanelClass != null) {
-            put(KEY_CLOCK_LAYOUT_PANEL_CLASS, HookPointState.FOUND)
-        }
-        if (clockLayoutPanelGetTargetTypeFace != null) {
-            put(KEY_CLOCK_LAYOUT_GET_TYPEFACE, HookPointState.FOUND)
-        }
-        if (clockLayoutPanelFontFamilyGetter != null) {
-            put(KEY_CLOCK_LAYOUT_FONT_FAMILY_GETTER, HookPointState.FOUND)
-        }
-        if (clockLayoutPanelFontFamilyField != null) {
-            put(KEY_CLOCK_LAYOUT_FONT_FAMILY_FIELD, HookPointState.FOUND)
-        }
-        if (clockLayoutPanelFontFamilyGetter != null || clockLayoutPanelFontFamilyField != null) {
-            put(KEY_CLOCK_LAYOUT_FONT_FAMILY, HookPointState.FOUND)
-        }
-        if (textPanelPreviewMethod != null) put(KEY_TEXT_PANEL_PREVIEW, HookPointState.FOUND)
-        if (gallerySetFontStyleMethods.isNotEmpty()) {
-            put(KEY_GALLERY_SET_FONT_STYLE, HookPointState.FOUND)
-        }
-        if (galleryOldViewClass != null) put(KEY_GALLERY_OLD_VIEW_CLASS, HookPointState.FOUND)
-        if (galleryStateClass != null) put(KEY_GALLERY_STATE_CLASS, HookPointState.FOUND)
-        if (galleryStateConfigField != null) {
-            put(KEY_GALLERY_STATE_CONFIG_FIELD, HookPointState.FOUND)
-        }
-        if (galleryStateConfigGetter != null) {
-            put(KEY_GALLERY_STATE_CONFIG_GETTER, HookPointState.FOUND)
-        }
-        if (galleryStateStyleTypeField != null) {
-            put(KEY_GALLERY_STATE_STYLE_TYPE_FIELD, HookPointState.FOUND)
-        }
-        if (galleryStateStyleTypeGetter != null) {
-            put(KEY_GALLERY_STATE_STYLE_TYPE_GETTER, HookPointState.FOUND)
-        }
-        if (galleryStateConfigGetter != null || galleryStateConfigField != null) {
-            put(KEY_GALLERY_CONFIG_ACCESSOR, HookPointState.FOUND)
-        }
-        if (galleryStateStyleTypeGetter != null || galleryStateStyleTypeField != null) {
-            put(KEY_GALLERY_STYLE_TYPE_ACCESSOR, HookPointState.FOUND)
-        }
-        if (galleryGetTimeFamilyName != null) put(KEY_GALLERY_TIME_FAMILY, HookPointState.FOUND)
-        if (galleryGetTimeFontWeight != null) {
-            put(KEY_GALLERY_TIME_FONT_WEIGHT, HookPointState.FOUND)
-        }
-        if (galleryCreateNewTypeface != null) {
-            put(KEY_GALLERY_CREATE_TYPEFACE, HookPointState.FOUND)
+            return result
         }
     }
 }
@@ -447,25 +372,7 @@ data class ClockFontSystemSymbols(
                 timeFamilyNameGetter = method(KEY_TIME_FAMILY_GETTER),
                 styleChangeMethods = styleMethods
             )
-            return result.copy(statusMap = result.derivedStatusMap())
+            return result
         }
     }
-
-    private fun derivedStatusMap(): Map<String, HookPointState> = buildMap {
-        put(KEY_CLOCK_CLASS, stateOf(clockClass != null))
-        put(KEY_CLOCK_SET_TYPEFACE, stateOf(clockSetTypeface != null))
-        put(KEY_CLOCK_CTOR, stateOf(clockConstructor != null))
-        put(KEY_CLOCK_UPDATE, stateOf(clockUpdateClock != null))
-        put(KEY_STAT_CLOCK_CLASS, stateOf(statClockClass != null))
-        put(KEY_SIMPLE_QS_CLOCK_CLASS, stateOf(simpleQsClockClass != null))
-        put(KEY_KEYGUARD_STAT_CLOCK_CLASS, stateOf(keyguardStatusBarClockClass != null))
-        put(KEY_STYLE_RECORD_CLASS, stateOf(styleRecordClass != null))
-        put(KEY_STYLE_RECORD_INSTANCE, stateOf(styleRecordInstance != null))
-        put(KEY_STYLE_CONFIG_GETTER, stateOf(styleConfigGetter != null))
-        put(KEY_TIME_FAMILY_GETTER, stateOf(timeFamilyNameGetter != null))
-        put(KEY_STYLE_CHANGE_METHODS, stateOf(styleChangeMethods.isNotEmpty()))
-    }
-
-    private fun stateOf(found: Boolean): HookPointState =
-        if (found) HookPointState.FOUND else HookPointState.MISSING
 }

@@ -50,6 +50,7 @@ object ClockFontContract {
 
     fun idFromValue(value: String?): String? {
         val raw = value ?: return null
+        if (raw.indexOf(VALUE_PREFIX) < 0 && raw.indexOf("cf_") < 0) return null
         // The host may store the value with a variable:/fixed: path prefix.
         val normalized = raw.removePrefix("variable:").removePrefix("fixed:")
         val idx = normalized.indexOf(VALUE_PREFIX)
