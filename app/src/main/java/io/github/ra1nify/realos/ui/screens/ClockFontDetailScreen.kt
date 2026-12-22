@@ -173,7 +173,7 @@ fun ClockFontDetailScreen(
                     }
                 )
                 val weightLabel = stringResource(
-                    if (record.dynamicWeight) {
+                    if (record.supportsWeightAdjustment && record.dynamicWeight) {
                         R.string.clock_font_weight_dynamic
                     } else {
                         R.string.clock_font_weight_still
@@ -213,7 +213,7 @@ fun ClockFontDetailScreen(
                 )
                 HorizontalDivider()
                 SwitchPreference(
-                    checked = record.dynamicWeight,
+                    checked = record.supportsWeightAdjustment && record.dynamicWeight,
                     onCheckedChange = { checked ->
                         scope.launch {
                             withContext(Dispatchers.IO) {
@@ -223,7 +223,8 @@ fun ClockFontDetailScreen(
                         }
                     },
                     title = stringResource(R.string.clock_font_weight_toggle_title),
-                    summary = weightLabel
+                    summary = weightLabel,
+                    enabled = record.supportsWeightAdjustment
                 )
             }
         }

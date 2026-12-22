@@ -19,6 +19,7 @@ data class ClockFontRecord(
     val sha256: String,
     val type: ClockFontType,
     val dynamicWeight: Boolean = true,
+    val supportsWeightAdjustment: Boolean = true,
     val sizeBytes: Long,
     val hidden: Boolean,
     val addedAt: Long

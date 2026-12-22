@@ -95,8 +95,8 @@ object ClockFontStore {
                     fileName = fileName,
                     sha256 = sha,
                     type = success.type,
-                    // User policy, not a font property: default on, toggled in the GUI.
-                    dynamicWeight = true,
+                    dynamicWeight = success.supportsWeightAdjustment,
+                    supportsWeightAdjustment = success.supportsWeightAdjustment,
                     sizeBytes = size,
                     hidden = false,
                     addedAt = System.currentTimeMillis()
@@ -132,7 +132,11 @@ object ClockFontStore {
         val changed = synchronized(lock) {
             val records = readRegistry(context)
             val updated = records.map {
-                if (it.id == id) it.copy(dynamicWeight = dynamicWeight) else it
+                if (it.id == id && it.supportsWeightAdjustment) {
+                    it.copy(dynamicWeight = dynamicWeight)
+                } else {
+                    it
+                }
             }
             if (updated == records) return false
             writeRegistry(context, updated)
@@ -169,30 +173,45 @@ object ClockFontStore {
         return runCatching {
             val root = JSONObject(file.readText(Charsets.UTF_8))
             val fonts = root.optJSONArray("fonts") ?: JSONArray()
-            buildList {
-                for (i in 0 until fonts.length()) {
-                    val item = fonts.optJSONObject(i) ?: continue
-                    val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val fileName = item.optString("fileName").takeIf { it.isNotBlank() } ?: continue
-                    val type = ClockFontType.fromWire(item.optString("type"))
-                    add(
-                        ClockFontRecord(
-                            id = id,
-                            displayName = item.optString("displayName", id),
-                            fileName = fileName,
-                            sha256 = item.optString("sha256"),
-                            type = type,
-                            dynamicWeight = item.optBoolean(
-                                "dynamicWeight",
-                                item.optBoolean("dynamic_weight", true)
-                            ),
-                            sizeBytes = item.optLong("sizeBytes"),
-                            hidden = item.optBoolean("hidden", false),
-                            addedAt = item.optLong("addedAt")
-                        )
+            val records = ArrayList<ClockFontRecord>(fonts.length())
+            var migrated = false
+            for (i in 0 until fonts.length()) {
+                val item = fonts.optJSONObject(i) ?: continue
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val fileName = item.optString("fileName").takeIf { it.isNotBlank() } ?: continue
+                val type = ClockFontType.fromWire(item.optString("type"))
+                val storedDynamic = item.optBoolean(
+                    "dynamicWeight",
+                    item.optBoolean("dynamic_weight", true)
+                )
+                val supports = if (item.has("supportsWeightAdjustment")) {
+                    item.optBoolean("supportsWeightAdjustment", true)
+                } else {
+                    migrated = true
+                    val result = ClockFontValidator.validate(
+                        File(fontsDir(context), fileName),
+                        fileName
                     )
+                    (result as? ClockFontValidator.Result.Success)
+                        ?.supportsWeightAdjustment ?: false
                 }
+                val dynamic = storedDynamic && supports
+                if (dynamic != storedDynamic) migrated = true
+                records += ClockFontRecord(
+                    id = id,
+                    displayName = item.optString("displayName", id),
+                    fileName = fileName,
+                    sha256 = item.optString("sha256"),
+                    type = type,
+                    dynamicWeight = dynamic,
+                    supportsWeightAdjustment = supports,
+                    sizeBytes = item.optLong("sizeBytes"),
+                    hidden = item.optBoolean("hidden", false),
+                    addedAt = item.optLong("addedAt")
+                )
             }
+            if (migrated) writeRegistry(context, records)
+            records
         }.getOrElse {
             Log.e(TAG, "failed to read registry", it)
             emptyList()
@@ -214,6 +233,7 @@ object ClockFontStore {
                         put("sha256", record.sha256)
                         put("type", record.type.wireValue)
                         put("dynamicWeight", record.dynamicWeight)
+                        put("supportsWeightAdjustment", record.supportsWeightAdjustment)
                         put("sizeBytes", record.sizeBytes)
                         put("hidden", record.hidden)
                         put("addedAt", record.addedAt)

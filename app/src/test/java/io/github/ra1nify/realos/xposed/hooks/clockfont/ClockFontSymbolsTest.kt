@@ -2,7 +2,6 @@ package io.github.ra1nify.realos.xposed.hooks.clockfont
 
 import io.github.ra1nify.realos.xposed.symbol.ClassDescriptor
 import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
-import io.github.ra1nify.realos.xposed.symbol.HookPointState
 import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,15 +27,31 @@ class ClockFontSymbolsTest {
         val symbols = ClockFontPluginSymbols(
             ruleVersion = 7,
             hostFingerprint = "fp",
+            contextTypefaceBuilders = listOf(method),
+            previewTypefaceBuilders = listOf(method),
+            assetTypefaceBuilders = listOf(method),
+            clockContainerBuildTypeface = method,
+            previewTunableChecks = listOf(method),
+            fontTypeChecks = listOf(method),
             panelClass = ClassDescriptor("java.lang.String"),
-            panelSetFontData = method,
-            panelSetFontSelected = method,
-            fontTypefaceCacheBuildTypeFace = method,
-            textUtilsBuildTypeFace = method,
-            textUtilsGetTextTypeFace = method,
+            panelSetSeekBarEnable = method,
+            panelSetOnFontListListener = method,
+            panelFontListenerInterface = ClassDescriptor("java.lang.Iterable"),
+            panelFontListenerOnItemSelect = method,
+            panelListSetupMethod = method,
+            panelListSetupOwnerField = field,
+            clockLayoutPanelClass = ClassDescriptor("java.lang.String"),
+            clockLayoutPanelGetTargetTypeFace = method,
+            clockLayoutPanelFontFamilyGetter = method,
+            clockLayoutPanelFontFamilyField = field,
+            textPanelPreviewMethod = method,
+            galleryOldViewClass = ClassDescriptor("java.lang.String"),
             galleryStateClass = ClassDescriptor("java.lang.String"),
-            gallerySetFontStyleMethods = listOf(method),
-            clockLayoutPanelFontFamily = field
+            galleryStateConfigField = field,
+            galleryStateStyleTypeField = field,
+            galleryGetTimeFamilyName = method,
+            galleryGetTimeFontWeight = method,
+            gallerySetFontStyleMethods = listOf(method)
         )
 
         val restored = ClockFontPluginSymbols.fromCachePayload(
@@ -45,17 +60,23 @@ class ClockFontSymbolsTest {
 
         assertEquals(7, restored.ruleVersion)
         assertEquals("fp", restored.hostFingerprint)
+        assertEquals(listOf(method), restored.contextTypefaceBuilders)
+        assertEquals(listOf(method), restored.previewTypefaceBuilders)
+        assertEquals(listOf(method), restored.assetTypefaceBuilders)
+        assertEquals(method, restored.clockContainerBuildTypeface)
+        assertEquals(listOf(method), restored.previewTunableChecks)
+        assertEquals(listOf(method), restored.fontTypeChecks)
         assertEquals("java.lang.String", restored.panelClass?.className)
-        assertEquals(method, restored.panelSetFontData)
-        assertEquals(method, restored.textUtilsBuildTypeFace)
-        assertEquals(method, restored.textUtilsGetTextTypeFace)
+        assertEquals(method, restored.panelSetSeekBarEnable)
+        assertEquals(method, restored.panelListSetupMethod)
+        assertEquals(field, restored.panelListSetupOwnerField)
+        assertEquals(method, restored.clockLayoutPanelFontFamilyGetter)
+        assertEquals(field, restored.clockLayoutPanelFontFamilyField)
+        assertEquals(method, restored.textPanelPreviewMethod)
         assertEquals("java.lang.String", restored.galleryStateClass?.className)
+        assertEquals(field, restored.galleryStateConfigField)
+        assertEquals(field, restored.galleryStateStyleTypeField)
         assertEquals(listOf(method), restored.gallerySetFontStyleMethods)
-        assertEquals(field, restored.clockLayoutPanelFontFamily)
-        assertEquals(
-            HookPointState.FOUND,
-            restored.statusMap[ClockFontPluginSymbols.KEY_PANEL_SET_FONT_DATA]
-        )
         assertTrue(restored.canRender)
         assertTrue(restored.canPanel)
     }
@@ -82,12 +103,9 @@ class ClockFontSymbolsTest {
 
         assertEquals(3, restored.ruleVersion)
         assertEquals("sys", restored.hostFingerprint)
+        assertEquals(setTypeface, restored.clockSetTypeface)
         assertEquals(2, restored.styleChangeMethods.size)
         assertEquals(styleMethod, restored.styleChangeMethods[0])
-        assertEquals(
-            HookPointState.FOUND,
-            restored.statusMap[ClockFontSystemSymbols.KEY_STYLE_CHANGE_METHODS]
-        )
         assertTrue(restored.canApplyClocks)
     }
 }

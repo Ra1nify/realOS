@@ -34,6 +34,7 @@ object ClockFontValidator {
             val heightDefault: Int?,
             val heightMax: Int?,
             val tabularDigits: Boolean,
+            val supportsWeightAdjustment: Boolean = true,
             val warnings: List<String>
         ) : Result
 
@@ -85,6 +86,8 @@ object ClockFontValidator {
         private var numberOfHMetrics = 0
         private var indexToLocFormat = 0
         private lateinit var axes: List<Axis>
+        private var wghtAxisIndex = -1
+        private var clockGlyphIds: Set<Int> = emptySet()
 
         fun validate(sourceName: String?): Result {
             val size = bytes.size
@@ -146,8 +149,9 @@ object ClockFontValidator {
             validateLocaAndGlyf()
             val cmap = table("cmap")
             val glyphIds = validateCmap(cmap)
+            clockGlyphIds = glyphIds.values.toSet()
             validateFvar()
-            validateGvar()
+            val weightVaries = validateGvar()
             validateOs2()
             val tabularDigits = validateHmtxDigits(glyphIds)
 
@@ -206,6 +210,7 @@ object ClockFontValidator {
                 heightDefault = hght?.default?.toInt(),
                 heightMax = hght?.max?.toInt(),
                 tabularDigits = tabularDigits,
+                supportsWeightAdjustment = weightVaries,
                 warnings = warnings.toList()
             )
         }
@@ -287,9 +292,10 @@ object ClockFontValidator {
                 throw InvalidFont(ClockFontError.NO_VARIATION, "no varying axis")
             }
             axes = parsed
+            wghtAxisIndex = parsed.indexOfFirst { it.tag == "wght" }
         }
 
-        private fun validateGvar() {
+        private fun validateGvar(): Boolean {
             val gvar = table("gvar")
             if (gvar.length < 20) throw InvalidFont(detail = "gvar truncated")
             if (buf.u32(gvar.offset) != 0x00010000L) {
@@ -320,12 +326,193 @@ object ClockFontValidator {
             var previous = 0L
             for (i in 0..numGlyphs) {
                 val pos = gvar.offset + offsetsStart + i * entrySize
-                val value = if (entrySize == 2) buf.u16(pos).toLong() else buf.u32(pos)
+                val raw = if (entrySize == 2) buf.u16(pos).toLong() else buf.u32(pos)
+                val value = if (entrySize == 2) raw * 2 else raw
                 if (value < previous || value > gvar.length - glyphDataOffset) {
                     throw InvalidFont(detail = "gvar glyph offset invalid")
                 }
                 previous = value
             }
+            val weightVaries = if (wghtAxisIndex >= 0) {
+                detectWeightDeltas(
+                    gvar = gvar,
+                    axisCount = axisCount,
+                    sharedTupleCount = sharedTupleCount,
+                    sharedTuplesOffset = sharedTuplesOffset,
+                    glyphDataOffset = glyphDataOffset,
+                    offsetsStart = offsetsStart,
+                    entrySize = entrySize
+                )
+            } else {
+                false
+            }
+            if (!weightVaries) warnings += "wght axis has no outline deltas"
+            return weightVaries
+        }
+
+        private fun glyphVariationOffset(
+            gvarOffset: Int,
+            offsetsStart: Int,
+            entrySize: Int,
+            index: Int
+        ): Long {
+            val pos = gvarOffset + offsetsStart + index * entrySize
+            val raw = if (entrySize == 2) buf.u16(pos).toLong() else buf.u32(pos)
+            return if (entrySize == 2) raw * 2 else raw
+        }
+
+        private fun detectWeightDeltas(
+            gvar: Table,
+            axisCount: Int,
+            sharedTupleCount: Int,
+            sharedTuplesOffset: Long,
+            glyphDataOffset: Long,
+            offsetsStart: Int,
+            entrySize: Int
+        ): Boolean {
+            val base = gvar.offset
+            val tableEnd = base + gvar.length
+            val sharedTuplesStart = base.toLong() + sharedTuplesOffset
+            val tableEndLong = tableEnd.toLong()
+            var weightVaries = false
+
+            for (glyphIndex in 0 until numGlyphs) {
+                if (glyphIndex !in clockGlyphIds) continue
+                val startRel = glyphVariationOffset(base, offsetsStart, entrySize, glyphIndex)
+                val endRel = glyphVariationOffset(base, offsetsStart, entrySize, glyphIndex + 1)
+                if (startRel == endRel) continue
+                val glyphStartLong = base.toLong() + glyphDataOffset + startRel
+                val glyphEndLong = base.toLong() + glyphDataOffset + endRel
+                if (glyphEndLong > tableEndLong) throw InvalidFont(detail = "gvar glyph range")
+                val glyphStart = glyphStartLong.toInt()
+                val glyphEnd = glyphEndLong.toInt()
+                if (glyphEnd - glyphStart < 4) throw InvalidFont(detail = "gvar glyph header truncated")
+
+                val tupleCountWord = buf.u16(glyphStart)
+                val tupleCount = tupleCountWord and 0x0FFF
+                if (tupleCount == 0) continue
+                val sharedPoints = (tupleCountWord and 0x8000) != 0
+                val dataOffset = buf.u16(glyphStart + 2)
+                var headerPos = glyphStart + 4
+                var dataPos = glyphStart + dataOffset
+                if (dataPos > glyphEnd) throw InvalidFont(detail = "gvar data offset invalid")
+                if (sharedPoints) dataPos = skipPackedPoints(dataPos, glyphEnd)
+
+                for (i in 0 until tupleCount) {
+                    if (headerPos + 4 > glyphEnd) throw InvalidFont(detail = "gvar tuple header truncated")
+                    val dataSize = buf.u16(headerPos)
+                    val tupleIndex = buf.u16(headerPos + 2)
+                    headerPos += 4
+                    val embeddedPeak = (tupleIndex and 0x8000) != 0
+                    val intermediate = (tupleIndex and 0x4000) != 0
+                    val privatePoints = (tupleIndex and 0x2000) != 0
+
+                    val peakWght: Int
+                    if (embeddedPeak) {
+                        if (headerPos + axisCount * 2 > glyphEnd) {
+                            throw InvalidFont(detail = "gvar peak tuple truncated")
+                        }
+                        peakWght = buf.i16(headerPos + wghtAxisIndex * 2)
+                        headerPos += axisCount * 2
+                    } else {
+                        val sharedIndex = tupleIndex and 0x0FFF
+                        if (sharedIndex >= sharedTupleCount) {
+                            throw InvalidFont(detail = "gvar shared tuple index invalid")
+                        }
+                        val pos = sharedTuplesStart + sharedIndex.toLong() * axisCount * 2 +
+                            wghtAxisIndex * 2
+                        if (pos < base || pos + 2 > tableEndLong) {
+                            throw InvalidFont(detail = "gvar shared tuple out of range")
+                        }
+                        peakWght = buf.i16(pos.toInt())
+                    }
+                    if (intermediate) {
+                        if (headerPos + axisCount * 4 > glyphEnd) {
+                            throw InvalidFont(detail = "gvar intermediate tuple truncated")
+                        }
+                        headerPos += axisCount * 4
+                    }
+
+                    val sliceEnd = dataPos + dataSize
+                    if (sliceEnd > glyphEnd) throw InvalidFont(detail = "gvar tuple data truncated")
+                    if (!weightVaries && peakWght != 0) {
+                        var deltaPos = dataPos
+                        if (privatePoints) deltaPos = skipPackedPoints(deltaPos, sliceEnd)
+                        if (scanDeltasNonZero(deltaPos, sliceEnd)) {
+                            weightVaries = true
+                        }
+                    }
+                    dataPos = sliceEnd
+                }
+                if (weightVaries) break
+            }
+            return weightVaries
+        }
+
+        private fun skipPackedPoints(start: Int, limit: Int): Int {
+            var pos = start
+            if (pos >= limit) throw InvalidFont(detail = "gvar point numbers truncated")
+            val first = buf.get(pos).toInt() and 0xFF
+            pos++
+            val pointCount: Int
+            if ((first and 0x80) != 0) {
+                if (pos >= limit) throw InvalidFont(detail = "gvar point numbers truncated")
+                pointCount = ((first and 0x7F) shl 8) or (buf.get(pos).toInt() and 0xFF)
+                pos++
+            } else {
+                pointCount = first
+            }
+            if (pointCount == 0) return pos
+            var read = 0
+            while (read < pointCount) {
+                if (pos >= limit) throw InvalidFont(detail = "gvar packed points truncated")
+                val header = buf.get(pos).toInt() and 0xFF
+                pos++
+                val runCount = (header and 0x7F) + 1
+                val width = if ((header and 0x80) != 0) 2 else 1
+                val bytes = runCount * width
+                if (pos + bytes > limit) throw InvalidFont(detail = "gvar packed points truncated")
+                pos += bytes
+                read += runCount
+            }
+            return pos
+        }
+
+        private fun scanDeltasNonZero(start: Int, limit: Int): Boolean {
+            var pos = start
+            while (pos < limit) {
+                val header = buf.get(pos).toInt() and 0xFF
+                pos++
+                val runCount = (header and 0x3F) + 1
+                when (header and 0xC0) {
+                    0x80 -> Unit
+                    0xC0 -> {
+                        val bytes = runCount * 4
+                        if (pos + bytes > limit) throw InvalidFont(detail = "gvar delta run truncated")
+                        for (i in 0 until bytes) {
+                            if (buf.get(pos + i).toInt() != 0) return true
+                        }
+                        pos += bytes
+                    }
+                    0x40 -> {
+                        val bytes = runCount * 2
+                        if (pos + bytes > limit) throw InvalidFont(detail = "gvar delta run truncated")
+                        for (i in 0 until bytes) {
+                            if (buf.get(pos + i).toInt() != 0) return true
+                        }
+                        pos += bytes
+                    }
+                    else -> {
+                        val bytes = runCount
+                        if (pos + bytes > limit) throw InvalidFont(detail = "gvar delta run truncated")
+                        for (i in 0 until bytes) {
+                            if (buf.get(pos + i).toInt() != 0) return true
+                        }
+                        pos += bytes
+                    }
+                }
+            }
+            return false
         }
 
         private fun validateOs2() {
