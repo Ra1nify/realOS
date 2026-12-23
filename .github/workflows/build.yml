@@ -285,26 +285,42 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleRelease \
-            -Prealos.mode=full \
-            -Prealos.ver.a="$VER_A" \
-            -Prealos.ver.b="$VER_B" \
-            -Prealos.ver.c="$VER_C" \
-            -Prealos.scope.opluskeyboard="$SCOPE_OPLUSKEYBOARD" \
-            -Prealos.scope.navigation="$SCOPE_NAVIGATION" \
-            -Prealos.scope.font="$SCOPE_FONT" \
-            -Prealos.scope.featureswitch="$SCOPE_FEATURESWITCH" \
-            -Prealos.scope.camera="$SCOPE_CAMERA" \
-            -Prealos.scope.launcher="$SCOPE_LAUNCHER" \
-            -Prealos.scope.wallet="$SCOPE_WALLET" \
-            -Prealos.scope.mediaprovider="$SCOPE_MEDIAPROVIDER" \
-            -Prealos.scope.fido="$SCOPE_FIDO" \
-            -Prealos.scope.intentroute="$SCOPE_INTENTROUTE" \
-            -Prealos.scope.clockfont="$SCOPE_CLOCKFONT" \
-            -Prealos.scope.clockseconds="$SCOPE_CLOCKSECONDS" \
-            -Prealos.scope.games="$SCOPE_GAMES" \
-            -Prealos.scope.mydevices="$SCOPE_MYDEVICES" \
-            --no-daemon --console=plain
+          log="$RUNNER_TEMP/gradle-build.log"
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt ${attempt}/3"
+            set +e
+            ./gradlew :app:assembleRelease \
+              -Prealos.mode=full \
+              -Prealos.ver.a="$VER_A" \
+              -Prealos.ver.b="$VER_B" \
+              -Prealos.ver.c="$VER_C" \
+              -Prealos.scope.opluskeyboard="$SCOPE_OPLUSKEYBOARD" \
+              -Prealos.scope.navigation="$SCOPE_NAVIGATION" \
+              -Prealos.scope.font="$SCOPE_FONT" \
+              -Prealos.scope.featureswitch="$SCOPE_FEATURESWITCH" \
+              -Prealos.scope.camera="$SCOPE_CAMERA" \
+              -Prealos.scope.launcher="$SCOPE_LAUNCHER" \
+              -Prealos.scope.wallet="$SCOPE_WALLET" \
+              -Prealos.scope.mediaprovider="$SCOPE_MEDIAPROVIDER" \
+              -Prealos.scope.fido="$SCOPE_FIDO" \
+              -Prealos.scope.intentroute="$SCOPE_INTENTROUTE" \
+              -Prealos.scope.clockfont="$SCOPE_CLOCKFONT" \
+              -Prealos.scope.clockseconds="$SCOPE_CLOCKSECONDS" \
+              -Prealos.scope.games="$SCOPE_GAMES" \
+              -Prealos.scope.mydevices="$SCOPE_MYDEVICES" \
+              -Dorg.gradle.internal.http.connectionTimeout=60000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              --no-daemon --console=plain 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -qE "Could not GET|Read timed out|Connect timed out|Connection reset|Connection refused|timed out|status code (429|5[0-9][0-9])|429 Too Many Requests" "$log"; then
+              exit "$status"
+            fi
+            sleep $((attempt * 20))
+          done
 
       - name: Verify and stage APK
         env:
