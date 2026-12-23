@@ -1,0 +1,359 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ver_a:
+        description: "realos.ver.a / -Prealos.ver.a (single digit 0-9)"
+        required: true
+        type: choice
+        default: "0"
+        options:
+          - "0"
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+          - "6"
+          - "7"
+          - "8"
+          - "9"
+      ver_b:
+        description: "realos.ver.b / -Prealos.ver.b (single digit 0-9)"
+        required: true
+        type: choice
+        default: "0"
+        options:
+          - "0"
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+          - "6"
+          - "7"
+          - "8"
+          - "9"
+      ver_c:
+        description: "realos.ver.c / -Prealos.ver.c (single digit 0-9)"
+        required: true
+        type: choice
+        default: "2"
+        options:
+          - "0"
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+          - "6"
+          - "7"
+          - "8"
+          - "9"
+      scope_opluskeyboard:
+        description: "realos.scope.opluskeyboard=1 (opluskeyboard / keyboard)"
+        required: false
+        default: true
+        type: boolean
+      scope_navigation:
+        description: "realos.scope.navigation=1 (navigation)"
+        required: false
+        default: true
+        type: boolean
+      scope_font:
+        description: "realos.scope.font=1 (font)"
+        required: false
+        default: true
+        type: boolean
+      scope_featureswitch:
+        description: "realos.scope.featureswitch=1 (featureswitch)"
+        required: false
+        default: false
+        type: boolean
+      scope_camera:
+        description: "realos.scope.camera=1 (camera)"
+        required: false
+        default: false
+        type: boolean
+      scope_launcher:
+        description: "realos.scope.launcher=1 (launcher)"
+        required: false
+        default: true
+        type: boolean
+      scope_wallet:
+        description: "realos.scope.wallet=1 (wallet)"
+        required: false
+        default: true
+        type: boolean
+      scope_mediaprovider:
+        description: "realos.scope.mediaprovider=1 (mediaprovider)"
+        required: false
+        default: true
+        type: boolean
+      scope_fido:
+        description: "realos.scope.fido=1 (fido)"
+        required: false
+        default: true
+        type: boolean
+      scope_intentroute:
+        description: "realos.scope.intentroute=1 (intentroute)"
+        required: false
+        default: true
+        type: boolean
+      scope_clockfont:
+        description: "realos.scope.clockfont=1 (clockfont)"
+        required: false
+        default: true
+        type: boolean
+      scope_clockseconds:
+        description: "realos.scope.clockseconds=1 (clockseconds)"
+        required: false
+        default: true
+        type: boolean
+      scope_games:
+        description: "realos.scope.games=1 (games)"
+        required: false
+        default: true
+        type: boolean
+      scope_mydevices:
+        description: "realos.scope.mydevices=1 (mydevices)"
+        required: false
+        default: true
+        type: boolean
+      publish_release:
+        description: "Publish a GitHub Release after a successful signed build"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release branch
+        if: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Releases can only be published from main."
+            exit 1
+          fi
+
+      - name: Resolve version
+        id: version
+        env:
+          VER_A: ${{ inputs.ver_a }}
+          VER_B: ${{ inputs.ver_b }}
+          VER_C: ${{ inputs.ver_c }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VER_A" =~ ^[0-9]$ && "$VER_B" =~ ^[0-9]$ && "$VER_C" =~ ^[0-9]$ ]]; then
+            echo "::error::realos.ver.a/b/c must each be a single digit 0-9"
+            exit 1
+          fi
+          version_code="17${VER_A}${VER_B}${VER_C}"
+          version_name="17.${VER_A}.${VER_B}.${VER_C}"
+          {
+            echo "version_code=${version_code}"
+            echo "version_name=${version_name}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version: ${version_name} (${version_code})"
+
+      - name: Check release tag does not exist
+        if: ${{ inputs.publish_release }}
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION_CODE}" >/dev/null 2>&1; then
+            echo "::error::Tag ${VERSION_CODE} already exists."
+            exit 1
+          fi
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then
+            echo "::error::sdkmanager not found at $sdkmanager"
+            exit 1
+          fi
+          missing=()
+          [ -d "$sdk_root/platforms/android-37.2" ] || missing+=("platforms;android-37.2")
+          [ -d "$sdk_root/platforms/android-37.1" ] || missing+=("platforms;android-37.1")
+          [ -d "$sdk_root/build-tools/37.0.0" ] || missing+=("build-tools;37.0.0")
+          [ -d "$sdk_root/ndk/30.0.16248370" ] || missing+=("ndk;30.0.16248370")
+          [ -d "$sdk_root/cmake/3.22.1" ] || missing+=("cmake;3.22.1")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            yes | "$sdkmanager" --licenses >/dev/null || true
+            "$sdkmanager" --install "${missing[@]}"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::Missing required repository secret: KEYSTORE_BASE64"
+            exit 1
+          fi
+          if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+            echo "::error::Missing required repository secret: KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          if [ -z "${KEY_ALIAS:-}" ]; then
+            echo "::error::Missing required repository secret: KEY_ALIAS"
+            exit 1
+          fi
+          if [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Missing required repository secret: KEY_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/keystore.jks"
+          chmod 600 "$RUNNER_TEMP/keystore.jks"
+
+      - name: Build release APK
+        env:
+          VER_A: ${{ inputs.ver_a }}
+          VER_B: ${{ inputs.ver_b }}
+          VER_C: ${{ inputs.ver_c }}
+          SCOPE_OPLUSKEYBOARD: ${{ inputs.scope_opluskeyboard && '1' || '0' }}
+          SCOPE_NAVIGATION: ${{ inputs.scope_navigation && '1' || '0' }}
+          SCOPE_FONT: ${{ inputs.scope_font && '1' || '0' }}
+          SCOPE_FEATURESWITCH: ${{ inputs.scope_featureswitch && '1' || '0' }}
+          SCOPE_CAMERA: ${{ inputs.scope_camera && '1' || '0' }}
+          SCOPE_LAUNCHER: ${{ inputs.scope_launcher && '1' || '0' }}
+          SCOPE_WALLET: ${{ inputs.scope_wallet && '1' || '0' }}
+          SCOPE_MEDIAPROVIDER: ${{ inputs.scope_mediaprovider && '1' || '0' }}
+          SCOPE_FIDO: ${{ inputs.scope_fido && '1' || '0' }}
+          SCOPE_INTENTROUTE: ${{ inputs.scope_intentroute && '1' || '0' }}
+          SCOPE_CLOCKFONT: ${{ inputs.scope_clockfont && '1' || '0' }}
+          SCOPE_CLOCKSECONDS: ${{ inputs.scope_clockseconds && '1' || '0' }}
+          SCOPE_GAMES: ${{ inputs.scope_games && '1' || '0' }}
+          SCOPE_MYDEVICES: ${{ inputs.scope_mydevices && '1' || '0' }}
+          KEYSTORE_FILE: ${{ runner.temp }}/keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease \
+            -Prealos.mode=full \
+            -Prealos.ver.a="$VER_A" \
+            -Prealos.ver.b="$VER_B" \
+            -Prealos.ver.c="$VER_C" \
+            -Prealos.scope.opluskeyboard="$SCOPE_OPLUSKEYBOARD" \
+            -Prealos.scope.navigation="$SCOPE_NAVIGATION" \
+            -Prealos.scope.font="$SCOPE_FONT" \
+            -Prealos.scope.featureswitch="$SCOPE_FEATURESWITCH" \
+            -Prealos.scope.camera="$SCOPE_CAMERA" \
+            -Prealos.scope.launcher="$SCOPE_LAUNCHER" \
+            -Prealos.scope.wallet="$SCOPE_WALLET" \
+            -Prealos.scope.mediaprovider="$SCOPE_MEDIAPROVIDER" \
+            -Prealos.scope.fido="$SCOPE_FIDO" \
+            -Prealos.scope.intentroute="$SCOPE_INTENTROUTE" \
+            -Prealos.scope.clockfont="$SCOPE_CLOCKFONT" \
+            -Prealos.scope.clockseconds="$SCOPE_CLOCKSECONDS" \
+            -Prealos.scope.games="$SCOPE_GAMES" \
+            -Prealos.scope.mydevices="$SCOPE_MYDEVICES" \
+            --no-daemon --console=plain
+
+      - name: Verify and stage APK
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME}"
+          apk_src="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$apk_src" ]; then
+            echo "::error::Signed release APK not found at $apk_src"
+            find app/build/outputs/apk -type f -name '*.apk' -print || true
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk_src" dist/app-release.apk
+          badging="$("$sdk_root/build-tools/37.0.0/aapt2" dump badging dist/app-release.apk | head -n 1)"
+          echo "$badging"
+          if ! printf '%s\n' "$badging" | grep -Fq "versionCode='${VERSION_CODE}'"; then
+            echo "::error::APK versionCode does not match ${VERSION_CODE}"
+            exit 1
+          fi
+          if ! printf '%s\n' "$badging" | grep -Fq "versionName='${VERSION_NAME}'"; then
+            echo "::error::APK versionName does not match ${VERSION_NAME}"
+            exit 1
+          fi
+          "$sdk_root/build-tools/37.0.0/apksigner" verify --verbose --print-certs dist/app-release.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: realOS-${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}
+          path: dist/app-release.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION_CODE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release ${VERSION_CODE} already exists."
+            exit 1
+          fi
+          gh release create "$VERSION_CODE" dist/app-release.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION_NAME" \
+            --generate-notes \
+            --latest
+
+      - name: Trigger release follow-up workflows
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run trigger-sync.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref main
+
+      - name: Remove signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keystore.jks"
