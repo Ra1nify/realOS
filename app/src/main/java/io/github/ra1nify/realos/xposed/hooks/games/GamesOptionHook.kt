@@ -10,9 +10,9 @@ import io.github.ra1nify.realos.util.RealOSLog as Log
 /**
  * Adds the skins the host already ships but only lists on limited-edition models.
  *
- * The host builds its picker list from three literals in `SkinSettingFragment.setupSkinList()`,
- * yet `assets/skins` carries seven packages and `srf` already maps every one of them to a preview
- * theme. The adapter therefore accepts any `SkinItem`; only the list is short. The constructor
+ * The host builds its picker list from fixed literals in `SkinSettingFragment.setupSkinList()`,
+ * yet `assets/skins` carries more packages than it lists and already maps them to preview
+ * themes. The adapter therefore accepts any `SkinItem`; only the list is short. The constructor
  * receives that list, so the extra entries are appended to a copy passed in its place.
  */
 object GamesOptionHook {
@@ -21,14 +21,18 @@ object GamesOptionHook {
 
     private var labels: Map<String, String> = emptyMap()
     private var installed = false
+    private var moduleRef: XposedModule? = null
 
     fun install(module: XposedModule, app: Application) {
         if (installed) return
-        if (!isEnabled(module)) {
-            Log.i(TAG, "HookPoint[games_skin_list] state=DISABLED feature off")
-            return
-        }
-        val resolved = GamesSymbols.resolve(app.classLoader)
+        moduleRef = module
+        val resolved = GamesSymbols.resolve(module, app)
+        module.log(
+            android.util.Log.INFO, TAG,
+            "install complete=${resolved.complete} adapterCtors=${resolved.adapterCtors.size} " +
+                "skinCtor=${resolved.skinItemCtor != null} skinType=${resolved.skinItemSkinType != null} " +
+                "getSkinName=${resolved.getSkinName != null}"
+        )
         if (!resolved.complete) return
         labels = resolveLabels(app)
         Log.i(TAG, "labels resolved=${labels.size}/${GamesContract.EXTRA_SKINS.size}")
@@ -38,6 +42,7 @@ object GamesOptionHook {
     fun reset() {
         installed = false
         labels = emptyMap()
+        moduleRef = null
     }
 
     /** Reads the module labels once; the host process cannot reach the module resources per row. */
@@ -52,13 +57,14 @@ object GamesOptionHook {
     }.getOrDefault(false)
 
     private fun hookAdapter(module: XposedModule, resolved: GamesSkinHandles) {
-        val ctor = resolved.adapterCtor ?: return
-        runCatching {
-            ctor.isAccessible = true
-            module.hook(ctor).intercept { chain -> onAdapterCreated(chain, resolved) }
-            installed = true
-            Log.i(TAG, "HookPoint[games_skin_list] state=FOUND")
-        }.onFailure { Log.e(TAG, "Adapter hook failed", it) }
+        for (ctor in resolved.adapterCtors) {
+            runCatching {
+                ctor.isAccessible = true
+                module.hook(ctor).intercept { chain -> onAdapterCreated(chain, resolved) }
+                installed = true
+                module.log(android.util.Log.INFO, TAG, "adapter hook installed on ${ctor.declaringClass.name}")
+            }.onFailure { Log.e(TAG, "Adapter hook failed", it) }
+        }
     }
 
     /**
@@ -72,7 +78,23 @@ object GamesOptionHook {
         chain: XposedInterface.Chain,
         resolved: GamesSkinHandles,
     ): Any? {
-        val original = chain.args.getOrNull(0) as? List<*> ?: return chain.proceed()
+        // Live gate: the switch is read when the picker adapter is created, so toggling
+        // it takes effect without waiting for the host process to restart.
+        val module = moduleRef
+        val enabled = module != null && isEnabled(module)
+        moduleRef?.log(
+            android.util.Log.INFO, TAG,
+            "adapter created enabled=$enabled arg0=${chain.args.getOrNull(0)?.javaClass?.name}"
+        )
+        if (!enabled) return chain.proceed()
+        val original = chain.args.getOrNull(0) as? List<*>
+        if (original == null) {
+            moduleRef?.log(
+                android.util.Log.WARN, TAG,
+                "adapter arg0 is not a List: ${chain.args.getOrNull(0)?.javaClass?.name}"
+            )
+            return chain.proceed()
+        }
         val expanded = expand(original, resolved) ?: return chain.proceed()
         val args = chain.args.toTypedArray()
         args[0] = expanded
@@ -82,6 +104,7 @@ object GamesOptionHook {
     /** Returns a mutable copy with the missing skins appended, or null when nothing is missing. */
     private fun expand(original: List<*>, resolved: GamesSkinHandles): MutableList<Any?>? {
         val skinItemCtor = resolved.skinItemCtor ?: return null
+        val skinType = resolved.skinItemSkinType
         val getSkinName = resolved.getSkinName ?: return null
         val present = original.mapNotNull { item ->
             runCatching { getSkinName.invoke(item) as? String }.getOrNull()
@@ -92,12 +115,22 @@ object GamesOptionHook {
             if (skin in present) continue
             val label = labels[skin] ?: skin
             runCatching {
-                expanded.add(skinItemCtor.newInstance(skin, label))
+                val item = if (skinType != null) {
+                    skinItemCtor.newInstance(skin, label, skinType)
+                } else {
+                    skinItemCtor.newInstance(skin, label)
+                }
+                expanded.add(item)
                 added++
-            }.onFailure { Log.w(TAG, "Failed to add skin=$skin", it) }
+            }.onFailure {
+                moduleRef?.log(android.util.Log.WARN, TAG, "Failed to add skin=$skin", it)
+            }
         }
         if (added == 0) return null
-        Log.i(TAG, "skins appended=$added total=${expanded.size}")
+        moduleRef?.log(
+            android.util.Log.INFO, TAG,
+            "skins appended=$added total=${expanded.size} orig=${original.size}"
+        )
         return expanded
     }
 }
