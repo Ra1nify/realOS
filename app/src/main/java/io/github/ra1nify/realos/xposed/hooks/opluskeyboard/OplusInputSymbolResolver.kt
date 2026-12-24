@@ -3,6 +3,7 @@ package io.github.ra1nify.realos.xposed.hooks.opluskeyboard
 import android.app.Application
 import android.content.pm.PackageInfo
 import android.os.Build
+import io.github.ra1nify.realos.BuildConfig
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.libxposed.api.XposedModule
 import org.luckypray.dexkit.DexKitBridge
@@ -53,38 +54,43 @@ object OplusInputSymbolResolver {
         val statusMap: MutableMap<String, HookPointState> = mutableMapOf()
     )
 
-    fun resolve(module: XposedModule, app: Application): OplusInputSymbols {
+    private fun hostFingerprint(app: Application): String {
         val hostInfo = getPackageInfo(app)
-        val hostFingerprint = "${hostInfo?.let { getVersionCode(it) } ?: 0}_${hostInfo?.versionName ?: "unknown"}"
-        val moduleVersionCode = try {
-            val apkPath = module.getModuleApplicationInfo().sourceDir
-            val archiveInfo = app.packageManager.getPackageArchiveInfo(apkPath, 0)
-            archiveInfo?.let { getVersionCode(it).toInt() } ?: 0
-        } catch (_: Throwable) {
-            0
-        }
+        return "${hostInfo?.let { getVersionCode(it) } ?: 0}_${hostInfo?.versionName ?: "unknown"}"
+    }
 
-        // 1. Attempt cache restoration
-        val cached = loadFromCache(app, hostFingerprint, moduleVersionCode)
-        if (cached != null) {
-            Log.i(TAG, "Cache valid for host=$hostFingerprint. Verifying symbols via reflection...")
-            if (verifyCachedSymbols(app.classLoader, cached)) {
-                logHookPointStates(cached)
-                return cached
-            }
+    /** BuildConfig carries the exact versionCode the variant API stamps on the APK. */
+    private fun moduleVersionCode(): Int = BuildConfig.VERSION_CODE
+
+    /**
+     * Cache-only fast path: returns verified cached symbols, or null when a fresh scan is
+     * required. Safe to call on the main thread at IME process start.
+     */
+    fun resolveCachedOnly(app: Application): OplusInputSymbols? {
+        val hostFingerprint = hostFingerprint(app)
+        val cached = loadFromCache(app, hostFingerprint, moduleVersionCode()) ?: return null
+        Log.i(TAG, "Cache valid for host=$hostFingerprint. Verifying symbols via reflection...")
+        if (!verifyCachedSymbols(app.classLoader, cached)) {
             Log.w(TAG, "Cached symbols failed reflection verification, discarding cache.")
+            return null
         }
+        logHookPointStates(cached)
+        return cached
+    }
 
-        // 2. Perform fresh DexKit scan
+    /** Full DexKit scan plus cache persist. Expensive: callers run it off the main thread. */
+    fun scanFresh(module: XposedModule, app: Application): OplusInputSymbols {
+        val hostFingerprint = hostFingerprint(app)
+        val moduleVersionCode = moduleVersionCode()
         Log.i(TAG, "Performing fresh DexKit scan for host=$hostFingerprint...")
         val freshSymbols = scanDex(module, app, hostFingerprint, moduleVersionCode)
-
-        // 3. Persist fresh symbols to cache
         saveToCache(app, freshSymbols)
         logHookPointStates(freshSymbols)
-
         return freshSymbols
     }
+
+    fun resolve(module: XposedModule, app: Application): OplusInputSymbols =
+        resolveCachedOnly(app) ?: scanFresh(module, app)
 
     private fun loadFromCache(
         app: Application,

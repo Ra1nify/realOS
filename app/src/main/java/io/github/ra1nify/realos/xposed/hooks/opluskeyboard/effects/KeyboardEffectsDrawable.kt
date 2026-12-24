@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
 import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
+import kotlin.math.roundToInt
 
 /**
  * Overlay Drawable attached to the window rootView via Android's native View.getOverlay().
@@ -53,6 +54,12 @@ class KeyboardEffectsDrawable(
     private val frameCallback: Runnable = object : Runnable {
         override fun run() {
             if (!isAnimating) return
+            // Detached or hidden (IME window gone/hiding): stop instead of invalidating into
+            // a dead window. The hide-window case is also handled by stopAllEffects().
+            if (!hostView.isAttachedToWindow || !hostView.isShown) {
+                isAnimating = false
+                return
+            }
             ensureBounds()
             invalidateSelf()
             if (controller.hasActiveEffects()) {
@@ -67,7 +74,21 @@ class KeyboardEffectsDrawable(
         ensureBounds()
     }
 
+    /**
+     * Bounds follow [imeBounds] once computed so [invalidateSelf] dirties only the IME area
+     * instead of the whole window; falls back to the full host size before the first layout.
+     */
     private fun ensureBounds() {
+        if (!imeBounds.isEmpty) {
+            val l = imeBounds.left.roundToInt()
+            val t = imeBounds.top.roundToInt()
+            val r = imeBounds.right.roundToInt().coerceAtLeast(l)
+            val b = imeBounds.bottom.roundToInt().coerceAtLeast(t)
+            if (bounds.left != l || bounds.top != t || bounds.right != r || bounds.bottom != b) {
+                setBounds(l, t, r, b)
+            }
+            return
+        }
         val w = hostView.width
         val h = hostView.height
         if (w > 0 && h > 0 && (bounds.width() != w || bounds.height() != h)) {
@@ -75,8 +96,15 @@ class KeyboardEffectsDrawable(
         }
     }
 
+    /** Stops the frame loop and clears all effects; called when the IME window hides. */
+    fun stopAllEffects() {
+        isAnimating = false
+        hostView.removeCallbacks(frameCallback)
+        controller.stopAllEffects()
+    }
+
     override fun draw(canvas: Canvas) {
-        if (imeBounds.isEmpty) return
+        if (!hostView.isAttachedToWindow || imeBounds.isEmpty) return
         canvas.save()
         canvas.clipPath(imeClipPath)
         controller.draw(hostView, imeBounds, canvas)
@@ -266,6 +294,7 @@ class KeyboardEffectsDrawable(
             imeBounds.left, imeBounds.top, imeBounds.right, imeBounds.bottom,
             topRadius, topRadius, bottomRadius, bottomRadius
         )
+        ensureBounds()
     }
 
     /**

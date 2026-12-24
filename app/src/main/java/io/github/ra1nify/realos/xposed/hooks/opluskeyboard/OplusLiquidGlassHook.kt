@@ -146,15 +146,40 @@ object OplusLiquidGlassHook {
     @Volatile
     private var materialParamsClass: Class<*>? = null
 
-    /** Last parsed mask color, keyed by its hex string plus night flag (the fallback differs by mode). */
+    // ── Derived parameter caches for the rewrite hooks ──
+    // The setBlurRadius / setCornerRadius / blur-param hooks run on host draw-adjacent paths;
+    // they read only these volatile values, refreshed at install, on live-snapshot publishes
+    // and on triggerLiveRefresh, instead of reading prefs per call.
     @Volatile
-    private var cachedMaskHex: String? = null
+    private var cachedLiquidGlassEnabled: Boolean = true
 
     @Volatile
-    private var cachedMaskNight: Boolean = false
+    private var cachedBlurRadius: Int = OplusInputPrefs.DEFAULT_BLUR_RADIUS
 
     @Volatile
-    private var cachedMaskColor: Int = 0
+    private var cachedCornerPx: Float = 0f
+
+    @Volatile
+    private var cachedLightMaskAlpha: Float = OplusInputPrefs.DEFAULT_LIGHT_ALPHA
+
+    @Volatile
+    private var cachedDarkMaskAlpha: Float = OplusInputPrefs.DEFAULT_DARK_ALPHA
+
+    @Volatile
+    private var cachedLightMaskColor: Int = 0xFFE1E1E1.toInt()
+
+    @Volatile
+    private var cachedDarkMaskColor: Int = 0xFF0D0D0D.toInt()
+
+    /** Last VRM/edge drawable captured into the weak sets; steady-state calls skip the set add. */
+    @Volatile
+    private var lastCapturedVrm: WeakReference<Any>? = null
+
+    @Volatile
+    private var lastEdgeDrawable: WeakReference<Drawable>? = null
+
+    /** Docked bottom corners are always 0 by the rewrite gate; shared and never mutated. */
+    private val zeroBottomCorners = floatArrayOf(0f, 0f)
 
     /** Pipeline subscription applying live snapshot diffs; registered at install, removed at cleanup. */
     private var liveSnapshotListener: ((OplusLiveConfig.Snapshot?, OplusLiveConfig.Snapshot) -> Unit)? = null
@@ -249,6 +274,8 @@ object OplusLiquidGlassHook {
         lastKnownContext = null
         RealOSImeBounds.clear()
         activeBlurDelegate = null
+        lastCapturedVrm = null
+        lastEdgeDrawable = null
         blurDelegateMethodH = null
         blurDelegateMethodE = null
         staticRefreshFields.clear()
@@ -272,6 +299,7 @@ object OplusLiquidGlassHook {
 
         cachedKeyAlphaFloat = OplusInputPrefs.getKeyAlpha(app).coerceIn(0f, 1f)
         cachedBypassAllLimits = OplusInputPrefs.isBypassAllLimits(app)
+        refreshCachesFromPrefs(app)
         liveAppContext = WeakReference(app)
         if (liveSnapshotListener == null) {
             val listener: (OplusLiveConfig.Snapshot?, OplusLiveConfig.Snapshot) -> Unit =
@@ -324,24 +352,8 @@ object OplusLiquidGlassHook {
         }
 
         // ── 3. Inject Custom Blur Apply ──
-        if (symbols.blurApplyMethod != null) {
-            try {
-                val method = symbols.blurApplyMethod.restore(app.classLoader)
-                if (method != null) {
-                    module.hook(method).intercept { chain ->
-                        val res = chain.proceed()
-                        // [Background image feature disabled] overlay attach is not triggered
-                        // activeInputView?.get()?.let { root ->
-                        //     scheduleBackgroundOverlayAttach(root)
-                        // }
-                        res
-                    }
-                    Log.i(TAG, "Installed custom blur apply hook on ${symbols.blurApplyMethod.className}.${symbols.blurApplyMethod.methodName}")
-                }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Error installing custom blur apply hook", t)
-            }
-        }
+        // Not hooked: the former intercept only proceeded (BG overlay attach is disabled),
+        // so it was pure per-call overhead. The symbol stays resolved for cache verification.
 
         // ── 3.5 Inject Custom Blur Radius & Capture Active ViewRootManager ──
         // ViewRootManager belongs to the Oplus framework, not the host APK dex, so DexKit
@@ -379,20 +391,21 @@ object OplusLiquidGlassHook {
                     module.hook(setRadiusMethod).intercept { chain ->
                         // Captures the VRM instance; the object Oplus calls setBlurRadius on is the VRM.
                         chain.thisObject?.let { vrm ->
-                            activeViewRootManagers.add(vrm)
+                            if (lastCapturedVrm?.get() !== vrm) {
+                                activeViewRootManagers.add(vrm)
+                                lastCapturedVrm = WeakReference(vrm)
+                            }
                         }
-                        // Live refresh: this call uses the ThreadLocal value, not the pref.
+                        // Live refresh: this call uses the ThreadLocal value, not the cache.
                         val live = liveBlurRadiusOverride.get()
                         if (live != null) {
                             return@intercept chain.proceed(
                                 arrayOf<Any?>(live.coerceIn(BLUR_RADIUS_MIN, BLUR_RADIUS_MAX))
                             )
                         }
-                        if (OplusInputPrefs.isLiquidGlassEnabled(app)) {
-                            val customRadius = OplusInputPrefs.getBlurRadius(app)
-                                .coerceIn(BLUR_RADIUS_MIN, BLUR_RADIUS_MAX)
+                        if (cachedLiquidGlassEnabled) {
                             // Rewrites the argument with the user value.
-                            return@intercept chain.proceed(arrayOf<Any?>(customRadius))
+                            return@intercept chain.proceed(arrayOf<Any?>(cachedBlurRadius))
                         }
                         // Feature off: the original Oplus logic runs unchanged.
                         chain.proceed()
@@ -430,8 +443,8 @@ object OplusLiquidGlassHook {
                         // Rewrite only when the host top corner is > 0; handwriting (host passes 0) stays square.
                         val shouldRewrite = isDocked && topLeft > 0f
 
-                        if (vrm != null && shouldRewrite) {
-                            dockedBottomByVrm[vrm] = floatArrayOf(bottomRight, bottomLeft)
+                        if (vrm != null && shouldRewrite && dockedBottomByVrm[vrm] == null) {
+                            dockedBottomByVrm[vrm] = zeroBottomCorners
                         }
 
                         // Live refresh: this call uses the ThreadLocal px.
@@ -442,11 +455,10 @@ object OplusLiquidGlassHook {
                             )
                         }
 
-                        if (shouldRewrite && OplusInputPrefs.isLiquidGlassEnabled(app)) {
-                            val dp = OplusInputPrefs.getCornerRadius(app)
-                                .coerceIn(CORNER_RADIUS_MIN_DP, CORNER_RADIUS_MAX_DP)
-                            val px = dp * app.resources.displayMetrics.density
-                            return@intercept chain.proceed(arrayOf<Any?>(px, px, bottomRight, bottomLeft))
+                        if (shouldRewrite && cachedLiquidGlassEnabled) {
+                            return@intercept chain.proceed(
+                                arrayOf<Any?>(cachedCornerPx, cachedCornerPx, bottomRight, bottomLeft)
+                            )
                         }
                         chain.proceed()
                     }
@@ -500,9 +512,12 @@ object OplusLiquidGlassHook {
                         val shouldRewrite = isKeyboardPanel && isDocked && topLeft > 0f
 
                         if (drawable != null && isKeyboardPanel) {
-                            keyboardPanelEdgeDrawables.add(drawable)
-                            if (shouldRewrite) {
-                                edgeBottomByDrawable[drawable] = floatArrayOf(bottomRight, bottomLeft)
+                            if (lastEdgeDrawable?.get() !== drawable) {
+                                keyboardPanelEdgeDrawables.add(drawable)
+                                lastEdgeDrawable = WeakReference(drawable)
+                            }
+                            if (shouldRewrite && edgeBottomByDrawable[drawable] == null) {
+                                edgeBottomByDrawable[drawable] = zeroBottomCorners
                             }
                         }
 
@@ -514,11 +529,10 @@ object OplusLiquidGlassHook {
                             )
                         }
 
-                        if (shouldRewrite && OplusInputPrefs.isLiquidGlassEnabled(app)) {
-                            val dp = OplusInputPrefs.getCornerRadius(app)
-                                .coerceIn(CORNER_RADIUS_MIN_DP, CORNER_RADIUS_MAX_DP)
-                            val px = dp * app.resources.displayMetrics.density
-                            return@intercept chain.proceed(arrayOf<Any?>(px, px, bottomRight, bottomLeft))
+                        if (shouldRewrite && cachedLiquidGlassEnabled) {
+                            return@intercept chain.proceed(
+                                arrayOf<Any?>(cachedCornerPx, cachedCornerPx, bottomRight, bottomLeft)
+                            )
                         }
                         chain.proceed()
                     }
@@ -1002,6 +1016,43 @@ object OplusLiquidGlassHook {
         }
     }
 
+    private fun parseMaskColor(hex: String, fallback: Int): Int =
+        runCatching { Color.parseColor(hex) }.getOrDefault(fallback)
+
+    /** Rebuilds the derived hook caches from prefs (install / full refresh paths). */
+    private fun refreshCachesFromPrefs(context: Context) {
+        cachedLiquidGlassEnabled = OplusInputPrefs.isLiquidGlassEnabled(context)
+        cachedBlurRadius = OplusInputPrefs.getBlurRadius(context)
+            .coerceIn(BLUR_RADIUS_MIN, BLUR_RADIUS_MAX)
+        cachedCornerPx = OplusInputPrefs.getCornerRadius(context)
+            .coerceIn(CORNER_RADIUS_MIN_DP, CORNER_RADIUS_MAX_DP) *
+            context.resources.displayMetrics.density
+        cachedLightMaskAlpha = OplusInputPrefs.getLightMaskAlpha(context)
+        cachedDarkMaskAlpha = OplusInputPrefs.getDarkMaskAlpha(context)
+        cachedLightMaskColor = parseMaskColor(
+            OplusInputPrefs.getLightMaskColor(context), 0xFFE1E1E1.toInt()
+        )
+        cachedDarkMaskColor = parseMaskColor(
+            OplusInputPrefs.getDarkMaskColor(context), 0xFF0D0D0D.toInt()
+        )
+    }
+
+    /** Rebuilds the derived hook caches from one live snapshot (slider/prefs publish path). */
+    private fun refreshCachesFromSnapshot(context: Context?, snapshot: OplusLiveConfig.Snapshot) {
+        // Master switches are not part of the snapshot; keep the cached flag without a context.
+        context?.let { cachedLiquidGlassEnabled = OplusInputPrefs.isLiquidGlassEnabled(it) }
+        cachedBlurRadius = snapshot.blurRadius.coerceIn(BLUR_RADIUS_MIN, BLUR_RADIUS_MAX)
+        val density = (context ?: lastKnownContext?.get())?.resources?.displayMetrics?.density
+        if (density != null) {
+            cachedCornerPx = snapshot.cornerRadiusDp
+                .coerceIn(CORNER_RADIUS_MIN_DP, CORNER_RADIUS_MAX_DP) * density
+        }
+        cachedLightMaskAlpha = snapshot.lightMaskAlpha
+        cachedDarkMaskAlpha = snapshot.darkMaskAlpha
+        cachedLightMaskColor = parseMaskColor(snapshot.lightMaskColor, 0xFFE1E1E1.toInt())
+        cachedDarkMaskColor = parseMaskColor(snapshot.darkMaskColor, 0xFF0D0D0D.toInt())
+    }
+
     private fun applyMaterialParams(
         context: Context,
         paramObj: Any,
@@ -1010,26 +1061,11 @@ object OplusLiquidGlassHook {
     ) {
         val isNight = CouiComponentFactory.isNightMode(context)
         val alpha = if (isNight) {
-            explicitDarkAlpha ?: OplusInputPrefs.getDarkMaskAlpha(context)
+            explicitDarkAlpha ?: cachedDarkMaskAlpha
         } else {
-            explicitLightAlpha ?: OplusInputPrefs.getLightMaskAlpha(context)
+            explicitLightAlpha ?: cachedLightMaskAlpha
         }
-        val hexColor = if (isNight) {
-            OplusInputPrefs.getDarkMaskColor(context)
-        } else {
-            OplusInputPrefs.getLightMaskColor(context)
-        }
-        val baseColor = if (hexColor == cachedMaskHex && isNight == cachedMaskNight) {
-            cachedMaskColor
-        } else {
-            runCatching { Color.parseColor(hexColor) }.getOrDefault(
-                if (isNight) Color.parseColor("#0D0D0D") else Color.parseColor("#E1E1E1")
-            ).also {
-                cachedMaskColor = it
-                cachedMaskHex = hexColor
-                cachedMaskNight = isNight
-            }
-        }
+        val baseColor = if (isNight) cachedDarkMaskColor else cachedLightMaskColor
 
         val r = Color.red(baseColor) / 255.0f
         val g = Color.green(baseColor) / 255.0f
@@ -1200,6 +1236,12 @@ object OplusLiquidGlassHook {
         if (activeViewRootManagers.isEmpty() || activeBlurDelegate?.get() == null || activeDecorView?.get() == null) {
             recoverActiveViewsAndDelegates(context)
         }
+        refreshCachesFromPrefs(context)
+        explicitRadius?.let {
+            cachedBlurRadius = it.coerceIn(BLUR_RADIUS_MIN, BLUR_RADIUS_MAX)
+        }
+        explicitLightAlpha?.let { cachedLightMaskAlpha = it }
+        explicitDarkAlpha?.let { cachedDarkMaskAlpha = it }
 
         // 1. Update blur radius directly on all active ViewRootManager instances
         applyRadiusToAllActiveVrms(resolveEffectiveBlurRadius(context, explicitRadius))
@@ -1393,7 +1435,6 @@ object OplusLiquidGlassHook {
     private fun refreshBufferedRenderers() {
         var views = synchronized(activeKeyBufferedViews) { activeKeyBufferedViews.toList() }
         val setters = synchronized(keyBufferRefreshMethods) { keyBufferRefreshMethods.toList() }
-        val attached = views.count { it.isAttachedToWindow }
         if (views.isEmpty()) {
             // The key body is often added after onCreateInputView returns, so retry from the
             // captured roots. Throttled: the slider fires per drag tick and a full view-tree
@@ -1406,11 +1447,16 @@ object OplusLiquidGlassHook {
                 views = synchronized(activeKeyBufferedViews) { activeKeyBufferedViews.toList() }
             }
         }
+        val version = keyAlphaVersion
         for (view in views) {
             if (!view.isAttachedToWindow) continue
+            // The onDraw version gate applies the same rebuild; marking it here keeps the
+            // setter invoke to once per version instead of once per path.
+            if (appliedKeyAlphaVersion[view] == version) continue
             for (setter in setters) {
                 if (!setter.declaringClass.isInstance(view)) continue
                 runCatching { setter.invoke(view, true) }
+                appliedKeyAlphaVersion[view] = version
                 break
             }
             runCatching { view.postInvalidate() }
@@ -1476,6 +1522,7 @@ object OplusLiquidGlassHook {
         } else {
             radius.coerceIn(BLUR_RADIUS_MIN, BLUR_RADIUS_MAX)
         }
+        cachedBlurRadius = target
         // Sets the authoritative value for this call; the rewrite hook reads it first.
         liveBlurRadiusOverride.set(target)
         try {
@@ -1503,6 +1550,7 @@ object OplusLiquidGlassHook {
         // value read by both rewrite hooks.
         val density = (context ?: lastKnownContext?.get())?.resources?.displayMetrics?.density
         if (density != null) {
+            cachedCornerPx = target * density
             liveCornerPxOverride.set(target * density)
         }
         try {
@@ -1581,6 +1629,8 @@ object OplusLiquidGlassHook {
         explicitLightAlpha: Float? = null,
         explicitDarkAlpha: Float? = null
     ) {
+        explicitLightAlpha?.let { cachedLightMaskAlpha = it }
+        explicitDarkAlpha?.let { cachedDarkMaskAlpha = it }
         blurParamCreateMethodRef?.let { createMethod ->
             vrmSetParamsMethod?.let { setParams ->
                 val paramObj = runCatching { createMethod.invoke(null) }.getOrNull()
@@ -1598,6 +1648,7 @@ object OplusLiquidGlassHook {
     /** Applies one live-snapshot diff through the existing per-parameter live updaters. */
     private fun applyLiveSnapshot(old: OplusLiveConfig.Snapshot?, new: OplusLiveConfig.Snapshot) {
         val context = liveAppContext?.get() ?: lastKnownContext?.get()
+        refreshCachesFromSnapshot(context, new)
         if (old?.blurRadius != new.blurRadius) {
             updateLiveBlurRadius(new.blurRadius, context, refreshDelegates = false)
         }

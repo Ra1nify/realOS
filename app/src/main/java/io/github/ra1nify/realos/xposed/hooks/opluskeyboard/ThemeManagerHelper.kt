@@ -1,6 +1,7 @@
 package io.github.ra1nify.realos.xposed.hooks.opluskeyboard
 
 import android.content.Context
+import android.os.SystemClock
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -20,15 +21,34 @@ object ThemeManagerHelper {
     @Volatile
     private var managerResolved: Boolean = false
 
+    /** TTL cache for [isInnerTheme]: the DayNight bypass hook calls it per check, and the
+     * reflective invoke is the only cost; a 1s TTL bounds staleness after a theme switch. */
+    private const val INNER_THEME_CACHE_TTL_MS = 1_000L
+
+    @Volatile
+    private var cachedInnerTheme: Boolean? = null
+
+    @Volatile
+    private var cachedInnerThemeAtMs: Long = 0L
+
     /**
      * Checks if the current theme is official built-in theme (ThemeType.INNER).
      *
      * Fail-closed: returns false on reflection failure.
      */
-    fun isInnerTheme(context: Context): Boolean = runCatching {
-        val (themeManager, qMethod) = getResolvedManagerAndMethod(context) ?: return false
-        qMethod.invoke(themeManager) as? Boolean ?: false
-    }.getOrDefault(false)
+    fun isInnerTheme(context: Context): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        cachedInnerTheme?.let { cached ->
+            if (now - cachedInnerThemeAtMs < INNER_THEME_CACHE_TTL_MS) return cached
+        }
+        val result = runCatching {
+            val (themeManager, qMethod) = getResolvedManagerAndMethod(context) ?: return false
+            qMethod.invoke(themeManager) as? Boolean ?: false
+        }.getOrDefault(false)
+        cachedInnerTheme = result
+        cachedInnerThemeAtMs = now
+        return result
+    }
 
     private fun getResolvedManagerAndMethod(context: Context): Pair<Any, Method>? {
         val manager = cachedThemeManager

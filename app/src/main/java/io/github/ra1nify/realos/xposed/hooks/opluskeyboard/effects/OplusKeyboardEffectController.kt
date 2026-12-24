@@ -32,6 +32,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -119,6 +120,13 @@ class OplusKeyboardEffectController {
         const val DURATION_BOARD_FIRE_CRACKER = 1500L   // BoardFireCrackerEffector
         const val MAX_MOTION_REDRAW_FAILURES = 8
         const val MOTION_MAX_LIFETIME_MS = 600L
+        /** Min gap between per-motion entityAt stale checks; the lifetime drop stays per-frame. */
+        const val STALE_ENTITY_CHECK_INTERVAL_MS = 50L
+        /** RING_SPREAD stops are quantized to this many steps when caching its gradient. */
+        const val RING_STOP_QUANTUM = 32
+        /** Oldest effects are dropped past these counts; board effects can cover the full IME. */
+        const val MAX_ACTIVE_BOARD_EFFECTS = 4
+        const val MAX_ACTIVE_KEY_EFFECTS = 6
 
         // ── KeyOutlineEffector resources ──
         /** `honey_tea_key_outline_effect_stroke_width` = 6dp. */
@@ -317,6 +325,9 @@ class OplusKeyboardEffectController {
     private val liveMotionsScratch = ArrayList<MotionEffect>()
     private val boardRemoveScratch = ArrayList<BoardEffect>()
     private val keyRemoveScratch = ArrayList<KeyEffect>()
+    private val partitionFlagsScratch = ArrayList<Boolean>()
+    private val partitionMatchedScratch = ArrayList<Boolean>()
+    private var lastEntityStaleCheckAtMs: Long = 0L
     private val motionFrameRunnable = Runnable {
         motionFramePosted = false
         val view = viewRef?.get() ?: return@Runnable
@@ -330,6 +341,13 @@ class OplusKeyboardEffectController {
                 view.invalidate()
             }
             activeMotions.clear()
+            motionRedrawFailureCount = 0
+            return@Runnable
+        }
+        if (!view.isShown) {
+            // Window hidden without (or before) the onWindowHidden stop: repair at rest
+            // and do not reschedule into the hide transition.
+            clearMotionsWithRepair(view)
             motionRedrawFailureCount = 0
             return@Runnable
         }
@@ -473,6 +491,10 @@ class OplusKeyboardEffectController {
         pruneRunning = true
         try {
             val now = motionDrawFrameTimeMs ?: SystemClock.uptimeMillis()
+            // The entityAt hit-test costs two reflective invokes per motion; run it at most
+            // every STALE_ENTITY_CHECK_INTERVAL_MS. The lifetime drop above stays per-frame.
+            val checkEntities = now - lastEntityStaleCheckAtMs >= STALE_ENTITY_CHECK_INTERVAL_MS
+            if (checkEntities) lastEntityStaleCheckAtMs = now
             val needsRepair = pruneRepairScratch.apply { clear() }
             val drop = pruneDropScratch.apply { clear() }
             for (motion in activeMotions) {
@@ -483,6 +505,7 @@ class OplusKeyboardEffectController {
                     needsRepair.add(motion.entity)
                     continue
                 }
+                if (!checkEntities) continue
                 val current = provider.entityAt(
                     keyboardView,
                     motion.keyBounds.centerX(),
@@ -529,19 +552,52 @@ class OplusKeyboardEffectController {
             motionIndex++
         }
         if (live.isEmpty()) return false
+        // Identity pass first: the host reuses entity instances in the steady state, so the
+        // reflective geometry fallback (matchesBounds) only runs for motions no instance
+        // matched, against entities no instance matched either.
+        val flags = partitionFlagsScratch.apply { clear() }
+        val matched = partitionMatchedScratch.apply { clear() }
+        repeat(live.size) { matched.add(false) }
         for (entity in source) {
             var isActive = false
             if (entity != null) {
                 var i = 0
                 while (i < live.size) {
-                    if (isSameMotionEntity(live[i], entity)) {
+                    if (live[i].entity === entity) {
                         isActive = true
+                        matched[i] = true
                         break
                     }
                     i++
                 }
             }
-            if (isActive) active.add(entity) else inactive.add(entity)
+            flags.add(isActive)
+        }
+        var anyUnmatchedMotion = false
+        for (m in matched) if (!m) {
+            anyUnmatchedMotion = true
+            break
+        }
+        if (anyUnmatchedMotion) {
+            val provider = perKeyBoundsProvider
+            if (provider != null) {
+                for (index in source.indices) {
+                    if (flags[index]) continue
+                    val entity = source[index] ?: continue
+                    var i = 0
+                    while (i < live.size) {
+                        if (!matched[i] && provider.matchesBounds(entity, live[i].keyBounds)) {
+                            flags[index] = true
+                            matched[i] = true
+                            break
+                        }
+                        i++
+                    }
+                }
+            }
+        }
+        for (index in source.indices) {
+            if (flags[index]) active.add(source[index]) else inactive.add(source[index])
         }
         return active.isNotEmpty()
     }
@@ -726,11 +782,38 @@ class OplusKeyboardEffectController {
         for (motion in motions) {
             val entity = motion.entity
             view.postDelayed({
-                if (!isMotionActive(entity)) {
+                if (view.isAttachedToWindow && !isMotionActive(entity)) {
                     provider.requestRedraw(view, entity)
                 }
             }, MOTION_MAX_LIFETIME_MS + 50L)
         }
+    }
+
+    /**
+     * Stops everything immediately (IME window hiding): board/key effects are overlay-only
+     * and just clear; motions are dropped after a rest-state redraw per entity so the host
+     * bitmap does not keep a hole when the keyboard comes back.
+     */
+    /** Drops all motions after requesting a rest-state redraw per entity (avoids bitmap holes). */
+    private fun clearMotionsWithRepair(view: View) {
+        if (activeMotions.isEmpty()) return
+        val provider = perKeyBoundsProvider
+        val entities = activeMotions.map { it.entity }
+        activeMotions.clear()
+        if (provider != null) {
+            for (entity in entities) {
+                runCatching { provider.requestRedraw(view, entity) }
+            }
+        }
+    }
+
+    fun stopAllEffects() {
+        activeBoardEffects.clear()
+        activeKeyEffects.clear()
+        motionFramePosted = false
+        viewRef?.get()?.removeCallbacks(motionFrameRunnable)
+        viewRef?.get()?.let { clearMotionsWithRepair(it) }
+        motionRedrawFailureCount = 0
     }
 
     // ── Internal animation representation classes ──
@@ -783,6 +866,10 @@ class OplusKeyboardEffectController {
         /** OUTLINE: cached gradient shader, rebuilt only when the IME bounds width changes. */
         var outlineShader: LinearGradient? = null
         var outlineShaderWidth: Float = -1f
+        /** RING_SPREAD: cached gradient, rebuilt only when the quantized stops or radius change. */
+        var ringShader: RadialGradient? = null
+        var ringShaderStopQ: Int = Int.MIN_VALUE
+        var ringShaderRadiusPx: Int = -1
     }
 
     /**
@@ -1085,10 +1172,15 @@ class OplusKeyboardEffectController {
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val context = keyboardView.context
                 val live = OplusLiveConfig.current()
-                val boardType = BoardEffectType.fromKey(live?.effectsBoard ?: OplusInputPrefs.getEffectsBoard(context))
-                val keyType = KeyEffectType.fromKey(live?.effectsKey ?: OplusInputPrefs.getEffectsKey(context))
-                val motionType = MotionEffectType.fromKey(live?.effectsMotion ?: OplusInputPrefs.getEffectsMotion(context))
-                val colorPreset = EffectColorPreset.fromKey(live?.effectsColorPreset ?: OplusInputPrefs.getEffectsColorPreset(context))
+                val liveTypes = EffectsLiveTypes.current()
+                val boardType = liveTypes?.board
+                    ?: BoardEffectType.fromKey(live?.effectsBoard ?: OplusInputPrefs.getEffectsBoard(context))
+                val keyType = liveTypes?.key
+                    ?: KeyEffectType.fromKey(live?.effectsKey ?: OplusInputPrefs.getEffectsKey(context))
+                val motionType = liveTypes?.motion
+                    ?: MotionEffectType.fromKey(live?.effectsMotion ?: OplusInputPrefs.getEffectsMotion(context))
+                val colorPreset = liveTypes?.preset
+                    ?: EffectColorPreset.fromKey(live?.effectsColorPreset ?: OplusInputPrefs.getEffectsColorPreset(context))
                 val customPalette = if (colorPreset == EffectColorPreset.CUSTOM) {
                     live?.effectsCustomPalette ?: OplusInputPrefs.getCustomPalette(context)
                 } else {
@@ -1198,7 +1290,10 @@ class OplusKeyboardEffectController {
                     // Board OUTLINE: target = the pressed key's real key rect (Samsung pressedKeyView).
                     // Null when no real key bounds resolve; that OUTLINE fail-closes and draws nothing.
                     val outlineTarget = if (boardType == BoardEffectType.OUTLINE) {
-                        resolvePerKeyBounds(keyboardView, localX, localY, offsetX, offsetY)
+                        // Reuse the target resolved above for motion/key blending when available;
+                        // copy before offsetting because startMotion keeps the original rect.
+                        effectTarget?.let { RectF(it.localBounds).apply { offset(offsetX, offsetY) } }
+                            ?: resolvePerKeyBounds(keyboardView, localX, localY, offsetX, offsetY)
                     } else {
                         null
                     }
@@ -1249,6 +1344,9 @@ class OplusKeyboardEffectController {
                         PorterDuffColorFilter(boardColor, PorterDuff.Mode.SRC_IN)
                     } else {
                         null
+                    }
+                    while (activeBoardEffects.size >= MAX_ACTIVE_BOARD_EFFECTS) {
+                        activeBoardEffects.removeAt(0)
                     }
                     activeBoardEffects.add(
                         BoardEffect(
@@ -1358,6 +1456,9 @@ class OplusKeyboardEffectController {
                             randomRangeInt(-KEY_FOOT_PRINT_ROTATE_MAX, KEY_FOOT_PRINT_ROTATE_MAX)
                         } else {
                             0f
+                        }
+                        while (activeKeyEffects.size >= MAX_ACTIVE_KEY_EFFECTS) {
+                            activeKeyEffects.removeAt(0)
                         }
                         activeKeyEffects.add(
                             KeyEffect(
@@ -1620,19 +1721,27 @@ class OplusKeyboardEffectController {
                 // view = the keyboard container (toolbar + bottom bar) -> our imeBounds.
                 val radius = ((hypot(imeBounds.width(), imeBounds.height()) / 2f) * effect.rangeRatio).coerceAtLeast(1f)
 
-                val stop2 = 0.35f + f
-                val stop3 = f + 0.64f
+                // Quantize the stop pair (stop3 - stop2 is the constant 0.29) so the native
+                // gradient is rebuilt only when the band actually moves a quantum, not per vsync.
+                val stop2Q = ((0.35f + f) * RING_STOP_QUANTUM).roundToInt()
+                val radiusPx = radius.roundToInt()
                 val alpha = (linearDecreaseAlpha(af, 255) * effect.alphaRatio).toInt().coerceIn(0, 255)
 
                 boardPaint.style = Paint.Style.FILL
-                boardPaint.shader = RadialGradient(
+                boardPaint.shader = effect.ringShader?.takeIf {
+                    effect.ringShaderStopQ == stop2Q && effect.ringShaderRadiusPx == radiusPx
+                } ?: RadialGradient(
                     effect.originX,
                     effect.originY,
                     radius,
                     intArrayOf(0x00000000, effect.color, 0x00000000),
-                    floatArrayOf(0f, stop2, stop3),
+                    floatArrayOf(0f, stop2Q / RING_STOP_QUANTUM.toFloat(), stop2Q / RING_STOP_QUANTUM.toFloat() + 0.29f),
                     Shader.TileMode.CLAMP
-                )
+                ).also {
+                    effect.ringShader = it
+                    effect.ringShaderStopQ = stop2Q
+                    effect.ringShaderRadiusPx = radiusPx
+                }
                 boardPaint.alpha = alpha
 
                 // Coordinate space: overlay canvas origin = rootView top-left and effect.originX/Y

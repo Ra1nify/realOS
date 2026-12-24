@@ -9,6 +9,7 @@ import io.github.ra1nify.realos.opluskeyboard.OplusInputConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.opluskeyboard.OplusModuleRef
 import io.github.ra1nify.realos.util.ModuleTeardown
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Hook implementation for OPPO Keyboard (Xiaobu Input Method).
@@ -21,6 +22,9 @@ object OplusInputHook {
     const val ACTION_KEYBOARD_CONFIG_CHANGED = "io.github.ra1nify.realos.ACTION_KEYBOARD_CONFIG_CHANGED"
 
     private var isReceiverRegistered = false
+
+    /** Guards the background DexKit scan so concurrent install calls start at most one. */
+    private val symbolScanInFlight = AtomicBoolean(false)
 
     /** Registered receiver and its host Application, unregistered on reset. */
     private var configReceiver: android.content.BroadcastReceiver? = null
@@ -75,6 +79,7 @@ object OplusInputHook {
         configReceiver = null
         receiverApp = null
         isReceiverRegistered = false
+        symbolScanInFlight.set(false)
     }
 
     fun install(module: XposedModule, app: Application) {
@@ -96,14 +101,64 @@ object OplusInputHook {
             return
         }
 
-        val symbols = OplusInputSymbolResolver.resolve(module, app)
-
         // ── 0. Install Settings Category & Host Hook ──
         try {
             OplusInputSettingsHook.install(module, app.classLoader)
         } catch (t: Throwable) {
             Log.e(TAG, "Error installing OplusInputSettingsHook", t)
         }
+
+        val cached = OplusInputSymbolResolver.resolveCachedOnly(app)
+        if (cached != null) {
+            if (!symbolScanInFlight.get()) {
+                installSymbolDependent(module, app, cached, switches, bypassAllLimits)
+            }
+            return
+        }
+
+        // Cache miss: a DexKit scan of the host APK must not run on the IME main thread.
+        // Settings already installed above; symbol-dependent hooks follow on the main
+        // thread once the background scan lands.
+        if (!symbolScanInFlight.compareAndSet(false, true)) {
+            Log.i(TAG, "Symbol scan already in flight; skipping duplicate install for $packageName")
+            return
+        }
+        Log.i(TAG, "Symbol cache miss for $packageName; scanning on background thread.")
+        Thread {
+            val fresh = runCatching { OplusInputSymbolResolver.scanFresh(module, app) }
+                .getOrElse { t ->
+                    Log.e(TAG, "Background symbol scan failed; symbol-dependent hooks fail closed.", t)
+                    null
+                }
+            if (fresh == null) {
+                symbolScanInFlight.set(false)
+            } else {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    try {
+                        installSymbolDependent(module, app, fresh, switches, bypassAllLimits)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Deferred symbol-dependent install failed", t)
+                    } finally {
+                        symbolScanInFlight.set(false)
+                    }
+                }
+            }
+        }.apply {
+            name = "realos-oplus-symbol-scan"
+            isDaemon = true
+        }.start()
+    }
+
+    private fun installSymbolDependent(
+        module: XposedModule,
+        app: Application,
+        symbols: OplusInputSymbols,
+        switches: OplusInputConfig.Switches,
+        bypassAllLimits: Boolean
+    ) {
+        val liquidGlassEnabled = switches.liquidGlass
+        val keyboardEffectsEnabled = switches.keyboardEffects
+        val enhancementsEnabled = switches.enhancements
 
         // ── 1. Install Inline Autofill & Toolbar Button ──
         if (enhancementsEnabled) {

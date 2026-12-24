@@ -26,6 +26,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.R
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.ra1nify.realos.opluskeyboard.OplusInputPrefs
+import io.github.ra1nify.realos.opluskeyboard.OplusLiveConfig
 import io.github.ra1nify.realos.util.ModuleTeardown
 
 /**
@@ -130,7 +131,7 @@ object OplusAutofillToolbarManager {
                     val list1 = chain.getArg(0) as? List<*>
                     val list2 = chain.getArg(1) as? List<*>
                     val context = OplusLiquidGlassHook.getActiveIms()?.applicationContext
-                    val isEnabled = context != null && OplusInputPrefs.isAutofillButtonEnabled(context)
+                    val isEnabled = context != null && isAutofillButtonLiveEnabled(context)
 
                     if (list1 == null) {
                         return@intercept chain.proceed()
@@ -202,7 +203,7 @@ object OplusAutofillToolbarManager {
                 module.hook(catalogMethod).intercept { chain ->
                     val result = chain.proceed() ?: return@intercept null
                     val context = chain.getArg(0) as? Context
-                    val isEnabled = context != null && OplusInputPrefs.isAutofillButtonEnabled(context)
+                    val isEnabled = context != null && isAutofillButtonLiveEnabled(context)
 
                     try {
                         val toolsField = result.javaClass.declaredFields.firstOrNull {
@@ -273,7 +274,7 @@ object OplusAutofillToolbarManager {
                     val resultList = result as? List<*> ?: return@intercept result
                     val toolBoxView = chain.thisObject as? ViewGroup
                     val context = toolBoxView?.context
-                    val isEnabled = context != null && OplusInputPrefs.isAutofillButtonEnabled(context)
+                    val isEnabled = context != null && isAutofillButtonLiveEnabled(context)
 
                     var effectiveList = resultList
                     if (!isEnabled) {
@@ -335,7 +336,7 @@ object OplusAutofillToolbarManager {
                     val originalList = chain.getArg(0) as? List<*>
                     val toolbarView = chain.thisObject as? View
                     val context = toolbarView?.context
-                    val isEnabled = context != null && OplusInputPrefs.isAutofillButtonEnabled(context)
+                    val isEnabled = context != null && isAutofillButtonLiveEnabled(context)
 
                     var effectiveList: List<*>? = null
 
@@ -468,7 +469,7 @@ object OplusAutofillToolbarManager {
                 val iconName = chain.getArg(0) as? String
                 if (iconName == "iconToolboxAutofill" || iconName == "iconHeaderAutofill") {
                     val context = OplusLiquidGlassHook.getActiveIms()?.applicationContext
-                    if (context != null && !OplusInputPrefs.isAutofillButtonEnabled(context)) {
+                    if (context != null && !isAutofillButtonLiveEnabled(context)) {
                         return@intercept null
                     }
                     return@intercept getAdaptiveKeyDrawable(context)
@@ -479,6 +480,13 @@ object OplusAutofillToolbarManager {
         }.onFailure {
             module.log(Log.WARN, TAG, "Failed to hook theme icon method: ${it.message}")
         }
+    }
+
+    /** Live-snapshot first gate for the autofill button; prefs only before initialization.
+     * Callers keep their inline null check so smart casts on the source view still apply. */
+    private fun isAutofillButtonLiveEnabled(context: Context): Boolean {
+        OplusLiveConfig.current()?.let { return it.autofillButtonEnabled }
+        return OplusInputPrefs.isAutofillButtonEnabled(context)
     }
 
     private fun isNightMode(context: Context?): Boolean {

@@ -15,6 +15,7 @@ import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.OplusInputSymbols
 import io.github.ra1nify.realos.xposed.hooks.opluskeyboard.sound.OplusKeyboardSoundManager
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedInterface
+import java.lang.invoke.MethodHandles
 import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -72,6 +73,11 @@ object OplusInputEffectsHook {
         if (module != null && !OplusInputConfig.isKeyboardEffectsEnabled(module, context.packageName)) {
             return false
         }
+        EffectsLiveTypes.current()?.let { types ->
+            return types.board != BoardEffectType.NONE ||
+                types.key != KeyEffectType.NONE ||
+                types.motion != MotionEffectType.NONE
+        }
         return !live.effectsBoard.equals("NONE", ignoreCase = true) ||
             !live.effectsKey.equals("NONE", ignoreCase = true) ||
             !live.effectsMotion.equals("NONE", ignoreCase = true)
@@ -83,7 +89,8 @@ object OplusInputEffectsHook {
         val live = OplusLiveConfig.current()
         val isEffectsOn = isLiveEffectsEnabled(context)
         val motionType = if (isEffectsOn) {
-            MotionEffectType.fromKey(live?.effectsMotion ?: OplusInputPrefs.getEffectsMotion(context))
+            EffectsLiveTypes.current()?.motion
+                ?: MotionEffectType.fromKey(live?.effectsMotion ?: OplusInputPrefs.getEffectsMotion(context))
         } else {
             MotionEffectType.NONE
         }
@@ -173,6 +180,7 @@ object OplusInputEffectsHook {
         if (!installed.compareAndSet(false, true)) {
             return
         }
+        EffectsLiveTypes.ensureSubscribed()
 
         val touchMethod = symbols.keyboardTouchMethod?.restore(app.classLoader)
         if (touchMethod == null) {
@@ -264,6 +272,40 @@ object OplusInputEffectsHook {
             )
         } catch (t: Throwable) {
             Log.e(TAG, "Effects hook installation failed; original keyboard remains untouched.", t)
+        }
+
+        // Stop all effect animation when the IME window hides: otherwise the frame loop keeps
+        // invalidating and drawing into the window through its exit transition, which janks
+        // the transition to the next app (e.g. pressing Home right after a key tap).
+        try {
+            val onWindowHiddenMethod = android.inputmethodservice.InputMethodService::class.java
+                .getDeclaredMethod("onWindowHidden")
+            module.hook(onWindowHiddenMethod).intercept { chain ->
+                val drawables = synchronized(overlayMap) { overlayMap.values.toList() }
+                for (drawable in drawables) {
+                    runCatching { drawable.stopAllEffects() }
+                }
+                chain.proceed()
+            }
+            Log.i(TAG, "Installed IME window-hidden effect stop hook.")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Window-hidden effect stop hook installation failed; effects keep time-based expiry.", t)
+        }
+
+        // Same stop on finish-input: some close paths finish input before hiding the window.
+        try {
+            val onFinishInputMethod = android.inputmethodservice.InputMethodService::class.java
+                .getMethod("onFinishInputView", java.lang.Boolean.TYPE)
+            module.hook(onFinishInputMethod).intercept { chain ->
+                val drawables = synchronized(overlayMap) { overlayMap.values.toList() }
+                for (drawable in drawables) {
+                    runCatching { drawable.stopAllEffects() }
+                }
+                chain.proceed()
+            }
+            Log.i(TAG, "Installed IME finish-input effect stop hook.")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Finish-input effect stop hook installation failed; window-hidden stop remains.", t)
         }
 
         val perKeyDrawMethod = if (symbols.isReadyForMotion()) {
@@ -393,6 +435,12 @@ object OplusInputEffectsHook {
         failureLogged: AtomicBoolean,
         isOverlay: Boolean
     ): XposedInterface.HookHandle {
+        // Prefer MethodHandles for the per-active-key re-invokes below; the choice is fixed
+        // at install time, so a failed handle creation keeps the reflective path unchanged.
+        val shadowHandle = runCatching { MethodHandles.lookup().unreflect(method) }.getOrNull()
+        val keyDrawHandle = perKeyDrawMethodRef?.let { m ->
+            runCatching { MethodHandles.lookup().unreflect(m) }.getOrNull()
+        }
         return module.hook(method).intercept { chain ->
             if (shadowReentry.get() == true) {
                 return@intercept chain.proceed()
@@ -418,7 +466,11 @@ object OplusInputEffectsHook {
                     if (isOverlay && view != null && keyDrawMethod != null) {
                         drawingActiveKeyOnScreen.set(true)
                         try {
-                            keyDrawMethod.invoke(view, canvas, entity)
+                            if (keyDrawHandle != null) {
+                                keyDrawHandle.invokeWithArguments(view, canvas, entity)
+                            } else {
+                                keyDrawMethod.invoke(view, canvas, entity)
+                            }
                         } catch (t: Throwable) {
                             if (failureLogged.compareAndSet(false, true)) {
                                 Log.w(TAG, "Motion key content redraw on screen canvas failed.", t)
@@ -430,7 +482,11 @@ object OplusInputEffectsHook {
                     buffers.single.clear()
                     buffers.single.add(entity)
                     shadowReentry.set(true)
-                    invokeStatic(method, canvas, buffers.single, enabled)
+                    if (shadowHandle != null) {
+                        shadowHandle.invokeWithArguments(canvas, buffers.single, enabled)
+                    } else {
+                        invokeStatic(method, canvas, buffers.single, enabled)
+                    }
                 } catch (t: Throwable) {
                     if (failureLogged.compareAndSet(false, true)) {
                         Log.w(TAG, "Motion shadow redraw failed for one frame; retrying on the next redraw.", t)
@@ -463,11 +519,8 @@ object OplusInputEffectsHook {
             overlayMap[targetView] = drawable
             targetView.overlay.add(drawable)
         }
-        val w = targetView.width
-        val h = targetView.height
-        if (w > 0 && h > 0) {
-            drawable.setBounds(0, 0, w, h)
-        }
+        // Bounds are maintained by the drawable itself (IME area only); forcing full-window
+        // bounds here would widen every invalidateSelf dirty rect back to the whole window.
         return drawable
     }
 
@@ -487,6 +540,10 @@ object OplusInputEffectsHook {
      */
     fun reset() {
         installed.set(false)
+        val drawables = synchronized(overlayMap) { overlayMap.values.toList() }
+        for (drawable in drawables) {
+            runCatching { drawable.stopAllEffects() }
+        }
         overlayMap.clear()
         clipUnclipDesired = null
         clipAppliedView = null
