@@ -33,7 +33,7 @@ import java.lang.reflect.Modifier
 object OplusInputSymbolResolver {
 
     private const val TAG = "OplusInputResolver"
-    private const val RULE_VERSION = 22
+    private const val RULE_VERSION = 23
     private const val CACHE_FILE_NAME = "realos_oplusinput_symbols.json"
 
     /**
@@ -303,6 +303,33 @@ object OplusInputSymbolResolver {
         }
     }
 
+    /**
+     * Key-background candidates by skin-key strings. Newer hosts renamed the pressed
+     * key (bgKeyPressedBlur -> bgKeyPressed); try the pairs in order and stop at the
+     * first pair with candidates, so ambiguity stays fail-closed.
+     */
+    private fun findKeyBackgroundCandidates(bridge: DexKitBridge): List<MethodData> {
+        val stringPairs = listOf(
+            listOf("bgKeyNormalBlur", "bgKeyPressedBlur"),
+            listOf("bgKeyNormalBlur", "bgKeyPressed")
+        )
+        for (pair in stringPairs) {
+            val matched = bridge.findMethod {
+                matcher {
+                    usingStrings(pair[0], pair[1])
+                }
+            }
+            val candidates = matched.filter {
+                it.paramCount == 2 &&
+                    (it.paramTypeNames.getOrNull(1) == "boolean" || it.paramTypeNames.getOrNull(1) == "Z") &&
+                    it.returnTypeName == "android.graphics.drawable.Drawable" &&
+                    Modifier.isStatic(it.modifiers)
+            }
+            if (candidates.isNotEmpty()) return candidates
+        }
+        return emptyList()
+    }
+
     private fun loadDexKitNative(module: XposedModule) {
         try {
             System.loadLibrary("dexkit")
@@ -550,17 +577,7 @@ object OplusInputSymbolResolver {
 
                 // ── 4. Resolve the keyboard View touch/draw methods on verified body View ──
                 try {
-                    val matchedBgMethods = bridge.findMethod {
-                        matcher {
-                            usingStrings("bgKeyNormalBlur", "bgKeyPressedBlur")
-                        }
-                    }
-                    val kbCandidates = matchedBgMethods.filter {
-                        it.paramCount == 2 &&
-                        (it.paramTypeNames[1] == "boolean" || it.paramTypeNames[1] == "Z") &&
-                        it.returnTypeName == "android.graphics.drawable.Drawable" &&
-                        Modifier.isStatic(it.modifiers)
-                    }
+                    val kbCandidates = findKeyBackgroundCandidates(bridge)
 
                     if (kbCandidates.size == 1) {
                         val bgMethod = kbCandidates[0]
@@ -652,7 +669,7 @@ object OplusInputSymbolResolver {
                             statusMap["key_background"] = HookPointState.MISSING
                             statusMap["effects_touch"] = HookPointState.MISSING
                             statusMap["effects_draw"] = HookPointState.MISSING
-                            scanErrors.add("Keyboard body view: 0 candidates for bgKeyNormalBlur + bgKeyPressedBlur")
+                            scanErrors.add("Keyboard body view: 0 candidates for bgKeyNormalBlur + bgKeyPressedBlur/bgKeyPressed")
                         } else {
                             statusMap["key_background"] = HookPointState.ERROR
                             statusMap["effects_touch"] = HookPointState.ERROR
@@ -742,17 +759,7 @@ object OplusInputSymbolResolver {
                 // ── 7. Resolve Key Background Method (C1116t.h) ──
                 if (keyBackgroundMethod == null) {
                     try {
-                        val matchedMethods = bridge.findMethod {
-                            matcher {
-                                usingStrings("bgKeyNormalBlur", "bgKeyPressedBlur")
-                            }
-                        }
-                        val candidates = matchedMethods.filter {
-                            it.paramCount == 2 &&
-                            (it.paramTypeNames[1] == "boolean" || it.paramTypeNames[1] == "Z") &&
-                            it.returnTypeName == "android.graphics.drawable.Drawable" &&
-                            Modifier.isStatic(it.modifiers)
-                        }
+                        val candidates = findKeyBackgroundCandidates(bridge)
 
                         if (candidates.size == 1) {
                             val m = candidates[0]
@@ -761,7 +768,7 @@ object OplusInputSymbolResolver {
                             Log.i(TAG, "Found unique keyBackgroundMethod: ${m.className}.${m.name}")
                         } else if (candidates.isEmpty()) {
                             statusMap["key_background"] = HookPointState.MISSING
-                            scanErrors.add("Key background method: 0 candidates found for 'bgKeyNormalBlur' + 'bgKeyPressedBlur'")
+                            scanErrors.add("Key background method: 0 candidates found for 'bgKeyNormalBlur' + 'bgKeyPressedBlur'/'bgKeyPressed'")
                         } else {
                             statusMap["key_background"] = HookPointState.ERROR
                             scanErrors.add("Key background method: ambiguous candidates count=${candidates.size}")
@@ -1163,7 +1170,25 @@ object OplusInputSymbolResolver {
                         }
                     }
                     if (themeClasses.isNotEmpty()) {
-                        val clz = themeClasses[0]
+                        // Several theme classes may reference the string; prefer the one
+                        // carrying the apply/inner/lazy member shapes of the manager.
+                        val clz = themeClasses.maxByOrNull { candidate ->
+                            val applyScore = if (candidate.methods.any { m ->
+                                    m.paramTypeNames == listOf("java.lang.String") ||
+                                        m.paramTypeNames == listOf("Ljava/lang/String;")
+                                }
+                            ) 1 else 0
+                            val innerScore = if (candidate.methods.any { m ->
+                                    m.paramCount == 0 &&
+                                        (m.returnTypeName == "boolean" || m.returnTypeName == "Z")
+                                }
+                            ) 1 else 0
+                            val lazyScore = if (candidate.fields.any {
+                                    Modifier.isStatic(it.modifiers)
+                                }
+                            ) 1 else 0
+                            applyScore * 4 + innerScore * 2 + lazyScore
+                        } ?: themeClasses.first()
                         themeManagerClass = ClassDescriptor(clz.name)
                         statusMap["theme_manager_class"] = HookPointState.FOUND
                         Log.i(TAG, "Found unique themeManagerClass: ${clz.name}")
