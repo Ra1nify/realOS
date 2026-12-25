@@ -32,6 +32,9 @@ object ClockFontSpec : SpecLoader {
         // Seed remote metadata before the plugin loads.
         ClockFontHost.attach(module, app)
         ClockFontPluginHook.install(module, app.packageName)
+        if (app.packageName == SpecPackages.WALLPAPERS) {
+            ClockFontForegroundProbe.install(module, app.classLoader)
+        }
         if (app.packageName == SpecPackages.SYSTEMUI) {
             SystemClockFontHook.install(
                 module,
@@ -43,16 +46,21 @@ object ClockFontSpec : SpecLoader {
     }
 
     override fun onHotReloadCleanup() {
+        ClockFontForegroundProbe.reset()
         ClockFontPluginHook.reset()
         SystemClockFontHook.reset()
     }
 
     override fun onHotReload(module: XposedModule, app: Application) {
         Log.d(TAG, "onHotReload pkg=${app.packageName}")
+        ClockFontForegroundProbe.reset()
         ClockFontPluginHook.reset()
         SystemClockFontHook.reset()
         ClockFontHost.attach(module, app)
         ClockFontPluginHook.install(module, app.packageName)
+        if (app.packageName == SpecPackages.WALLPAPERS) {
+            ClockFontForegroundProbe.install(module, app.classLoader)
+        }
         if (app.packageName == SpecPackages.SYSTEMUI) {
             SystemClockFontHook.install(
                 module,

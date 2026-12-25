@@ -663,6 +663,10 @@
     <string name="clock_font_system_clock_title">狀態列與通知時鐘</string>
     <string name="clock_font_system_clock_summary">讓狀態列與通知中心的時鐘使用目前已套用的時鐘字型。</string>
     <string name="clock_font_system_clock_footer">控制中心時鐘維持不變。變更未生效時重新啟動時鐘字型宿主。</string>
+    <string name="clock_font_foreground_section">景深效果</string>
+    <string name="clock_font_foreground_official">官方景深</string>
+    <string name="clock_font_foreground_avoid">規避前景</string>
+    <string name="clock_font_foreground_footer">官方景深維持系統原有遮擋；規避模式將每個數字縮短到景深前景之上。變更未生效時重新啟動時鐘字型宿主。</string>
     <string name="clock_seconds_always">時分秒</string>
     <string name="clock_seconds_config_section">狀態列時鐘</string>
     <string name="clock_seconds_config_title">啟用常駐時分秒選項</string>

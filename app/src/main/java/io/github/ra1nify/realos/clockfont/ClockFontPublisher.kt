@@ -17,6 +17,7 @@ object ClockFontPublisher {
     private const val MARKER_NAME = "clockfont-remote.json"
     private const val SETTINGS_PREFS = "clockfont_settings"
     private const val SETTINGS_STATUS_BAR_CLOCK = "status_bar_clock_enabled"
+    private const val SETTINGS_FOREGROUND_AVOID = "foreground_avoid_enabled"
 
     private val started = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
@@ -39,6 +40,19 @@ object ClockFontPublisher {
         context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(SETTINGS_STATUS_BAR_CLOCK, enabled)
+            .apply()
+        requestPublish(context)
+    }
+
+    /** Foreground avoidance switch; defaults to avoid mode. */
+    fun isForegroundAvoidEnabled(context: Context): Boolean =
+        context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(SETTINGS_FOREGROUND_AVOID, true)
+
+    fun setForegroundAvoidEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(SETTINGS_FOREGROUND_AVOID, enabled)
             .apply()
         requestPublish(context)
     }
@@ -71,6 +85,7 @@ object ClockFontPublisher {
         synchronized(publishLock) {
             val records = ClockFontStore.list(context, includeHidden = true)
             val statusBarClockEnabled = isStatusBarClockEnabled(context)
+            val foregroundAvoidEnabled = isForegroundAvoidEnabled(context)
             val marker = readMarker(context)
             val remoteNames = XposedServiceManager.listRemoteFiles()
             val published = linkedMapOf<String, String>()
@@ -126,7 +141,8 @@ object ClockFontPublisher {
                 marker.revision > 0 &&
                 prefs.getLong(ClockFontContract.REMOTE_KEY_REVISION, 0) == marker.revision &&
                 prefs.getString(ClockFontContract.REMOTE_KEY_ENTRIES, null) == entriesJson &&
-                prefs.getBoolean(ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK, false) == statusBarClockEnabled
+                prefs.getBoolean(ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK, false) == statusBarClockEnabled &&
+                prefs.getBoolean(ClockFontContract.REMOTE_KEY_FOREGROUND_AVOID, true) == foregroundAvoidEnabled
             if (unchanged) {
                 Log.d(TAG, "remote clock fonts unchanged (${entries.size})")
                 return true
@@ -141,6 +157,10 @@ object ClockFontPublisher {
                     .putBoolean(
                         ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK,
                         statusBarClockEnabled
+                    )
+                    .putBoolean(
+                        ClockFontContract.REMOTE_KEY_FOREGROUND_AVOID,
+                        foregroundAvoidEnabled
                     )
                     .commit()
             }.onFailure {

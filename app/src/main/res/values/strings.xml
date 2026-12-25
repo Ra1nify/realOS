@@ -736,6 +736,10 @@
     <string name="clock_font_system_clock_title">Status bar and notification clock</string>
     <string name="clock_font_system_clock_summary">Use the applied clock font for the status bar and notification center clocks.</string>
     <string name="clock_font_system_clock_footer">Control-center clock unchanged. Restart clock font hosts if the change does not appear.</string>
+    <string name="clock_font_foreground_section">Depth effect</string>
+    <string name="clock_font_foreground_official">Official depth</string>
+    <string name="clock_font_foreground_avoid">Avoid foreground</string>
+    <string name="clock_font_foreground_footer">Official depth keeps the stock scenery occlusion. Avoid foreground shrinks each digit above the scenery foreground. Restart clock font hosts if the change does not appear.</string>
 
     <!-- Status bar clock seconds conversion -->
     <string name="clock_seconds_always">Hours, minutes, and seconds</string>

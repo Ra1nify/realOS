@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import android.widget.ImageView
 import io.github.libxposed.api.XposedModule
 import io.github.ra1nify.realos.util.RealOSLog as Log
 import io.github.ra1nify.realos.xposed.symbol.AntiTearingCache
@@ -14,6 +15,7 @@ import io.github.ra1nify.realos.xposed.symbol.FieldDescriptor
 import io.github.ra1nify.realos.xposed.symbol.HookPointState
 import io.github.ra1nify.realos.xposed.symbol.MethodDescriptor
 import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
 import java.io.File
 import java.lang.reflect.Method
@@ -25,8 +27,8 @@ internal object ClockFontSymbolResolver {
     private const val TAG = "RealOS-ClockFontSymbols"
 
     /** Cache rule version. */
-    const val PLUGIN_RULE_VERSION = 3
-    const val SYSTEM_RULE_VERSION = 2
+    const val PLUGIN_RULE_VERSION = 7
+    const val SYSTEM_RULE_VERSION = 3
 
     private const val PLUGIN_CACHE_PREFS = "realos_clockfont_plugin_symbols"
     private const val SYSTEM_CACHE_PREFS = "realos_clockfont_system_symbols"
@@ -55,6 +57,10 @@ internal object ClockFontSymbolResolver {
         "com.oplus.keyguard.clock.digital.util.ext.DigitalClockStyleConfigCompatEx"
     private const val LEGACY_KSTYLE_UTIL =
         "com.oplus.keyguard.clock.common.util.KStyleUtil"
+    private const val CLOCK_TIME_VIEW =
+        "com.oplus.keyguard.clock.digital.ui.view.ClockTimeView"
+    private const val DIGITAL_TIME_VIEW =
+        "com.oplus.keyguard.clock.digital.ui.view.DigitalTimeView"
 
     // SystemUI classes.
     private const val SYSTEM_CLOCK = "com.android.systemui.statusbar.policy.Clock"
@@ -64,6 +70,8 @@ internal object ClockFontSymbolResolver {
         "com.oplus.systemui.statusbar.widget.OplusKeyguardStatusBarClock"
     private const val STYLE_RECORD =
         "com.oplus.systemui.keyguard.clockstyle.KeyguardStyleClockConfigRecord"
+    private const val DEEP_SCENERY_CONTROLLER =
+        "com.oplus.systemui.keyguard.clockstyle.KeyguardStyleClockControllerImpl"
 
     private val STYLE_CHANGE_METHOD_NAMES = setOf(
         "recordKeyguardClockStyleData",
@@ -78,7 +86,9 @@ internal object ClockFontSymbolResolver {
         val assetBuilders: List<MethodDescriptor>,
         val previewTunableChecks: List<MethodDescriptor>,
         val fontTypeChecks: List<MethodDescriptor>,
-        val panelListSetupMethod: MethodDescriptor?
+        val panelListSetupMethod: MethodDescriptor?,
+        val clockTimeViewSetExpectedFontHeight: MethodDescriptor?,
+        val digitalTimeViewMeasuredHeightField: FieldDescriptor?
     )
 
     // Plugin symbols.
@@ -366,6 +376,58 @@ internal object ClockFontSymbolResolver {
             String::class.java
         )?.let { MethodDescriptor.of(it) }
 
+        // 5b. Digital ClockTimeView font-height setters (foreground avoidance).
+        val clockTimeViewClassObj = loadClass(CLOCK_TIME_VIEW)
+        val clockTimeViewClass = clockTimeViewClassObj?.let { ClassDescriptor(it.name) }
+        val clockTimeViewSetFontHeight = findDeclaredMethod(
+            clockTimeViewClassObj,
+            "setFontHeight",
+            Void.TYPE,
+            Float::class.javaPrimitiveType!!
+        )?.let { MethodDescriptor.of(it) }
+        val clockTimeViewGetFontHeight = findDeclaredMethod(
+            clockTimeViewClassObj,
+            "getFontHeight",
+            Float::class.javaPrimitiveType!!
+        )?.let { MethodDescriptor.of(it) }
+        val clockTimeViewGetFamily = findDeclaredMethod(
+            clockTimeViewClassObj,
+            "getConfigFamilyName",
+            String::class.java
+        )?.let { MethodDescriptor.of(it) }
+        val clockTimeViewGetDigitalViews = findDeclaredMethod(
+            clockTimeViewClassObj,
+            "getDigitalTimeViews",
+            List::class.java
+        )?.let { MethodDescriptor.of(it) }
+        val clockTimeViewSetExpected = located?.clockTimeViewSetExpectedFontHeight
+        val digitalTimeViewClassObj = loadClass(DIGITAL_TIME_VIEW)
+        val digitalTimeViewGetVisible = digitalTimeViewClassObj?.declaredMethods?.firstOrNull {
+            it.name == "getVisibleTextView" &&
+                it.parameterTypes.isEmpty() &&
+                it.returnType.simpleName == "MyCustomizedTextView"
+        }?.let { MethodDescriptor.of(it) }
+        val digitalTimeViewApply = digitalTimeViewClassObj?.declaredMethods?.firstOrNull { method ->
+            Modifier.isStatic(method.modifiers) &&
+                method.returnType == Void.TYPE &&
+                method.parameterTypes.size == 8 &&
+                method.parameterTypes[0] == digitalTimeViewClassObj &&
+                method.parameterTypes[1] == String::class.java &&
+                sameType(method.parameterTypes[2], Int::class.javaPrimitiveType!!) &&
+                sameType(method.parameterTypes[3], Int::class.javaPrimitiveType!!) &&
+                method.parameterTypes[4] == Typeface::class.java &&
+                sameType(method.parameterTypes[5], Boolean::class.javaPrimitiveType!!) &&
+                sameType(method.parameterTypes[6], Boolean::class.javaPrimitiveType!!) &&
+                sameType(method.parameterTypes[7], Int::class.javaPrimitiveType!!)
+        }?.let { MethodDescriptor.of(it) }
+        val digitalMeasuredHeightField = located?.digitalTimeViewMeasuredHeightField
+        val digitalSetLayoutTypefaceOverride = findDeclaredMethod(
+            digitalTimeViewClassObj,
+            "setLayoutTypefaceOverride",
+            Void.TYPE,
+            Typeface::class.java
+        )?.let { MethodDescriptor.of(it) }
+
         // 6. Status output.
         val modernPlugin = panelListSetupMethod != null ||
             previewBuilders.isNotEmpty() ||
@@ -504,6 +566,56 @@ internal object ClockFontSymbolResolver {
             galleryTimeFontWeightGetter != null,
             "getTimeFontWeight missing"
         )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_TIME_VIEW_CLASS,
+            clockTimeViewClassObj != null,
+            "class $CLOCK_TIME_VIEW missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_TIME_VIEW_SET_FONT_HEIGHT,
+            clockTimeViewSetFontHeight != null,
+            "ClockTimeView.setFontHeight missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_TIME_VIEW_SET_EXPECTED_FONT_HEIGHT,
+            clockTimeViewSetExpected != null,
+            "ClockTimeView.setExpectedFontHeight missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_TIME_VIEW_GET_FONT_HEIGHT,
+            clockTimeViewGetFontHeight != null,
+            "ClockTimeView.getFontHeight missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_TIME_VIEW_GET_FAMILY,
+            clockTimeViewGetFamily != null,
+            "ClockTimeView.getConfigFamilyName missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_CLOCK_TIME_VIEW_GET_DIGITAL_VIEWS,
+            clockTimeViewGetDigitalViews != null,
+            "ClockTimeView.getDigitalTimeViews missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_DIGITAL_TIME_VIEW_GET_VISIBLE,
+            digitalTimeViewGetVisible != null,
+            "DigitalTimeView.getVisibleTextView missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_DIGITAL_TIME_VIEW_APPLY,
+            digitalTimeViewApply != null,
+            "DigitalTimeView apply typeface method missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_DIGITAL_TIME_VIEW_MEASURED_HEIGHT_FIELD,
+            digitalMeasuredHeightField != null,
+            "DigitalTimeView measured height field missing"
+        )
+        report(
+            ClockFontPluginSymbols.KEY_DIGITAL_TIME_VIEW_SET_LAYOUT_TYPEFACE_OVERRIDE,
+            digitalSetLayoutTypefaceOverride != null,
+            "DigitalTimeView layout typeface override setter missing"
+        )
 
         return ClockFontPluginSymbols(
             ruleVersion = PLUGIN_RULE_VERSION,
@@ -553,6 +665,16 @@ internal object ClockFontSymbolResolver {
                 MethodDescriptor.of(it)
             },
             galleryCreateNewTypeface = galleryLegacyCreate,
+            clockTimeViewClass = clockTimeViewClass,
+            clockTimeViewSetFontHeight = clockTimeViewSetFontHeight,
+            clockTimeViewSetExpectedFontHeight = clockTimeViewSetExpected,
+            clockTimeViewGetFontHeight = clockTimeViewGetFontHeight,
+            clockTimeViewGetConfigFamilyName = clockTimeViewGetFamily,
+            clockTimeViewGetDigitalTimeViews = clockTimeViewGetDigitalViews,
+            digitalTimeViewGetVisibleTextView = digitalTimeViewGetVisible,
+            digitalTimeViewApplyMethod = digitalTimeViewApply,
+            digitalTimeViewMeasuredHeightField = digitalMeasuredHeightField,
+            digitalTimeViewSetLayoutTypefaceOverride = digitalSetLayoutTypefaceOverride,
             statusMap = states,
             scanErrors = errors
         )
@@ -640,13 +762,63 @@ internal object ClockFontSymbolResolver {
         }
         val panelListSetupMethod = panelSetupCandidates.singleOrNull()?.toDescriptor()
 
+        val setExpectedCandidates = bridge.findMethod {
+            matcher { usingStrings("setExpectedFontHeight: clamp") }
+        }.filter { method ->
+            isPluginClass(method.className) &&
+                normalizeTypeName(method.returnTypeName) == "void" &&
+                method.paramTypeNames.map(::normalizeTypeName) == listOf("int", "boolean")
+        }
+        val clockTimeViewSetExpected = setExpectedCandidates.singleOrNull()?.toDescriptor()
+
+        val digitalApplyCandidates = bridge.findMethod {
+            matcher {
+                declaredClass(DIGITAL_TIME_VIEW)
+                returnType("void")
+                paramTypes(
+                    DIGITAL_TIME_VIEW,
+                    "java.lang.String",
+                    "int",
+                    "int",
+                    "android.graphics.Typeface",
+                    "boolean",
+                    "boolean",
+                    "int"
+                )
+            }
+        }.filter { method ->
+            Modifier.isStatic(method.modifiers) &&
+                normalizeClassName(method.className) == DIGITAL_TIME_VIEW
+        }
+        val digitalMeasuredHeightField = digitalApplyCandidates.singleOrNull()?.let { apply ->
+            runCatching {
+                apply.usingFields
+                    .filter { used ->
+                        used.usingType == FieldUsingType.Write &&
+                            normalizeClassName(used.field.className) == DIGITAL_TIME_VIEW &&
+                            used.field.typeName == "int"
+                    }
+                    .map { it.field }
+                    .distinctBy { it.descriptor }
+                    .singleOrNull()
+            }.getOrNull()
+        }?.let { field ->
+            FieldDescriptor(
+                className = normalizeClassName(field.className),
+                fieldName = field.name,
+                fieldType = field.typeName
+            )
+        }
+
         return DexLocated(
             contextBuilders = contextBuilders,
             previewBuilders = previewBuilders,
             assetBuilders = assetBuilders,
             previewTunableChecks = previewTunable.distinct(),
             fontTypeChecks = fontTypeChecks.distinct(),
-            panelListSetupMethod = panelListSetupMethod
+            panelListSetupMethod = panelListSetupMethod,
+            clockTimeViewSetExpectedFontHeight = clockTimeViewSetExpected,
+            digitalTimeViewMeasuredHeightField = digitalMeasuredHeightField
         )
     }
 
@@ -746,7 +918,16 @@ internal object ClockFontSymbolResolver {
             method(symbols.galleryStateStyleTypeGetter) &&
             method(symbols.galleryGetTimeFamilyName) &&
             method(symbols.galleryGetTimeFontWeight) &&
-            method(symbols.galleryCreateNewTypeface)
+            method(symbols.galleryCreateNewTypeface) &&
+            clazz(symbols.clockTimeViewClass) &&
+            method(symbols.clockTimeViewSetFontHeight) &&
+            method(symbols.clockTimeViewSetExpectedFontHeight) &&
+            method(symbols.clockTimeViewGetFontHeight) &&
+            method(symbols.clockTimeViewGetConfigFamilyName) &&
+            method(symbols.clockTimeViewGetDigitalTimeViews) &&
+            method(symbols.digitalTimeViewGetVisibleTextView) &&
+            method(symbols.digitalTimeViewApplyMethod) &&
+            field(symbols.digitalTimeViewMeasuredHeightField)
     }
 
     // SystemUI symbols.
@@ -911,6 +1092,39 @@ internal object ClockFontSymbolResolver {
             styleChangeMethods.isNotEmpty(),
             "style change methods missing"
         )
+
+        val deepController = loadClass(DEEP_SCENERY_CONTROLLER)
+        val deepControllerDesc = deepController?.let { ClassDescriptor(it.name) }
+        report(
+            ClockFontSystemSymbols.KEY_DEEP_SCENERY_CONTROLLER_CLASS,
+            deepController != null,
+            "class $DEEP_SCENERY_CONTROLLER missing"
+        )
+        val deepAddMethod = deepController?.declaredMethods?.firstOrNull { method ->
+            Modifier.isStatic(method.modifiers) &&
+                method.returnType == Void.TYPE &&
+                method.parameterTypes.size == 1 &&
+                method.parameterTypes[0] == deepController &&
+                method.name.contains("addDeepSceneryImageView")
+        }
+        val deepAddDesc = deepAddMethod?.let { MethodDescriptor.of(it) }
+        report(
+            ClockFontSystemSymbols.KEY_DEEP_SCENERY_ADD_VIEW,
+            deepAddMethod != null,
+            "addDeepSceneryImageView missing"
+        )
+        val deepField = deepController?.declaredFields?.firstOrNull {
+            it.name == "deepSceneryView" && it.type == ImageView::class.java
+        } ?: deepController?.declaredFields?.filter {
+            it.type == ImageView::class.java
+        }?.singleOrNull()
+        val deepFieldDesc = deepField?.let { FieldDescriptor.of(it) }
+        report(
+            ClockFontSystemSymbols.KEY_DEEP_SCENERY_VIEW_FIELD,
+            deepField != null,
+            "deepSceneryView field missing"
+        )
+
         return ClockFontSystemSymbols(
             ruleVersion = SYSTEM_RULE_VERSION,
             hostFingerprint = fingerprint,
@@ -926,6 +1140,9 @@ internal object ClockFontSymbolResolver {
             styleConfigGetter = configGetterDesc,
             timeFamilyNameGetter = familyGetterDesc,
             styleChangeMethods = styleChangeMethods,
+            deepSceneryControllerClass = deepControllerDesc,
+            deepSceneryAddViewMethod = deepAddDesc,
+            deepSceneryViewField = deepFieldDesc,
             statusMap = scan.states,
             scanErrors = scan.errors
         )

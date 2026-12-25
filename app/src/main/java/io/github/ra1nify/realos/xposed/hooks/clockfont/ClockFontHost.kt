@@ -62,6 +62,9 @@ internal object ClockFontHost : ClockFontTypefaceHost {
     private var statusBarClockEnabled = false
 
     @Volatile
+    private var foregroundAvoidEnabled = true
+
+    @Volatile
     private var systemClockChangeListener: (() -> Unit)? = null
 
     private val isObserving = AtomicBoolean(false)
@@ -123,6 +126,10 @@ internal object ClockFontHost : ClockFontTypefaceHost {
             ClockFontContract.REMOTE_KEY_STATUS_BAR_CLOCK,
             false
         )
+        foregroundAvoidEnabled = prefs.getBoolean(
+            ClockFontContract.REMOTE_KEY_FOREGROUND_AVOID,
+            true
+        )
         val rev = prefs.getLong(ClockFontContract.REMOTE_KEY_REVISION, 0L)
         if (rev == lastRemoteRevision && cachedEntries.isNotEmpty()) {
             if (statusBarClockEnabled) prepareSystemVariantsAsync(app)
@@ -176,9 +183,15 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         )
         val statusChanged = statusNow != statusBarClockEnabled
         statusBarClockEnabled = statusNow
+        val foregroundNow = prefs.getBoolean(
+            ClockFontContract.REMOTE_KEY_FOREGROUND_AVOID,
+            foregroundAvoidEnabled
+        )
+        val foregroundChanged = foregroundNow != foregroundAvoidEnabled
+        foregroundAvoidEnabled = foregroundNow
         val rev = prefs.getLong(ClockFontContract.REMOTE_KEY_REVISION, 0L)
         val revChanged = rev != lastRemoteRevision
-        if (!revChanged && !statusChanged) return
+        if (!revChanged && !statusChanged && !foregroundChanged) return
         lastRemoteRevision = rev
         val snapshot = parseRemote(prefs)
         if (snapshot != null) {
@@ -189,7 +202,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
             remoteSnapshotActive = true
         }
         if (statusBarClockEnabled) prepareSystemVariantsAsync(context)
-        if (revChanged || statusChanged) systemClockChangeListener?.invoke()
+        if (revChanged || statusChanged || foregroundChanged) systemClockChangeListener?.invoke()
     }
 
     /** Seeds provider entries once per process. */
@@ -216,6 +229,8 @@ internal object ClockFontHost : ClockFontTypefaceHost {
     fun isAttached(): Boolean = module != null
 
     fun isStatusBarClockEnabled(): Boolean = statusBarClockEnabled
+
+    fun isForegroundAvoidEnabled(): Boolean = foregroundAvoidEnabled
 
     /** Notifies SystemUI to refresh live clocks. */
     fun setSystemClockChangeListener(listener: (() -> Unit)?) {
@@ -279,6 +294,7 @@ internal object ClockFontHost : ClockFontTypefaceHost {
         module = null
         setCachedEntries(emptyList())
         statusBarClockEnabled = false
+        foregroundAvoidEnabled = true
         systemClockChangeListener = null
         remoteSnapshotLogged = false
         remoteSnapshotActive = false

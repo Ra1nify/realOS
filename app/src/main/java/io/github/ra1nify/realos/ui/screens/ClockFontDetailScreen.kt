@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import com.itos.coui.segmentbutton.SegmentedControl
 import com.itos.coui.text.CouiTextKind
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ fun ClockFontDetailScreen(
     val scope = rememberCoroutineScope()
     var records by remember { mutableStateOf<List<ClockFontRecord>>(emptyList()) }
     var systemClockEnabled by remember { mutableStateOf(false) }
+    var foregroundAvoid by remember { mutableStateOf(true) }
     var importing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<ClockFontRecord?>(null) }
@@ -61,6 +63,9 @@ fun ClockFontDetailScreen(
             }
             systemClockEnabled = withContext(Dispatchers.IO) {
                 ClockFontPublisher.isStatusBarClockEnabled(context)
+            }
+            foregroundAvoid = withContext(Dispatchers.IO) {
+                ClockFontPublisher.isForegroundAvoidEnabled(context)
             }
         }
     }
@@ -103,6 +108,36 @@ fun ClockFontDetailScreen(
         tipsMessage = stringResource(R.string.clock_font_tips_message),
         restartContentDescription = stringResource(R.string.clock_font_restart_action)
     ) {
+        BasicComponentGroup(
+            title = stringResource(R.string.clock_font_foreground_section),
+            footer = stringResource(R.string.clock_font_foreground_footer)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                SegmentedControl(
+                    labels = listOf(
+                        stringResource(R.string.clock_font_foreground_official),
+                        stringResource(R.string.clock_font_foreground_avoid)
+                    ),
+                    selectedIndex = if (foregroundAvoid) 1 else 0,
+                    onSelected = { index ->
+                        val avoid = index == 1
+                        foregroundAvoid = avoid
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                ClockFontPublisher.setForegroundAvoidEnabled(context, avoid)
+                            }
+                        }
+                    },
+                    small = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         BasicComponentGroup(
             title = stringResource(R.string.clock_font_system_clock_section),
             footer = stringResource(R.string.clock_font_system_clock_footer)

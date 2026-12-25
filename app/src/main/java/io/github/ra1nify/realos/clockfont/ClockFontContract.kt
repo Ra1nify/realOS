@@ -30,6 +30,7 @@ object ClockFontContract {
     const val REMOTE_KEY_REVISION = "revision"
     const val REMOTE_KEY_ENTRIES = "entries"
     const val REMOTE_KEY_STATUS_BAR_CLOCK = "status_bar_clock_enabled"
+    const val REMOTE_KEY_FOREGROUND_AVOID = "foreground_avoid_enabled"
     const val REMOTE_CONFIG_VERSION = 2
     const val REMOTE_FILE_PREFIX = "clockfont_"
 

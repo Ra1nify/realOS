@@ -53,6 +53,7 @@ internal object ClockFontPluginHook {
         contextHookInstalled.set(false)
         pluginHooksInstalled.set(false)
         ClockFontHookSupport.reset()
+        ClockFontForegroundAvoidance.resetPlugin()
         ClockFontPanelHooks.reset()
         hostPackage = null
         ClockFontHost.invalidate()
@@ -122,6 +123,7 @@ internal object ClockFontPluginHook {
         ClockFontRenderHooks.install(module, loader, symbols)
         ClockFontTextHooks.install(module, loader, symbols)
         ClockFontGalleryHooks.install(module, loader, symbols)
+        ClockFontForegroundAvoidance.installPlugin(module, loader, symbols)
 
         // Panel hooks are Wallpapers-only.
         if (includePanel) {

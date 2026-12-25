@@ -733,6 +733,10 @@
     <string name="clock_font_system_clock_title">状态栏和通知中心时钟</string>
     <string name="clock_font_system_clock_summary">让状态栏和通知中心时钟使用当前应用的时钟字体。</string>
     <string name="clock_font_system_clock_footer">控制中心时钟不变。变更未生效时重启时钟字体宿主。</string>
+    <string name="clock_font_foreground_section">景深效果</string>
+    <string name="clock_font_foreground_official">官方景深</string>
+    <string name="clock_font_foreground_avoid">规避前景</string>
+    <string name="clock_font_foreground_footer">官方景深保持系统原有遮挡；规避模式将每个数字缩短到景深前景之上。变更未生效时重启时钟字体宿主。</string>
 
     <!-- Status bar clock seconds conversion -->
     <string name="clock_seconds_always">时分秒</string>

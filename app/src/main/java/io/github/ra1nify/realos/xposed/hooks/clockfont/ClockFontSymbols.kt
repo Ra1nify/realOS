@@ -60,6 +60,18 @@ data class ClockFontPluginSymbols(
     val galleryGetTimeFontWeight: MethodDescriptor? = null,
     val galleryCreateNewTypeface: MethodDescriptor? = null,
 
+    // Digital clock time view foreground avoidance.
+    val clockTimeViewClass: ClassDescriptor? = null,
+    val clockTimeViewSetFontHeight: MethodDescriptor? = null,
+    val clockTimeViewSetExpectedFontHeight: MethodDescriptor? = null,
+    val clockTimeViewGetFontHeight: MethodDescriptor? = null,
+    val clockTimeViewGetConfigFamilyName: MethodDescriptor? = null,
+    val clockTimeViewGetDigitalTimeViews: MethodDescriptor? = null,
+    val digitalTimeViewGetVisibleTextView: MethodDescriptor? = null,
+    val digitalTimeViewApplyMethod: MethodDescriptor? = null,
+    val digitalTimeViewMeasuredHeightField: FieldDescriptor? = null,
+    val digitalTimeViewSetLayoutTypefaceOverride: MethodDescriptor? = null,
+
     val statusMap: Map<String, HookPointState> = emptyMap(),
     val scanErrors: List<String> = emptyList()
 ) {
@@ -162,6 +174,34 @@ data class ClockFontPluginSymbols(
                 galleryCreateNewTypeface?.let {
                     put(KEY_GALLERY_CREATE_TYPEFACE, MethodSymbol(it))
                 }
+                clockTimeViewClass?.let { put(KEY_CLOCK_TIME_VIEW_CLASS, ClassSymbol(it)) }
+                clockTimeViewSetFontHeight?.let {
+                    put(KEY_CLOCK_TIME_VIEW_SET_FONT_HEIGHT, MethodSymbol(it))
+                }
+                clockTimeViewSetExpectedFontHeight?.let {
+                    put(KEY_CLOCK_TIME_VIEW_SET_EXPECTED_FONT_HEIGHT, MethodSymbol(it))
+                }
+                clockTimeViewGetFontHeight?.let {
+                    put(KEY_CLOCK_TIME_VIEW_GET_FONT_HEIGHT, MethodSymbol(it))
+                }
+                clockTimeViewGetConfigFamilyName?.let {
+                    put(KEY_CLOCK_TIME_VIEW_GET_FAMILY, MethodSymbol(it))
+                }
+                clockTimeViewGetDigitalTimeViews?.let {
+                    put(KEY_CLOCK_TIME_VIEW_GET_DIGITAL_VIEWS, MethodSymbol(it))
+                }
+                digitalTimeViewGetVisibleTextView?.let {
+                    put(KEY_DIGITAL_TIME_VIEW_GET_VISIBLE, MethodSymbol(it))
+                }
+                digitalTimeViewApplyMethod?.let {
+                    put(KEY_DIGITAL_TIME_VIEW_APPLY, MethodSymbol(it))
+                }
+                digitalTimeViewMeasuredHeightField?.let {
+                    put(KEY_DIGITAL_TIME_VIEW_MEASURED_HEIGHT_FIELD, FieldSymbol(it))
+                }
+                digitalTimeViewSetLayoutTypefaceOverride?.let {
+                    put(KEY_DIGITAL_TIME_VIEW_SET_LAYOUT_TYPEFACE_OVERRIDE, MethodSymbol(it))
+                }
             }
         )
 
@@ -213,6 +253,25 @@ data class ClockFontPluginSymbols(
         const val KEY_GALLERY_TIME_FAMILY = "clockfont_plugin_gallery_time_family"
         const val KEY_GALLERY_TIME_FONT_WEIGHT = "clockfont_plugin_gallery_time_font_weight"
         const val KEY_GALLERY_CREATE_TYPEFACE = "clockfont_plugin_gallery_create_typeface"
+        const val KEY_CLOCK_TIME_VIEW_CLASS = "clockfont_plugin_clock_time_view_class"
+        const val KEY_CLOCK_TIME_VIEW_SET_FONT_HEIGHT =
+            "clockfont_plugin_clock_time_view_set_font_height"
+        const val KEY_CLOCK_TIME_VIEW_SET_EXPECTED_FONT_HEIGHT =
+            "clockfont_plugin_clock_time_view_set_expected_font_height"
+        const val KEY_CLOCK_TIME_VIEW_GET_FONT_HEIGHT =
+            "clockfont_plugin_clock_time_view_get_font_height"
+        const val KEY_CLOCK_TIME_VIEW_GET_FAMILY =
+            "clockfont_plugin_clock_time_view_get_family"
+        const val KEY_CLOCK_TIME_VIEW_GET_DIGITAL_VIEWS =
+            "clockfont_plugin_clock_time_view_get_digital_views"
+        const val KEY_DIGITAL_TIME_VIEW_GET_VISIBLE =
+            "clockfont_plugin_digital_time_view_get_visible"
+        const val KEY_DIGITAL_TIME_VIEW_APPLY =
+            "clockfont_plugin_digital_time_view_apply"
+        const val KEY_DIGITAL_TIME_VIEW_MEASURED_HEIGHT_FIELD =
+            "clockfont_plugin_digital_time_view_measured_height_field"
+        const val KEY_DIGITAL_TIME_VIEW_SET_LAYOUT_TYPEFACE_OVERRIDE =
+            "clockfont_plugin_digital_time_view_set_layout_typeface_override"
 
         fun fromCachePayload(payload: AntiTearingCache.CachePayload): ClockFontPluginSymbols {
             val symbols = payload.symbols
@@ -259,7 +318,22 @@ data class ClockFontPluginSymbols(
                 galleryStateStyleTypeGetter = method(KEY_GALLERY_STATE_STYLE_TYPE_GETTER),
                 galleryGetTimeFamilyName = method(KEY_GALLERY_TIME_FAMILY),
                 galleryGetTimeFontWeight = method(KEY_GALLERY_TIME_FONT_WEIGHT),
-                galleryCreateNewTypeface = method(KEY_GALLERY_CREATE_TYPEFACE)
+                galleryCreateNewTypeface = method(KEY_GALLERY_CREATE_TYPEFACE),
+                clockTimeViewClass = cls(KEY_CLOCK_TIME_VIEW_CLASS),
+                clockTimeViewSetFontHeight = method(KEY_CLOCK_TIME_VIEW_SET_FONT_HEIGHT),
+                clockTimeViewSetExpectedFontHeight =
+                    method(KEY_CLOCK_TIME_VIEW_SET_EXPECTED_FONT_HEIGHT),
+                clockTimeViewGetFontHeight = method(KEY_CLOCK_TIME_VIEW_GET_FONT_HEIGHT),
+                clockTimeViewGetConfigFamilyName = method(KEY_CLOCK_TIME_VIEW_GET_FAMILY),
+                clockTimeViewGetDigitalTimeViews =
+                    method(KEY_CLOCK_TIME_VIEW_GET_DIGITAL_VIEWS),
+                digitalTimeViewGetVisibleTextView =
+                    method(KEY_DIGITAL_TIME_VIEW_GET_VISIBLE),
+                digitalTimeViewApplyMethod = method(KEY_DIGITAL_TIME_VIEW_APPLY),
+                digitalTimeViewMeasuredHeightField =
+                    field(KEY_DIGITAL_TIME_VIEW_MEASURED_HEIGHT_FIELD),
+                digitalTimeViewSetLayoutTypefaceOverride =
+                    method(KEY_DIGITAL_TIME_VIEW_SET_LAYOUT_TYPEFACE_OVERRIDE)
             )
             return result
         }
@@ -285,6 +359,10 @@ data class ClockFontSystemSymbols(
     val styleConfigGetter: MethodDescriptor? = null,
     val timeFamilyNameGetter: MethodDescriptor? = null,
     val styleChangeMethods: List<MethodDescriptor> = emptyList(),
+
+    val deepSceneryControllerClass: ClassDescriptor? = null,
+    val deepSceneryAddViewMethod: MethodDescriptor? = null,
+    val deepSceneryViewField: FieldDescriptor? = null,
 
     val statusMap: Map<String, HookPointState> = emptyMap(),
     val scanErrors: List<String> = emptyList()
@@ -323,6 +401,15 @@ data class ClockFontSystemSymbols(
                 styleChangeMethods.forEachIndexed { index, method ->
                     put("$STYLE_CHANGE_METHOD_KEY_PREFIX$index", MethodSymbol(method))
                 }
+                deepSceneryControllerClass?.let {
+                    put(KEY_DEEP_SCENERY_CONTROLLER_CLASS, ClassSymbol(it))
+                }
+                deepSceneryAddViewMethod?.let {
+                    put(KEY_DEEP_SCENERY_ADD_VIEW, MethodSymbol(it))
+                }
+                deepSceneryViewField?.let {
+                    put(KEY_DEEP_SCENERY_VIEW_FIELD, FieldSymbol(it))
+                }
             }
         )
 
@@ -339,6 +426,10 @@ data class ClockFontSystemSymbols(
         const val KEY_STYLE_CONFIG_GETTER = "clockfont_system_style_config_getter"
         const val KEY_TIME_FAMILY_GETTER = "clockfont_system_time_family_getter"
         const val KEY_STYLE_CHANGE_METHODS = "clockfont_system_style_change_methods"
+        const val KEY_DEEP_SCENERY_CONTROLLER_CLASS =
+            "clockfont_system_deep_scenery_controller_class"
+        const val KEY_DEEP_SCENERY_ADD_VIEW = "clockfont_system_deep_scenery_add_view"
+        const val KEY_DEEP_SCENERY_VIEW_FIELD = "clockfont_system_deep_scenery_view_field"
         const val STYLE_CHANGE_METHOD_KEY_PREFIX = "clockfont_system_style_change_"
 
         fun fromCachePayload(payload: AntiTearingCache.CachePayload): ClockFontSystemSymbols {
@@ -370,7 +461,10 @@ data class ClockFontSystemSymbols(
                 styleRecordInstance = field(KEY_STYLE_RECORD_INSTANCE),
                 styleConfigGetter = method(KEY_STYLE_CONFIG_GETTER),
                 timeFamilyNameGetter = method(KEY_TIME_FAMILY_GETTER),
-                styleChangeMethods = styleMethods
+                styleChangeMethods = styleMethods,
+                deepSceneryControllerClass = cls(KEY_DEEP_SCENERY_CONTROLLER_CLASS),
+                deepSceneryAddViewMethod = method(KEY_DEEP_SCENERY_ADD_VIEW),
+                deepSceneryViewField = field(KEY_DEEP_SCENERY_VIEW_FIELD)
             )
             return result
         }

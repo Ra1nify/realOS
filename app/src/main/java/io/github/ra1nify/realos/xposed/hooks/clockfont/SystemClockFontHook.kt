@@ -103,6 +103,7 @@ internal object SystemClockFontHook {
         hookConstructor(module, loader)
         hookUpdateClock(module, loader)
         hookStyleChanges(module, loader)
+        ClockFontForegroundAvoidance.installSystem(module, loader, resolved)
 
         ClockFontHost.setSystemClockChangeListener { refreshAsync() }
         Log.i(TAG, "system clock hook installed")
@@ -110,6 +111,7 @@ internal object SystemClockFontHook {
 
     fun reset() {
         installed.set(false)
+        ClockFontForegroundAvoidance.resetSystem()
         module = null
         symbols = null
         targetClockNames = emptySet()
