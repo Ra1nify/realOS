@@ -338,16 +338,16 @@ object SystemUiNavBarPresetLoader {
                 copyField("mDarkColor")
             }
 
-            runCatching {
+            val _ = runCatching {
                 stateClass.getDeclaredField("mAlpha").apply { isAccessible = true }.set(newState, 255)
             }
-            runCatching {
+            val _ = runCatching {
                 stateClass.getDeclaredField("mSupportsAnimation").apply { isAccessible = true }.set(newState, false)
             }
-            runCatching {
+            val _ = runCatching {
                 stateClass.getDeclaredField("mHorizontalFlip").apply { isAccessible = true }.set(newState, false)
             }
-            runCatching {
+            val _ = runCatching {
                 stateClass.getDeclaredField("mLastDrawnIcon").apply { isAccessible = true }.set(newState, null)
             }
 
@@ -369,7 +369,7 @@ object SystemUiNavBarPresetLoader {
                 stateClass.getDeclaredField("mShadowColor").apply { isAccessible = true }.getInt(newState)
             }.getOrDefault(0)
             if (shadowSize > 0) {
-                runCatching {
+                val _ = runCatching {
                     val shadowPaint = keyButtonCls.getDeclaredField("mShadowPaint").apply { isAccessible = true }.get(customDrawable) as? Paint
                     shadowPaint?.colorFilter = PorterDuffColorFilter(shadowColor, PorterDuff.Mode.SRC_ATOP)
                 }
@@ -393,7 +393,7 @@ object SystemUiNavBarPresetLoader {
                     .evaluate(currentDarkIntensity, nativeLightColor, nativeDarkColor) as Int
             }
 
-            runCatching {
+            val _ = runCatching {
                 val iconPaint = keyButtonCls.getDeclaredField("mIconPaint").apply { isAccessible = true }.get(customDrawable) as? Paint
                 iconPaint?.colorFilter = PorterDuffColorFilter(initialColor, PorterDuff.Mode.SRC_ATOP)
             }

@@ -112,7 +112,7 @@ object XposedServiceManager {
         // Reads scope.list on the IO dispatcher; the UI only collects the state.
         if (targetScopePackages.value.isEmpty()) {
             serviceScope.launch {
-                runCatching { _targetScopePackages.value = getTargetScopePackages(app) }
+                val _ = runCatching { _targetScopePackages.value = getTargetScopePackages(app) }
             }
         }
 
@@ -374,7 +374,7 @@ object XposedServiceManager {
     fun addOnServiceBoundListener(listener: () -> Unit) {
         serviceBoundListeners.addIfAbsent(listener)
         if (currentService != null) {
-            runCatching { listener() }
+            val _ = runCatching { listener() }
         }
     }
 

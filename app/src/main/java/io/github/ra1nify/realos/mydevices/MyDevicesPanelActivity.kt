@@ -570,7 +570,7 @@ private fun DevicePanelHalfSheet(
                                                     putExtra(MyDevicesContract.EXTRA_HA_DEVICE_ID, device.haDeviceId)
                                                 }
                                             }
-                                            runCatching { context.sendBroadcast(refreshIntent) }
+                                            val _ = runCatching { context.sendBroadcast(refreshIntent) }
                                         }
                                         2 -> showRemoveConfirm = true
                                     }
@@ -694,7 +694,7 @@ private fun FrostedSheetBackdropView(
             }
         },
         update = { view ->
-            runCatching {
+            val _ = runCatching {
                 val bg = view.background
                 if (bg != null && bg.javaClass.simpleName.contains("BackgroundBlurDrawable")) {
                     bg.javaClass.getMethod("setColor", Integer.TYPE).invoke(bg, blendColor)

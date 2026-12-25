@@ -69,7 +69,7 @@ private const val TELEGRAM_URL = "https://t.me/Ra1nify"
 
 /** Opens the Telegram group; failures are ignored. */
 private fun openTelegramGroup(context: Context) {
-    runCatching {
+    val _ = runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM_URL))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -82,7 +82,7 @@ private const val PROJECT_URL = "https://github.com/Ra1nify/realOS"
 
 /** Opens the project page; failures are ignored. */
 private fun openProjectPage(context: Context) {
-    runCatching {
+    val _ = runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

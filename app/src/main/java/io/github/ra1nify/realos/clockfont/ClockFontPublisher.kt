@@ -191,7 +191,7 @@ object ClockFontPublisher {
         if (expectedSize <= 0L) return false
         val pfd = XposedServiceManager.openRemoteFile(name) ?: return false
         val matches = runCatching { pfd.statSize == expectedSize }.getOrDefault(false)
-        runCatching { pfd.close() }
+        val _ = runCatching { pfd.close() }
         return matches
     }
 
@@ -200,7 +200,7 @@ object ClockFontPublisher {
         val output = try {
             ParcelFileDescriptor.AutoCloseOutputStream(pfd)
         } catch (t: Throwable) {
-            runCatching { pfd.close() }
+            val _ = runCatching { pfd.close() }
             Log.w(TAG, "failed to wrap remote file $name", t)
             return false
         }

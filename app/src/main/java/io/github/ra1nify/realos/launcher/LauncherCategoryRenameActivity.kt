@@ -63,7 +63,7 @@ class LauncherCategoryRenameActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runCatching { windowManager.removeCrossWindowBlurEnabledListener(blurEnabledListener) }
+        val _ = runCatching { windowManager.removeCrossWindowBlurEnabledListener(blurEnabledListener) }
         super.onDestroy()
     }
 

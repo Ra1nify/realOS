@@ -86,7 +86,7 @@ object OplusComposeHost {
     private fun resolveModuleResources(activity: Activity, module: XposedModule?): Resources? {
         cachedModuleResources?.let { return it }
         val pkgName = module?.getModuleApplicationInfo()?.packageName ?: "io.github.ra1nify.realos"
-        runCatching {
+        val _ = runCatching {
             val resources = activity.createPackageContext(pkgName, Context.CONTEXT_IGNORE_SECURITY).resources
             cachedModuleResources = resources
             return resources

@@ -544,7 +544,7 @@ object WalletCardCustomPage {
         if (composeView != null) {
             val decorView = activity.window.decorView as? ViewGroup
             activeCropKeepOnTopListener?.let { listener ->
-                runCatching { decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(listener) }
+                val _ = runCatching { decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(listener) }
             }
             activeCropKeepOnTopListener = null
             decorView?.removeView(composeView)
@@ -566,7 +566,7 @@ object WalletCardCustomPage {
     private fun resolveSystemBarsInsets(activity: Activity): Pair<Int, Int> {
         var top = 0
         var bottom = 0
-        runCatching {
+        val _ = runCatching {
             val insets = activity.window?.decorView?.rootWindowInsets
             if (insets != null) {
                 top = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
@@ -601,7 +601,7 @@ object WalletCardCustomPage {
 
         init {
             lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-            runCatching {
+            val _ = runCatching {
                 lco.lifecycle.addObserver(LifecycleEventObserver { _, event ->
                     lifecycleRegistry.handleLifecycleEvent(event)
                 })
@@ -625,7 +625,7 @@ object WalletCardCustomPage {
 
     private fun resolveModuleResources(activity: Activity): Resources? {
         cachedModuleResources?.let { return it }
-        runCatching {
+        val _ = runCatching {
             val resources = activity
                 .createPackageContext(BuildConfig.APPLICATION_ID, Context.CONTEXT_IGNORE_SECURITY)
                 .resources
@@ -1031,7 +1031,7 @@ object WalletCardCustomPage {
         // 3. Network fallback: single-thread executor, backfill only while the View is attached
         if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
             networkExecutor().execute {
-                runCatching {
+                val _ = runCatching {
                     val conn = java.net.URL(pathOrUrl).openConnection() as java.net.HttpURLConnection
                     conn.connectTimeout = 3000
                     conn.readTimeout = 3000

@@ -401,26 +401,26 @@ object CouiComponentFactory {
         toolbar.setBackgroundColor(Color.TRANSPARENT)
 
         if (couiToolbar != null) {
-            runCatching {
+            val _ = runCatching {
                 couiToolbar.javaClass.getMethod("setIsTitleCenterStyle", Boolean::class.javaPrimitiveType)
                     .invoke(couiToolbar, false)
             }
         } else {
-            runCatching {
+            val _ = runCatching {
                 toolbar.javaClass.getMethod("setContentInsetStartWithNavigation", Int::class.javaPrimitiveType)
                     .invoke(toolbar, dp(16, context))
             }
         }
 
         val titleColor = getPrimaryTextColor(context)
-        runCatching {
+        val _ = runCatching {
             toolbar.javaClass.getMethod("setTitleTextColor", Int::class.javaPrimitiveType)
                 .invoke(toolbar, titleColor)
         }
 
         val titleStyleId = resolveHostResId(context, "textAppearanceSecondTitle", "style")
         if (titleStyleId != 0) {
-            runCatching {
+            val _ = runCatching {
                 toolbar.javaClass.getMethod("setTitleTextAppearance", Context::class.java, Int::class.javaPrimitiveType)
                     .invoke(toolbar, context, titleStyleId)
             }
@@ -438,7 +438,7 @@ object CouiComponentFactory {
         title: String,
         onBackClick: () -> Unit
     ) {
-        runCatching {
+        val _ = runCatching {
             toolbar.javaClass.getMethod("setTitle", CharSequence::class.java).invoke(toolbar, title)
         }
 
@@ -456,7 +456,7 @@ object CouiComponentFactory {
             }.getOrDefault(false)
 
             if (!navSet) {
-                runCatching {
+                val _ = runCatching {
                     val drawable = context.getDrawable(backArrowId)
                     toolbar.javaClass.getMethod("setNavigationIcon", Drawable::class.java)
                         .invoke(toolbar, drawable)
@@ -464,23 +464,23 @@ object CouiComponentFactory {
             }
         }
 
-        runCatching {
+        val _ = runCatching {
             toolbar.javaClass.getMethod("setNavigationOnClickListener", View.OnClickListener::class.java)
                 .invoke(toolbar, View.OnClickListener { onBackClick() })
         }
 
-        runCatching {
+        val _ = runCatching {
             toolbar.javaClass.getMethod("setIsTitleCenterStyle", Boolean::class.javaPrimitiveType)
                 .invoke(toolbar, false)
         }
         val titleColor = getPrimaryTextColor(context)
-        runCatching {
+        val _ = runCatching {
             toolbar.javaClass.getMethod("setTitleTextColor", Int::class.javaPrimitiveType)
                 .invoke(toolbar, titleColor)
         }
         val titleStyleId = resolveHostResId(context, "textAppearanceSecondTitle", "style")
         if (titleStyleId != 0) {
-            runCatching {
+            val _ = runCatching {
                 toolbar.javaClass.getMethod("setTitleTextAppearance", Context::class.java, Int::class.javaPrimitiveType)
                     .invoke(toolbar, context, titleStyleId)
             }
@@ -545,7 +545,7 @@ object CouiComponentFactory {
             inputType = android.text.InputType.TYPE_CLASS_TEXT
         }
         val anchor = anchorHost ?: (toolbar as? ViewGroup)
-        runCatching { anchor?.addView(hiddenEdit) }
+        val _ = runCatching { anchor?.addView(hiddenEdit) }
 
         // IME visibility state; the menu item carries the icon.
         var imeShown = false
@@ -567,7 +567,7 @@ object CouiComponentFactory {
             val menu = toolbarCls.getMethod("getMenu").invoke(toolbar) as? android.view.Menu
                 ?: return@runCatching false
             // Removes a previous item before adding.
-            runCatching { menu.removeItem(ID_PREVIEW_BUTTON) }
+            val _ = runCatching { menu.removeItem(ID_PREVIEW_BUTTON) }
             val item: android.view.MenuItem = menu.add(
                 android.view.Menu.NONE, ID_PREVIEW_BUTTON, android.view.Menu.NONE, desc
             )
@@ -596,7 +596,7 @@ object CouiComponentFactory {
 
         if (!menuInstalled && outlineDrawable != null) {
             // Fallback for hosts without a menu: custom child view with right gravity.
-            runCatching {
+            val _ = runCatching {
                 val hitSize = dp(48, context)
                 val iconSize = dp(24, context)
                 val holder = FrameLayout(context).apply {
@@ -664,7 +664,7 @@ object CouiComponentFactory {
 
     /** Updates the icon of the installed menu item. */
     private fun setPreviewMenuIcon(toolbar: View, drawable: Drawable?) {
-        runCatching {
+        val _ = runCatching {
             val menu = toolbar.javaClass.getMethod("getMenu").invoke(toolbar) as? android.view.Menu
             menu?.findItem(ID_PREVIEW_BUTTON)?.setIcon(drawable)
         }
@@ -728,8 +728,8 @@ object CouiComponentFactory {
                 if (appbar != null) {
                     val statusBarHeight = getStatusBarHeight(context)
                     appbar.setPadding(appbar.paddingStart, statusBarHeight, appbar.paddingEnd, appbar.paddingBottom)
-                    runCatching { (appbar as? ViewGroup)?.touchscreenBlocksFocus = false }
-                    runCatching {
+                    val _ = runCatching { (appbar as? ViewGroup)?.touchscreenBlocksFocus = false }
+                    val _ = runCatching {
                         appbar.javaClass.getMethod("setGradientBlurEnabled", Boolean::class.javaPrimitiveType)
                             .invoke(appbar, true)
                     }
@@ -967,7 +967,7 @@ object CouiComponentFactory {
             dp(52, context)
         )
         toolbar.setBackgroundColor(getBackgroundColor(context))
-        runCatching {
+        val _ = runCatching {
             toolbar.javaClass.getMethod("setTitleTextColor", Int::class.javaPrimitiveType)
                 .invoke(toolbar, getPrimaryTextColor(context))
         }
@@ -2245,7 +2245,7 @@ object CouiComponentFactory {
             barInstance.setOnTouchListener(scaffold.touchListener)
 
             if (enableAdaptiveVibrator) {
-                runCatching {
+                val _ = runCatching {
                     barClass.getMethod("setEnableAdaptiveVibrator", Boolean::class.javaPrimitiveType)
                         .invoke(barInstance, true)
                 }
@@ -2264,7 +2264,7 @@ object CouiComponentFactory {
                         Boolean::class.javaPrimitiveType
                     ).invoke(barInstance, currentStep, false, false)
                 }.onFailure {
-                    runCatching {
+                    val _ = runCatching {
                         barClass.getMethod("setMax", Int::class.javaPrimitiveType).invoke(barInstance, totalSteps)
                         barClass.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(barInstance, currentStep)
                     }

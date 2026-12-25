@@ -217,7 +217,7 @@ internal object LiteHookGate {
     }
 
     private fun writeLock(reason: String) {
-        runCatching {
+        val _ = runCatching {
             val target = lockFile() ?: return@runCatching
             val dir = target.parentFile ?: return@runCatching
             if (!dir.exists() && !dir.mkdirs()) {

@@ -178,7 +178,7 @@ private const val COUI_KIT_URL = "https://github.com/ItosEO/COUI-Kit"
 
 /** Opens the control library page; failures are ignored. */
 private fun openControlLibraryPage(context: Context) {
-    runCatching {
+    val _ = runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(COUI_KIT_URL))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

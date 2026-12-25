@@ -480,7 +480,7 @@ object LauncherCategoryEditHook {
             context.packageName,
         )
         if (resId != 0) {
-            runCatching { Toast.makeText(context, resId, Toast.LENGTH_SHORT).show() }
+            val _ = runCatching { Toast.makeText(context, resId, Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -601,7 +601,7 @@ object LauncherCategoryEditHook {
             val resolvedTitle = resolveFolderDisplayTitle(view.context, groupId, handles)
             val info = runCatching { handles.categoryFolderInfoField?.get(view) }.getOrNull()
             if (info != null) {
-                runCatching { handles.folderInfoTitleField?.set(info, resolvedTitle) }
+                val _ = runCatching { handles.folderInfoTitleField?.set(info, resolvedTitle) }
             }
             if (nameView.text?.toString() != resolvedTitle) {
                 nameView.text = resolvedTitle

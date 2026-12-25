@@ -111,7 +111,7 @@ object OplusKeyboardSoundManager {
         // Unloads the previously loaded resources
         for ((_, id) in soundIdMap) {
             if (id > 0) {
-                runCatching { pool.unload(id) }
+                val _ = runCatching { pool.unload(id) }
             }
         }
         soundIdMap.clear()
@@ -149,7 +149,7 @@ object OplusKeyboardSoundManager {
         }
 
         // 1. Opens local assets directly (host-embedded or main app environment)
-        runCatching {
+        val _ = runCatching {
             context.assets.open("$LOCAL_ASSETS_DIR/$fileName").use { input ->
                 FileOutputStream(target).use { output ->
                     input.copyTo(output)
@@ -185,7 +185,7 @@ object OplusKeyboardSoundManager {
 
     private fun getModuleApkPath(context: Context): String? {
         OplusModuleRef.get()?.let { module ->
-            runCatching {
+            val _ = runCatching {
                 return module.getModuleApplicationInfo().sourceDir
             }
         }
@@ -308,7 +308,7 @@ object OplusKeyboardSoundManager {
         val soundId = soundIdMap[keyType] ?: soundIdMap[SoundKeyType.STANDARD] ?: return
         if (soundId <= 0) return
 
-        runCatching {
+        val _ = runCatching {
             pool.play(soundId, volume, volume, 1, 0, 1.0f)
         }
     }

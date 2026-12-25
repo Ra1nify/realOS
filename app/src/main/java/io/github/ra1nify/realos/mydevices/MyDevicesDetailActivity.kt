@@ -107,7 +107,7 @@ private fun SensorsDetailScreen(
                 putExtra(MyDevicesContract.EXTRA_HA_DEVICE_ID, did)
             }
         }
-        runCatching { context.sendBroadcast(intent) }
+        val _ = runCatching { context.sendBroadcast(intent) }
     }
 
     LaunchedEffect(Unit) {

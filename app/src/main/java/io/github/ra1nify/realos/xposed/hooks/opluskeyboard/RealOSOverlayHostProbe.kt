@@ -240,7 +240,7 @@ internal object RealOSOverlayHostProbe {
     private fun dumpTreeOnce(keyboardView: View, chosen: ViewGroup?, reason: String) {
         val marker = chosen ?: keyboardView
         if (!diagnosedHosts.add(marker)) return
-        runCatching {
+        val _ = runCatching {
             val sb = StringBuilder()
             sb.append("[OverlayProbe] keyboardView=").append(keyboardView.javaClass.simpleName)
                 .append(" id=").append(resName(keyboardView))

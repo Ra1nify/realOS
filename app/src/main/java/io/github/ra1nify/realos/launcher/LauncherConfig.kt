@@ -593,7 +593,7 @@ object LauncherConfig {
         }
         // Seed from the secure switch or the current real-memory state.
         val seeded = readSecureMemorySwitch(app) || isRealMemoryEnabled(app)
-        runCatching { prefs.edit().putBoolean(KEY_OFFICIAL_MEMORY, seeded).apply() }
+        val _ = runCatching { prefs.edit().putBoolean(KEY_OFFICIAL_MEMORY, seeded).apply() }
         Log.i(TAG, "official memory switch seeded=$seeded")
         return seeded
     }
@@ -744,7 +744,7 @@ object LauncherConfig {
         val raw = runCatching { hp.getString(KEY_WIDGET_BINDINGS, null) }.getOrNull()
         if (raw.isNullOrBlank()) return version to emptyMap()
         val map = LinkedHashMap<String, Int>()
-        runCatching {
+        val _ = runCatching {
             val json = org.json.JSONObject(raw)
             val keys = json.keys()
             while (keys.hasNext()) {

@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         // Runs only on first creation.
         if (savedInstanceState == null) {
             Thread({
-                runCatching { ZramRootFetcher.fetchAndPublish(applicationContext) }
+                val _ = runCatching { ZramRootFetcher.fetchAndPublish(applicationContext) }
             }, "realOS-zram-warmup").apply { isDaemon = true }.start()
         }
 

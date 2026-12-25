@@ -57,7 +57,7 @@ object LauncherCategoryMenuHook {
                         val wrapped = android.widget.AdapterView.OnItemClickListener { parent, view, position, id ->
                             if (handleMenuClick(popup, position, popupField, itemsField)) {
                                 (popup as? android.widget.PopupWindow)?.let { window ->
-                                    if (window.isShowing) runCatching { window.dismiss() }
+                                    if (window.isShowing) { val _ = runCatching { window.dismiss() } }
                                 }
                                 return@OnItemClickListener
                             }
@@ -182,7 +182,7 @@ object LauncherCategoryMenuHook {
                 if (Modifier.isStatic(field.modifiers)) return@forEach
                 if (field == idField || field == labelField) return@forEach
                 field.isAccessible = true
-                runCatching { field.set(item, field.get(template)) }
+                val _ = runCatching { field.set(item, field.get(template)) }
             }
             idField.setInt(item, id)
             labelField.set(item, label)
@@ -213,7 +213,7 @@ object LauncherCategoryMenuHook {
         val id = runCatching { itemIdField?.getInt(item) }.getOrNull() ?: return false
         if (id != ADD_GROUP_ITEM_ID && id != ADD_WIDGET_ITEM_ID) return false
 
-        runCatching { popup.javaClass.getMethod("dismiss").invoke(popup) }
+        val _ = runCatching { popup.javaClass.getMethod("dismiss").invoke(popup) }
         when (id) {
             ADD_GROUP_ITEM_ID -> openGroupPage(container.context)
             ADD_WIDGET_ITEM_ID -> openWidgetPage(container.context)

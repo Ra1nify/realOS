@@ -910,7 +910,7 @@ object LauncherCategoryModeHook {
                     handles.categoryItemViewTypeField!!.getInt(candidate) == 1 &&
                     handles.categoryItemTypeField!!.get(candidate) == id
             } ?: handles.categoryItemConstructor!!.newInstance(1, id).also { created ->
-                runCatching {
+                val _ = runCatching {
                     handles.categoryItemOrderField?.setInt(created, categoryOrder(created, handles))
                 }
                 items.add(created)
@@ -1218,7 +1218,7 @@ object LauncherCategoryModeHook {
         ) {
             LauncherCategoryCardLayoutHelper.recordHostColumns(layoutManager, initialSpanCount)
             if (initialSpanCount == 2 && LauncherCategoryCardLayoutHelper.ready) {
-                runCatching {
+                val _ = runCatching {
                     handles.gridLayoutSetSpanCountMethod?.invoke(layoutManager, 4)
                 }
                 LauncherCategoryCardLayoutHelper.invalidateSpanCache(layoutManager, handles)
@@ -1439,7 +1439,7 @@ object LauncherCategoryModeHook {
                 widget,
                 java.util.function.Consumer<Any> { result ->
                     if (result is android.graphics.Bitmap && applyPreviewMethod != null) {
-                        runCatching { applyPreviewMethod.invoke(cell, result) }
+                        val _ = runCatching { applyPreviewMethod.invoke(cell, result) }
                     }
                 },
             )
@@ -1801,7 +1801,7 @@ object LauncherCategoryModeHook {
         effectiveSpanX: Int,
         spanY: Int,
     ): android.util.Size {
-        runCatching {
+        val _ = runCatching {
             val deviceProfile = hostContext.javaClass.getMethod("getDeviceProfile").invoke(hostContext)
             if (deviceProfile != null) {
                 val widgetSizesClass = Class.forName(
@@ -1880,7 +1880,7 @@ object LauncherCategoryModeHook {
                 val view = chain.thisObject as? ViewGroup
                 val result = chain.proceed()
                 if (view == null || view !in managedWidgetHostViews) return@intercept result
-                runCatching {
+                val _ = runCatching {
                     if (view.paddingLeft != 0 || view.paddingTop != 0 ||
                         view.paddingRight != 0 || view.paddingBottom != 0
                     ) {
@@ -1906,7 +1906,7 @@ object LauncherCategoryModeHook {
                 val view = chain.thisObject as? ViewGroup
                 val result = chain.proceed()
                 if (view == null || view !in managedWidgetHostViews) return@intercept result
-                runCatching {
+                val _ = runCatching {
                     val l = chain.args.getOrNull(1) as? Int ?: return@runCatching
                     val t = chain.args.getOrNull(2) as? Int ?: return@runCatching
                     val r = chain.args.getOrNull(3) as? Int ?: return@runCatching
@@ -1948,7 +1948,7 @@ object LauncherCategoryModeHook {
             java.util.Optional.ofNullable(resolved)
         }
         if (cached.isPresent) {
-            runCatching { cached.get().invoke(hostView, 1.0f) }
+            val _ = runCatching { cached.get().invoke(hostView, 1.0f) }
         }
     }
 
@@ -1988,7 +1988,7 @@ object LauncherCategoryModeHook {
             }
         }.getOrDefault(false)
         if (!updatedViaApi31 && !updatedManager) {
-            runCatching {
+            val _ = runCatching {
                 @Suppress("DEPRECATION")
                 view.updateAppWidgetSize(null, innerWidthDp, innerHeightDp, innerWidthDp, innerHeightDp)
             }
@@ -2083,7 +2083,7 @@ object LauncherCategoryModeHook {
             java.util.Optional.ofNullable(runCatching { clazz.getMethod("clear") }.getOrNull())
         }
         if (cached.isPresent) {
-            runCatching { cached.get().invoke(target) }
+            val _ = runCatching { cached.get().invoke(target) }
         }
     }
 
@@ -2096,7 +2096,7 @@ object LauncherCategoryModeHook {
             )
         }
         if (cached.isPresent) {
-            runCatching { cached.get().invoke(adapter) }
+            val _ = runCatching { cached.get().invoke(adapter) }
         }
     }
 
@@ -2119,7 +2119,7 @@ object LauncherCategoryModeHook {
     }
 
     private fun ensureHostListening(host: Any) {
-        runCatching {
+        val _ = runCatching {
             val isListening = host.javaClass.getMethod("isListening").invoke(host) as? Boolean ?: false
             if (!isListening) {
                 host.javaClass.getMethod("startListening").invoke(host)
@@ -2128,7 +2128,7 @@ object LauncherCategoryModeHook {
     }
 
     private fun deleteAppWidgetId(host: Any, appWidgetId: Int) {
-        runCatching {
+        val _ = runCatching {
             host.javaClass.getMethod("deleteAppWidgetId", Int::class.javaPrimitiveType)
                 .invoke(host, appWidgetId)
         }
@@ -2186,7 +2186,7 @@ object LauncherCategoryModeHook {
             if (drawable != null) {
                 image.setImageDrawable(drawable)
             } else {
-                runCatching {
+                val _ = runCatching {
                     image.setImageDrawable(
                         context.packageManager.getApplicationIcon(preview.info.provider.packageName)
                     )
@@ -2302,7 +2302,7 @@ object LauncherCategoryModeHook {
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
             }
-            runCatching {
+            val _ = runCatching {
                 image.setImageDrawable(context.packageManager.getApplicationIcon(preview.packageName))
             }
             row.addView(
@@ -2521,7 +2521,7 @@ object LauncherCategoryModeHook {
                     }
                     if (intent != null) {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { activity.startActivity(intent) }
+                        val _ = runCatching { activity.startActivity(intent) }
                     }
                 }
             }
@@ -3221,18 +3221,18 @@ object LauncherCategoryModeHook {
             handles.categoryProviderAppsForCategoryMethod?.invoke(appsView)
         }.getOrNull()
         if (appsList != null) {
-            runCatching { handles.invalidateCategoryFingerprintMethod?.invoke(appsList) }
+            val _ = runCatching { handles.invalidateCategoryFingerprintMethod?.invoke(appsList) }
         }
         val store = runCatching { handles.getAppsStoreMethod?.invoke(appsView) }.getOrNull()
         val notifyUpdate = handles.appsStoreNotifyUpdateMethod
         if (store != null && notifyUpdate != null) {
-            runCatching { notifyUpdate.invoke(store) }
+            val _ = runCatching { notifyUpdate.invoke(store) }
             return
         }
         if (appsList != null) {
-            runCatching { handles.recentRefillMethod?.invoke(appsList) }
+            val _ = runCatching { handles.recentRefillMethod?.invoke(appsList) }
             val adapter = runCatching { handles.activeAdapterMethod?.invoke(appsView) }.getOrNull()
-            runCatching { adapter?.javaClass?.getMethod("notifyDataSetChanged")?.invoke(adapter) }
+            val _ = runCatching { adapter?.javaClass?.getMethod("notifyDataSetChanged")?.invoke(adapter) }
         }
     }
 
@@ -3334,7 +3334,7 @@ object LauncherCategoryModeHook {
             }
         }
         invalidateCategorySpanCache(activity, handles)
-        runCatching {
+        val _ = runCatching {
             adapter.javaClass.getMethod("notifyDataSetChanged").invoke(adapter)
         }
         Log.i(TAG, "Resized widget $widgetKey -> $encodedSpan")
@@ -3410,7 +3410,7 @@ object LauncherCategoryModeHook {
         val widgetKey = removedTypeId.removePrefix(WIDGET_ROW_PREFIX)
         if (removedPos in items.indices) {
             items.removeAt(removedPos)
-            runCatching {
+            val _ = runCatching {
                 adapter.javaClass.getMethod("notifyItemRemoved", Int::class.javaPrimitiveType)
                     .invoke(adapter, removedPos)
             }
@@ -3588,12 +3588,12 @@ object LauncherCategoryModeHook {
         )
         mergedOrder.forEachIndexed { index, id ->
             val entry = widgetById[id] ?: categoryRowsByTypeId[id] ?: return@forEachIndexed
-            runCatching { handles.categoryItemOrderField?.setInt(entry, index) }
+            val _ = runCatching { handles.categoryItemOrderField?.setInt(entry, index) }
             items.add(entry)
         }
         items.addAll(footerItems)
 
-        runCatching {
+        val _ = runCatching {
             val adapter = handles.categoryAppsListAdapterField?.get(source)
             val rv = adapter?.let { handles.categoryAdapterRecyclerViewField?.get(it) as? ViewGroup }
             if (rv != null) {
