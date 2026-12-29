@@ -145,6 +145,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          submodules: recursive
 
       - name: Validate release branch
         if: ${{ inputs.publish_release }}
