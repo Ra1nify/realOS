@@ -9,8 +9,12 @@ import androidx.compose.runtime.Composable
 import com.itos.coui.text.CouiTextKind
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -28,21 +32,24 @@ import io.github.ra1nify.realos.ui.theme.AppTheme
  * per-item Composable in a `RowScope`. The facade collects [FloatingNavigationBarItem] calls
  * into a composition-time registry and passes the list to the coui bottom bar.
  */
-private class FloatingNavigationBarItemSlot {
+private class FloatingNavigationBarItemSlot(initialSelected: Boolean = false) {
     var label: String = ""
     var icon: ImageVector? = null
     var selectedIcon: ImageVector? = null
-    var selected: Boolean = false
+
+    // Snapshot state: NavigationBar reads this to derive selectedIndex, so a selection
+    // change must invalidate the reader scope (plain fields never recompose it).
+    var selected by mutableStateOf(initialSelected)
     var enabled: Boolean = true
     var onClick: () -> Unit = {}
 }
 
-/** Item registry paired with [NavigationBar]. Plain fields, not snapshot state. */
+/** Item registry paired with [NavigationBar]. Membership is plain; selection is snapshot state. */
 private class FloatingNavigationBarRegistry {
     val slots = mutableListOf<FloatingNavigationBarItemSlot>()
 
-    fun newSlot(): FloatingNavigationBarItemSlot =
-        FloatingNavigationBarItemSlot().also { slots += it }
+    fun newSlot(initialSelected: Boolean = false): FloatingNavigationBarItemSlot =
+        FloatingNavigationBarItemSlot(initialSelected).also { slots += it }
 
     fun removeSlot(slot: FloatingNavigationBarItemSlot) {
         slots.remove(slot)
@@ -133,11 +140,11 @@ fun FloatingNavigationBarItem(
 ) {
     val registry = LocalFloatingNavigationBarRegistry.current
     if (registry != null) {
-        val slot = remember(registry) { registry.newSlot() }
+        val slot = remember(registry) { registry.newSlot(selected) }
         slot.label = label
         slot.icon = icon
         slot.selectedIcon = selectedIcon
-        slot.selected = selected
+        SideEffect { slot.selected = selected }
         slot.enabled = enabled
         slot.onClick = onClick
         DisposableEffect(registry, slot) {
